@@ -278,12 +278,22 @@ console.log("⑥ 不改产品代码 · 前端 0 改动");
  */
 function changedFiles() {
 	try {
-		const output = execFileSync("git", ["diff", "--name-only", "origin/main...HEAD"], {
-			cwd: repoRoot,
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-		});
-		return output.split("\n").filter((line) => line.trim().length > 0);
+		// ⚠️ **`core.quotepath=false` 是必须的**（issue #196 实测踩到）：
+		//    默认 git 会把中文路径转义成八进制（`docs/pm/\345\207\217...md`）并加引号
+		//    ⇒ 下面 `endsWith("减法摸底-逐文件清单.md")` **永远不成立** ⇒ 断言 8 一直被静默跳过。
+		const output = execFileSync(
+			"git",
+			["-c", "core.quotepath=false", "diff", "--name-only", "origin/main...HEAD"],
+			{
+				cwd: repoRoot,
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "ignore"],
+			},
+		);
+		return output
+			.split("\n")
+			.map((line) => line.trim().replace(/^"(.*)"$/, "$1"))
+			.filter((line) => line.length > 0);
 	} catch {
 		return undefined;
 	}
