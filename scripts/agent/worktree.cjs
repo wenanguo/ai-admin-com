@@ -44,8 +44,19 @@ function resolveMainCheckout() {
   return path.dirname(commonDir);
 }
 
-/** 仓库根目录（脚本在 `<root>/scripts/agent/`）。 */
-const repoRoot = resolveMainCheckout();
+/**
+ * 仓库根目录（脚本在 `<root>/scripts/agent/`）。
+ *
+ * ⚠️ **可用环境变量 `AI_REPO_ROOT` 覆盖**（issue #219）：
+ *    脚本里的 git 命令**默认都在这个仓里跑**（`run()` 的默认 cwd）⇒
+ *    ⇒ 它管的是**哪个仓**取决于这个值。
+ *    ⇒ 而「防误删」的判据（提交还在不在远端分支上）**必须在被管的仓里问**。
+ *    ⇒ 有了这个覆盖，单元测试才能在**临时仓**里造场景（不碰真仓）
+ *    ⇒ 用法：`AI_REPO_ROOT=<临时仓> node scripts/agent/worktree.cjs remove <名字>`。
+ */
+const repoRoot = process.env.AI_REPO_ROOT
+  ? path.resolve(process.env.AI_REPO_ROOT)
+  : resolveMainCheckout();
 /**
  * 工作区根目录。
  *
