@@ -28,7 +28,6 @@ function makeChannel(): ConversationChannel {
 		session: undefined,
 		unsubscribe: undefined,
 		isStreaming: false,
-		ended: false,
 		lastUsedAt: 0,
 		allocateSeq: () => 1,
 	};
