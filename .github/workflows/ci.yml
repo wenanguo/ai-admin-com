@@ -293,6 +293,21 @@ jobs:
   #    ⇒ 现在跑整仓 10 轮（CI 上一轮 ~65s ⇒ 10 轮 ~11 分钟）。
   frontend-flaky-repeat:
     name: 前端抗 flaky（连跑 10 次）
+    # ⚠️ **job 级** `paths` 过滤（**不是 workflow 级**！⇒ 见下）
+    #
+    # 为什么加：实测（run 46375533530）这个 job 要 **5 分 46 秒**，而**其余 job 都 ≤1.5 分钟**
+    #   ⇒ 它**一个 job 决定了整个 CI 的时长**（CI 总长 6 分 3 秒）。
+    #   ⇒ 而**大部分 PR 根本不碰前端**（本仓的 AI / PM / 工具链 PR 都不碰）
+    #   ⇒ ⇒ 不需要为它们付这 5 分钟。
+    #
+    # ⚠️ **为什么必须是 job 级**：加在 **workflow 级** ⇒ 整个 workflow 都不跑
+    #   ⇒ `body-check` / `tsc` / `lint` / `e2e` / `build` 这些**必过检查**会一直没状态
+    #   ⇒ **PR 卡在「等待检查」** ⇒ 而这五个是**必过**的（`branches/main/protection`）。
+    #
+    # ⚠️ **夜间跑**（无条件 10 轮）在另一个 workflow 文件里（`flaky-nightly.yml`）
+    #   ⇒ 偶发 flaky 在生产般的负载下也能被抓到 ⇒ **不拖慢任何 PR**。
+    paths:
+      - "frontend/**"
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:

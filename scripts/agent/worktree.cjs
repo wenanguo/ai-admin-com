@@ -232,14 +232,40 @@ switch (command) {
       ['log', '--oneline', `${base}..${branch}`],
       { cwd: target },
     );
-    if (dirty.length > 0 || unmerged.length > 0) {
+    /*
+      ⚠️ **squash 合并的假报**（issue #219 · 实测教训）：
+      本仓的 PR 一律 **squash 合并** ⇒ 原分支的提交**不是** `base` 的祖先
+      ⇒ `base..branch` 非空 ⇒ 但那些提交的**内容早已进了 `base`**
+      ⇒ ⇒ 「有未合并的提交」是**假报** ⇒ 实测害得 #209（本地卫生）**10 个工作区删不掉**。
+
+      ⇒ **真正的风险是「丢代码」** ⇒ 所以判据改成：
+      **这些提交还在不在某个远端分支上**（`git branch -r --contains`）
+      ⇒ 在 ⇒ 删工作区**不会丢任何东西**（提交在远端 · 内容也已 squash 进 base）⇒ 放行；
+      ⇒ 不在（**只在本地的分支**）⇒ 真的可能丢 ⇒ 仍然拒绝。
+    */
+    const unmergedShas = tryRun(
+      'git',
+      ['log', '--format=%H', `${base}..${branch}`],
+      { cwd: target },
+    )
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    /** 这些提交是不是都还在某个**远端**分支上（⇒ 删工作区不会丢代码）。 */
+    const remoteBacked =
+      unmergedShas.length > 0 &&
+      unmergedShas.every((sha) => {
+        const contains = tryRun('git', ['branch', '-r', '--contains', sha], { cwd: target });
+        return contains.trim().length > 0;
+      });
+    if (dirty.length > 0 || (unmerged.length > 0 && !remoteBacked)) {
       console.error(`\n拒绝删除 ${target}：`);
       if (dirty.length > 0) {
         console.error('  · 有未提交改动：');
         console.error(dirty.split('\n').map((line) => `      ${line}`).join('\n'));
       }
-      if (unmerged.length > 0) {
-        console.error('  · 分支上有**未合并**的提交（删了会丢代码）：');
+      if (unmerged.length > 0 && !remoteBacked) {
+        console.error('  · 分支上有**只在本地的**未合并提交（删了会丢代码）：');
         console.error(
           unmerged.split('\n').map((line) => `      ${line}`).join('\n'),
         );
@@ -247,6 +273,12 @@ switch (command) {
       }
       console.error('  · 确认要丢的话：git worktree remove --force <路径>');
       process.exit(1);
+    }
+    if (unmerged.length > 0 && remoteBacked) {
+      console.log(
+        `  · 这个分支的 ${unmergedShas.length} 个提交**都还在远端**上` +
+          `（⇒ 删工作区不会丢代码；内容多半已 squash 进 ${base}）⇒ 放行。`,
+      );
     }
 
     // ⚠️ cwd 在这个目录里 ⇒ Windows 删不掉（Permission denied）⇒ 先拦住

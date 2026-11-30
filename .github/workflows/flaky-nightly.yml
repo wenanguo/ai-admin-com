@@ -1,0 +1,61 @@
+# ⚠️ **夜间**跑「前端抗 flaky（连跑 10 次）」—— issue #218
+#
+# ## 为什么有它
+#
+# `ci.yml` 里的那个 job 加了 **job 级 `paths: frontend/**`**
+# ⇒ **只有前端变了**的 PR 才跑那 5 分钟的连跑
+# ⇒ （实测：那个 job 要 5 分 46 秒 ⇒ 它一个 job 决定了整个 CI 的时长）
+#
+# ⚠️ **代价**：**不改前端的 PR 不再跑连跑** ⇒ 偶发 flaky 可能要等到「前端真的变了」才被抓到。
+# ⇒ ⇒ **这个夜间跑补上这一块**：每晚**无条件**跑 10 轮
+# ⇒ 在**生产般的负载**下抓偶发（⇒ 本地跑不出来的那种：#193 实测「单文件跑不出来」，
+#    「整仓 10 轮」才复现）。
+#
+# ## 为什么单独一个 workflow 文件
+#
+# ⇒ 别让整个 CI 每晚跑一遍（那个 workflow 有二十来个 job）⇒ 这里**只**放这一个。
+#
+# ## 触发
+#
+# - **每晚**（`schedule`）：UTC 03:17（⇒ 避开整点的排队高峰）
+# - **手动**（`workflow_dispatch`）：想多跑几轮、或怀疑有 flaky 时手动来一次
+#
+# ⚠️ **schedule 在 GitHub 上可能延迟**（高峰期会晚几分钟到几十分钟）⇒ 别把它当告警用。
+name: 前端抗 flaky（夜间）
+
+on:
+  schedule:
+    # ⚠️ UTC 03:17 ⇒ 避开整点（整点排队高峰）。
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: "连跑几轮（默认 10）"
+        required: false
+        default: "10"
+
+# ⚠️ **默认分支上才跑**（PR 的连跑在 ci.yml 里 ⇒ 别重复）。
+if: github.ref == 'refs/heads/main'
+
+jobs:
+  repeat:
+    name: 连跑 N 轮
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Use Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # ⚠️ **钉住 npm 版本**（= 本仓 lock 的生成版本）⇒ 与其它 job 装出同一棵树。
+      - run: npm install -g npm@10.9.9
+      - run: npm ci
+      # ⚠️ 浏览器模式的单测要真的 chromium。
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/repeat-vitest.mjs ${{ github.event.inputs.rounds || '10' }}
