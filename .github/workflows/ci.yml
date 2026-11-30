@@ -26,7 +26,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: node --test "scripts/agent/*.test.cjs"
+      # ⚠️ **两个 glob**：模块测试住在 `lib/` 里（`lib/dsh-dispatch.test.cjs` 与
+      #    `lib/task-message.test.cjs`）⇒ 以前只跑 `scripts/agent/*.test.cjs`
+      #    ⇒ **lib 下的测试从来没在 CI 里跑过**（已修）。
+      - run: node --test "scripts/agent/*.test.cjs" "scripts/agent/lib/*.test.cjs"
 
   # Node 版本基线（issue #128）—— **静态断言**：
   #   CI 的 Node 版本 / 三个 package.json 的 engines / 三个 Dockerfile 的 NODE_VERSION /

@@ -43,6 +43,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { parseDependencies, isSettled } = require('./lib/deps.cjs');
+const { buildTaskMessage } = require('./lib/task-message.cjs');
 const {
   dispatchConfig,
   loadRepoEnvFile,
@@ -316,16 +317,10 @@ const logPath = path.join(STATE_DIR, `dev-${n}.log`);
 const extra = noMerge
   ? '**本次只开 PR，不要合并** —— 这是大改动/高风险 ⇒ 停下来等人拍板。'
   : 'CI 绿后按流程合并（PR 正文写 Closes #xx）。';
-const message =
-  `按上面附加的开发流程完成 issue #${n}。` +
-  `\n额外要求：${extra}` +
-  `\n只做这一条 issue，不要碰别的。` +
-  `\n⚠️ **先落骨架并提交**（哪怕是空壳）⇒ 先有 PR，再迭代细节；别把仓库翻个遍。` +
-  `\n完成前请：更新 docs/notes/、在 issue 上留一条评论（做了什么 / 怎么验 / PR 号）。` +
-  (note ? `\n\n【本次的具体指令】\n${note}` : '');
 
 // ⚠️ **任务消息**（**唯一**发给模型的那句话）—— dsh 的 headless 模式把它当任务。
-const task = message;
+//    ⇒ 拼法在 `lib/task-message.cjs`（**带单测**）⇒ 那几条「⛔ 不许」改不动。
+const task = buildTaskMessage({ issueNumber: n, noMerge, note });
 
 console.log(`\n📤 派活：issue #${n} ${issue.title}`);
 // ⚠️ **模型只有一个事实源**：`dispatchConfig()`（它读 `backend/ai/.env`）
