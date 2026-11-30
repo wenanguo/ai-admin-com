@@ -236,15 +236,68 @@ function definitionsOf(symbol, dir) {
 	return count;
 }
 
+/**
+ * 数一个**类型**（`interface` / `type`）的**定义处**。
+ *
+ * ⚠️ 与 `definitionsOf` 的区别：**不把 `import { type X }` 这种引用算成定义**
+ *    ⇒ 只认「行首 + `export`? + `interface|type`」。
+ *
+ * @param {string} symbol 类型名。
+ * @param {string} dir 目录。
+ * @returns {number} 定义处数。
+ */
+function typeDefinitionsOf(symbol, dir) {
+	const pattern = new RegExp(`^\\s*(?:export\\s+)?(?:interface|type)\\s+${symbol}\\b`, "gm");
+	let count = 0;
+	for (const file of implFilesOf(dir)) {
+		const code = codeOnly(read(file) ?? "");
+		count += (code.match(pattern) ?? []).length;
+	}
+	return count;
+}
+
+/**
+ * 取一个**类型定义**的源码（**含字符串** ⇒ 看得见 `Pick<…>` 里挑的字段名）。
+ *
+ * ⚠️ 这里要的是**原文**（不是 `codeOnly()` 之后的代码）⇒ 字段名是字符串 ⇒ 会被抹掉。
+ * ⚠️ 只取**这个定义**（从 `interface|type` 到配平的 `}`）⇒ 免得把**别处**的用法算进来。
+ *
+ * @param {string} symbol 类型名。
+ * @param {string} dir 目录。
+ * @returns {string} 定义的源码（找不到 ⇒ 空串）。
+ */
+function definitionSourceOf(symbol, dir) {
+	const pattern = new RegExp(`^(?:export\\s+)?(?:interface|type)\\s+${symbol}\\b`, "m");
+	for (const file of implFilesOf(dir)) {
+		const source = read(file) ?? "";
+		const match = pattern.exec(source);
+		if (match === null) continue;
+		const start = match.index;
+		const brace = source.indexOf("{", start);
+		if (brace < 0) return source.slice(start, start + 600);
+		let depth = 0;
+		for (let index = brace; index < source.length; index += 1) {
+			const char = source[index];
+			if (char === "{") depth += 1;
+			else if (char === "}") {
+				depth -= 1;
+				if (depth === 0) return source.slice(start, index + 1);
+			}
+		}
+		return source.slice(start);
+	}
+	return "";
+}
+
 check(
 	"`parseArgs` 只剩一份（adapter/dsh 的 events.ts + persistence.ts 合一份）",
 	definitionsOf("parseArgs", path.join(coreDir, "adapter", "dsh")) === 1,
 	`现在 ${definitionsOf("parseArgs", path.join(coreDir, "adapter", "dsh"))} 份`,
 );
 check(
-	"`describe` 只剩一份（core/routes/health.ts + health-probes.ts + plugins/pm/health.ts 合一份）",
-	definitionsOf("describe", srcDir) === 1,
-	`现在 ${definitionsOf("describe", srcDir)} 份`,
+	"`describeError` 只剩一份（core/routes/health.ts + health-probes.ts + plugins/pm/health.ts 合一份）",
+	definitionsOf("describeError", srcDir) === 1,
+	`现在 ${definitionsOf("describeError", srcDir)} 份`,
 );
 check(
 	"`bareToolName` 没了（它是 `stripMcpToolPrefix` 的特例 ⇒ 合成一个）",
@@ -254,16 +307,77 @@ check(
 	"`summaryOf` 没了（与 `summarizeToolResult` 同口径 ⇒ 合一份）",
 	!/\bsummaryOf\b/.test(srcCode),
 );
+
+/**
+ * **两个 options 接口**（创建期 `CreateDshSessionOptions` + 运行期 `DshSessionOptions`）
+ * ⇒ **公共字段只写一份**（issue #196 的形态）。
+ *
+ * ⚠️ 从前是两个**近乎同构**的接口各写一遍公共字段 ⇒ 改一处漏一处
+ *    ⇒ 现在创建期接口 `extends Pick<DshSessionOptions, …>` ⇒ 公共字段**只写一份**。
+ */
+const SHARED_OPTION_FIELDS = [
+	"conversationId",
+	"tools",
+	"toolContext",
+	"systemPrompt",
+	"gate",
+	"tracer",
+	"resume",
+];
+
 check(
-	"**两份 options 接口**合一份了（`DshSessionOptions` 之外不再有第二份同构的）",
-	definitionsOf("CreateDshSessionOptions", coreDir) + definitionsOf("DshSessionOptions", coreDir) ===
-		2,
-	"应当是「创建期 + 运行期」两个名字，且公共字段只写一份",
+	"`DshSessionOptions`（运行期）只定义一份",
+	typeDefinitionsOf("DshSessionOptions", coreDir) === 1,
+	`现在 ${typeDefinitionsOf("DshSessionOptions", coreDir)} 份`,
 );
 check(
+	"`CreateDshSessionOptions`（创建期）只定义一份",
+	typeDefinitionsOf("CreateDshSessionOptions", coreDir) === 1,
+	`现在 ${typeDefinitionsOf("CreateDshSessionOptions", coreDir)} 份`,
+);
+/** 创建期接口的定义源码（含字符串 ⇒ 看得见 `Pick<…>` 里挑的字段名）。 */
+const createOptionsSource = definitionSourceOf("CreateDshSessionOptions", coreDir);
+check(
+	"**公共字段只写一份**（创建期接口 `extends Pick<DshSessionOptions, …>`）",
+	/\bextends\s+Pick<\s*DshSessionOptions\b/.test(createOptionsSource),
+	"应当是 `CreateDshSessionOptions extends Pick<DshSessionOptions, …>`",
+);
+const missingSharedFields = SHARED_OPTION_FIELDS.filter(
+	(field) => !createOptionsSource.includes(`"${field}"`),
+);
+check(
+	`创建期接口从运行期接口里挑了公共字段（${SHARED_OPTION_FIELDS.length} 个）`,
+	missingSharedFields.length === 0,
+	`没挑到：${missingSharedFields.join("、")}`,
+);
+/** 创建期接口所在文件的源码（查「有没有把公共字段又写一遍」）。 */
+const redeclaredFields = SHARED_OPTION_FIELDS.filter((field) =>
+	new RegExp(`^\\s*${field}\\s*[?]?\\s*:`, "m").test(createOptionsSource),
+);
+check(
+	"创建期接口**没有**把公共字段再写一遍",
+	redeclaredFields.length === 0,
+	`又写了一遍：${redeclaredFields.join("、")}`,
+);
+/**
+ * 数 SSE 帧格式串（`event: ${…}`）在**源码**里出现几次。
+ *
+ * ⚠️ **必须数源码、不能数「去字符串的代码」**：格式串本身就是**模板字符串**
+ *    ⇒ `codeOnly()` 会把它整个抹掉 ⇒ 用代码数永远得到 0（量不出来）。
+ */
+function sseFrameFormatHits(dir) {
+	const pattern = /event: \$\{/g;
+	let count = 0;
+	for (const file of implFilesOf(dir)) {
+		count += (read(file) ?? "").match(pattern)?.length ?? 0;
+	}
+	return count;
+}
+
+check(
 	"SSE 帧格式串只写一遍（`sseFrame` 与 `frameToSse` 共用一份）",
-	(srcCode.match(/event: \$\{/g) ?? []).length === 1,
-	`找到 ${(srcCode.match(/event: \$\{/g) ?? []).length} 处`,
+	sseFrameFormatHits(srcDir) === 1,
+	`找到 ${sseFrameFormatHits(srcDir)} 处`,
 );
 
 /* ------------------------------------------------------------------ *
