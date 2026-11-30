@@ -1,0 +1,87 @@
+# 前端抗 flaky（连跑 10 轮）—— issue #193 / #218
+#
+# ## 它是什么
+#
+# flaky 的特点是「跑一次绿了不能证明修好了」⇒ 只能靠**连跑很多次**。
+# ⇒ 把这件事接进 CI ⇒ flaky 自己露出来，而不是等人偶然撞上。
+#
+# 跑的是 `frontend/scripts/repeat-vitest.mjs`（#154 入库的脚本）：
+# 任一次失败就立刻停 ⇒ 不用等跑完 10 轮。
+#
+# ⚠️ **跑的是整仓，不是单文件**（这是被实测纠正过的一次设计）：
+#    最初写的是「只跑那个 flaky 文件」（理由：触发条件是「同一个文件里的时序」）。
+#    **实测行不通**：
+#    - 单文件连跑 45/45 全绿（本地），整仓连跑才有红；
+#    - 原因：这条 flaky 的触发条件不是「文件内部的时序」，
+#      而是**整仓并行时的浏览器争抢**（74 个文件一起跑，浏览器被抢）
+#      ⇒ 单文件跑没有那种争抢 ⇒ 复现不出来。
+#    ⇒ 现在跑整仓 10 轮（CI 上一轮 ~65s ⇒ 10 轮 ~11 分钟）。
+#
+# ## 为什么单独一个 workflow 文件（而不是 ci.yml 里的一个 job）
+#
+# 实测：这条连跑要 **5 分 46 秒**，而 ci.yml 里其余 job 都 ≤1.5 分钟
+#   ⇒ 它**一个 job 决定了整个 CI 的时长**（CI 总长 6 分 3 秒）。
+#   ⇒ 而**大部分 PR 根本不碰前端**（本仓的 AI / PM / 工具链 PR 都不碰）
+#   ⇒ 不需要为它们付这 5 分钟。
+#
+# ⚠️ **踩过的坑（别再踩）**：
+#   ① 曾经把它放在 ci.yml 里并加 **job 级** `paths: frontend/**`
+#      ⇒ **GitHub 的 workflow schema 里没有 job 级 `paths`**（那个键只存在于 workflow 级）
+#      ⇒ 整份 ci.yml **校验失败** ⇒ **0 个 job** ⇒ 必过检查（body-check/tsc/lint/e2e/build）
+#         **全部没有状态** ⇒ PR 卡在「等待检查」。
+#      ⇒ 而且失败得很隐蔽：run 的名字会**退回成文件路径**（`.github/workflows/ci.yml`），
+#         而不是文件里写的 `name:` ⇒ 看到这个名字就说明**文件没解析成功**。
+#   ② 若把 `paths` 加在 **ci.yml 的 workflow 级** ⇒ 整个 workflow 都不跑
+#      ⇒ 同样会让那五个**必过检查**（`branches/main/protection`）一直没状态。
+#
+# ⇒ 所以：**连跑单独成文件**，用 **workflow 级 `paths`** 过滤 PR，
+#   ci.yml 一个字不动 ⇒ 必过检查永远有状态。
+#
+# ## 触发
+#
+# - **PR**：只在前端变了时跑（`paths: frontend/**`）⇒ 不碰前端的 PR 不付这 5 分钟
+# - **每晚**（`schedule`）：UTC 03:17（⇒ 避开整点的排队高峰）**无条件**跑
+#   ⇒ 偶发 flaky 在生产般的负载下也能被抓到（#193 实测「单文件跑不出来」，
+#   「整仓 10 轮」才复现）⇒ 补上「不改前端的 PR 不跑」留下的那块
+# - **手动**（`workflow_dispatch`）：想多跑几轮、或怀疑有 flaky 时手动来一次
+#
+# ⚠️ **schedule 在 GitHub 上可能延迟**（高峰期会晚几分钟到几十分钟）⇒ 别把它当告警用。
+
+name: 前端抗 flaky（连跑）
+
+on:
+  pull_request:
+    paths:
+      - "frontend/**"
+  schedule:
+    # ⚠️ UTC 03:17 ⇒ 避开整点（整点排队高峰）。
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: "连跑几轮（默认 10）"
+        required: false
+        default: "10"
+
+jobs:
+  repeat:
+    name: 连跑 N 轮
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Use Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # ⚠️ **钉住 npm 版本**（= 本仓 lock 的生成版本）⇒ 与其它 job 装出同一棵树。
+      - run: npm install -g npm@10.9.9
+      - run: npm ci
+      # ⚠️ 浏览器模式的单测要真的 chromium。
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/repeat-vitest.mjs ${{ github.event.inputs.rounds || '10' }}
