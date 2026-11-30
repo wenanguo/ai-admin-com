@@ -19,18 +19,23 @@
  *
  * ## ⚠️ Windows 专属的坑（issue #207）
  *
- * 「造一个临时工作区」这件事在 **Windows 上**有个坑：
- * 本机 `TEMP` / `TMP` 环境变量是 **8.3 短路径**（`C:\Users\ADMINI~1\AppData\Local\Temp`）
- * ⇒ **git 会把它展开成长路径再记录**（`C:/Users/Administrator/AppData/Local/Temp/...`）
- * ⇒ 我们给的路径和 git 记的路径**不是同一个字符串**
- * ⇒ 拿**短路径**去 `git worktree remove --force` ⇒ git 认不出那个工作区
- * ⇒ `fatal: 'C:\Users\ADMINI~1\...' is not a working tree`。
+ * 「造一个临时工作区」这件事踩过一个**自我延续**的坑：
  *
- * ⚠️ **Linux CI 一直是绿的** ⇒ 这条测试在 CI 上**等于没在保护 Windows 上的开发者**。
+ * 1. 临时工作区用的是**固定**分支名（`tmp/agent-worktree-probe`）；
+ * 2. 某一跑失败 ⇒ 清理在 `finally` 里、且**清理自己先炸** ⇒ **残骸分支留在共享仓里**；
+ * 3. 下一跑 `git worktree add -b tmp/agent-worktree-probe …` ⇒ 「同名分支已存在」；
+ * 4. 那个错又被 `finally` 里的 `git worktree remove`（报「not a working tree」）**盖掉**
+ *    ⇒ 报出来的错指向**临时目录路径**（本机 TEMP 是 8.3 短路径 `C:\Users\ADMINI~1\…`）
+ *    ⇒ 看着像「8.3 短路径让 git 认不出」，其实是**残骸 + 报错被盖**；
+ * 5. ⇒ 从此**每跑都红** ⇒ Linux CI 每次都是全新 clone（没残骸）⇒ **CI 一直是绿的**
+ *    ⇒ 这条测试在 CI 上**等于没在保护 Windows 上的开发者**。
  *
- * ⇒ 本文件用**两道保险**（见下面 `withTempWorktree`）：
- * ① **长路径**（`fs.realpathSync.native`）⇒ 8.3 短名还原成长路径；
- * ② **问 git 要路径**（`git worktree list --porcelain`）⇒ 删的时候用 git **自己记的**那条。
+ * ⇒ 本文件的做法（见下面 `withTempWorktree`）：
+ * ① **分支名每次唯一** ⇒ 残骸挡不住下一跑（**这条是真因那条**）；
+ * ② **清理不许盖掉 body 的错** ⇒ 出错时先看到真因；
+ * ③ **失败也把残骸清干净**（prune + 删分支）⇒ 不再自我延续；
+ * ④ **长路径**（`fs.realpathSync.native`）+ **问 git 要它记的路径** ⇒ 路径归一化的保险
+ *    （实测 git 自己**能**解析 8.3 短名 ⇒ 这两条是保险，不是那条真因）。
  */
 const test = require('node:test');
 const assert = require('node:assert');
@@ -61,7 +66,7 @@ function codeOnly(source) {
  * ⚠️ **为什么要问 git，而不是自己算**（issue #207）：
  * git 会把路径**归一化之后**再记录（Windows 上 8.3 短路径 `C:\Users\ADMINI~1\...`
  * 会被展开成长路径 `C:/Users/Administrator/...`）⇒ **我们给的路径和 git 记的路径
- * 可能不是同一个字符串** ⇒ 拿错的那个去 `git worktree remove` ⇒ git 认不出。
+ * 可能不是同一个字符串** ⇒ 用 git 记的那条 ⇒ 两边永远对得上。
  *
  * @param {string} branch 分支名（不带 `refs/heads/`）。
  * @returns {string|null} git 记下的路径；这个分支没被工作区签出 ⇒ null。
@@ -87,25 +92,21 @@ function worktreePathOf(branch) {
 /**
  * 造一个临时工作区（git worktree），跑 `body`，**然后一定删干净**。
  *
- * ## 为什么这么绕（issue #207 的真因）
+ * ## 为什么这么绕（issue #207）
  *
- * 本机 `TEMP` / `TMP` 是 **8.3 短路径**（`C:\Users\ADMINI~1\AppData\Local\Temp`）
- * ⇒ **git 会把它展开成长路径再记录** ⇒ 之后拿短路径去 `git worktree remove`
- * ⇒ `fatal: '...' is not a working tree` ⇒ 用例假失败（Linux CI 一直是绿的 ⇒
- * 这条测试在 CI 上等于没在保护 Windows 上的开发者）。
+ * **真因是「残骸 + 报错被盖」**（不是 8.3 短路径）：
+ * 旧写法用**固定**分支名 ⇒ 一次失败就把残骸分支留在**共享仓**里
+ * ⇒ 下一跑 `git worktree add -b` 报「同名分支已存在」
+ * ⇒ 那个错又被 `finally` 里的 `git worktree remove`（报「not a working tree」）**盖掉**
+ * ⇒ 报出来的错指向**临时目录路径**（本机 TEMP 是 8.3 短路径）⇒ 看着像路径问题
+ * ⇒ 其实失败**自我延续** ⇒ Linux CI（每次全新 clone）一直绿 ⇒ 没人发现。
  *
- * ⇒ 两道保险：
- * ① **长路径**：`fs.realpathSync.native` 在 Windows 上走 `GetFinalPathNameByHandle`
- *    ⇒ 能把 8.3 短名还原成长路径（POSIX 上就是普通 realpath ⇒ 行为一致）；
- * ② **问 git 要路径**：删的时候用 `git worktree list --porcelain` 里 git **自己记的**那条
- *    ⇒ 万一还有别的归一化差异（符号链接 / junction），也不会认错工作区。
- *
- * ## 顺带解决的两个小毛病
- *
- * - **分支名唯一** ⇒ 上次跑失败留下的残骸（`tmp/xxx` 分支）不会让这次直接挂掉
- *   （`git worktree add -b` 遇到同名分支会报 `a branch named ... already exists`）；
- * - **失败也不留垃圾** ⇒ 清理失败时 `prune` 一下 + 删分支 ⇒ 不把残骸留在**共享仓**里
- *   （别的 agent 也看得见这个仓）。
+ * ⇒ 四道做法：
+ * ① **分支名每次唯一** ⇒ 残骸挡不住下一跑（**真因那条**）；
+ * ② **清理不许盖掉 body 的错** ⇒ 出错时先看到真因；
+ * ③ **失败也把残骸清干净**（`worktree prune` + 删分支）⇒ 不再自我延续；
+ * ④ **长路径 + 问 git 要路径** ⇒ 路径归一化的保险
+ *    （实测 git 自己**能**解析 8.3 短名 ⇒ 这条是保险，不是真因）。
  *
  * @param {string} prefix 分支名前缀（后面会补唯一后缀）。
  * @param {(info: {branch: string, longPath: string, recorded: string}) => void} body
@@ -208,11 +209,44 @@ test('branchCheckedOutInWorktree：不存在的分支 ⇒ false', () => {
   );
 });
 
-test('临时工作区：**建它时用的那个路径**能删掉它（8.3 短路径 ⇒ git 认不出 · #207）', () => {
-  // ⚠️ **这条是 issue #207 的正例**：以前临时目录用的是 `os.tmpdir()` 的**短路径**
-  //    （本机 TEMP = `C:\Users\ADMINI~1\...`）⇒ git 记的是**长路径**
-  //    ⇒ 拿短路径去 remove ⇒ `fatal: '...' is not a working tree` ⇒ 用例假失败。
-  //    ⇒ 现在建工作区用**长路径** ⇒ 建它的路径和 git 认的路径是同一个 ⇒ 必须能删掉。
+test('临时工作区：**分支名每次唯一**（残骸不许挡住下一跑 · #207）', () => {
+  // ⚠️ **这条是 issue #207 的真因那条**：旧写法用**固定**分支名
+  //    （`tmp/agent-worktree-probe`）⇒ 一次失败留下残骸分支
+  //    ⇒ 下一跑 `git worktree add -b` 报「同名分支已存在」
+  //    ⇒ 而 `finally` 里的 `git worktree remove` 又报「not a working tree」
+  //    ⇒ **盖掉真因** ⇒ 失败**自我延续** ⇒ 这条测试从此一直红。
+  // ⇒ 现在分支名每次唯一 ⇒ 残骸挡不住下一跑。
+  const names = new Set();
+  withTempWorktree('agent-worktree-unique', ({ branch }) => names.add(branch));
+  withTempWorktree('agent-worktree-unique', ({ branch }) => names.add(branch));
+  assert.strictEqual(names.size, 2, '两次跑的临时分支名必须不同');
+});
+
+test('临时工作区：body 失败 ⇒ **报的是 body 的错**，且残骸被清干净', () => {
+  // ⚠️ 旧写法把清理放在 `finally` 里 ⇒ 清理一失败就**盖掉真因**
+  //    （实测：真因是「同名分支已存在」，报出来的却是「not a working tree」⇒ 查错地方）
+  let branch = '';
+  assert.throws(
+    () =>
+      withTempWorktree('agent-worktree-body-error', (info) => {
+        branch = info.branch;
+        throw new Error('body 里的错');
+      }),
+    /body 里的错/,
+  );
+  // 残骸不许留在**共享仓**里 ⇒ 下一跑才不会被挡住
+  assert.strictEqual(worktreePathOf(branch), null, '工作区应当已被清理');
+  assert.strictEqual(
+    run('git', ['branch', '--list', branch], { cwd: REPO_ROOT }),
+    '',
+    '临时分支应当已被删除',
+  );
+});
+
+test('临时工作区：**建它时用的那个路径**能删掉它（长路径 ⇒ 两边对齐 · #207）', () => {
+  // ⚠️ 本机 TEMP 是 **8.3 短路径**（`C:\Users\ADMINI~1\...`）⇒ git 记的是**长路径**
+  //    ⇒ 我们建工作区也用**长路径** ⇒ 两边对齐 ⇒ 建它的路径一定能删掉它。
+  //    （实测：git 自己**能**解析 8.3 短名 ⇒ 这条是**保险**，不是那条真因。）
   withTempWorktree('agent-worktree-long-path', ({ longPath }) => {
     tryRun('git', ['worktree', 'remove', '--force', longPath], { cwd: REPO_ROOT });
   });
@@ -220,7 +254,8 @@ test('临时工作区：**建它时用的那个路径**能删掉它（8.3 短路
 
 test('临时工作区：**git 自己记的那个路径**也能删掉它（路径归一化的兜底 · #207）', () => {
   // 第二道保险：不管路径被归一化成什么样，**问 git 要它记的路径**就一定认得出来。
-  withTempWorktree('agent-worktree-recorded-path', ({ recorded }) => {
+  withTempWorktree('agent-worktree-recorded-path', ({ branch }) => {
+    const recorded = worktreePathOf(branch);
     assert.ok(recorded, 'git worktree list 里应当有这条工作区');
     tryRun('git', ['worktree', 'remove', '--force', recorded], { cwd: REPO_ROOT });
   });
