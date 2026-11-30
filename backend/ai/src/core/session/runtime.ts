@@ -2,14 +2,14 @@
  * Agent 运行时 —— 把「会话 / 命令 / 事件流」串起来。
  *
  * ```
- * 前端 ──POST /command──▶ 运行时 ──▶ 启动锁（同会话串行）──▶ dsh 会话（子进程）
+ * 前端 ──POST /command──▶ 运行时 ──▶ dsh 会话（子进程 · 自带队列 ⇒ 同会话串行）
  *   │                          │                                  │
  *   │                          ├──▶ ai_message（用户/助手的话）    │
  *   └──GET /events (SSE)◀──────┴──── 事件桥（翻译成 SSE 词汇）◀────┘
  * ```
  *
- * - **同一会话的 prompt 串行**（启动锁）：会话在流式输出期间再 `prompt()` 会抛
- *   `Agent is already processing` ⇒ 必须排队，不能报错；
+ * - **同一会话的 prompt 串行**（**dsh 的 `session/prompt` 队列** · issue #208）：
+ *   同一条会话里的多条消息**按收到的顺序**一条一条跑 ⇒ 我们不再自己造队列；
  * - **命令立即返回**：HTTP 响应只说「收到了」，真正的结果走 SSE；
  * - **快照才是真相**：`GET /api/agent/:cid/state` 返回完整的会话与消息。
  *
@@ -80,7 +80,6 @@ import {
 	type ChannelSubscriber,
 	type ConversationChannel,
 } from "./session-registry.ts";
-import { StartupLock } from "./startup-lock.ts";
 
 /** 运行时的错误种类（**从 `agent-error.ts` 来** ⇒ 别的模块不用反向依赖本文件）。 */
 export type { AgentErrorKind } from "./agent-error.ts";
@@ -127,7 +126,6 @@ export interface AgentRuntimeOptions {
 
 export class AgentRuntime {
 	readonly #registry = new SessionRegistry();
-	readonly #lock = new StartupLock();
 	readonly #store: ConversationStore;
 	/** 造 dsh 会话（测试可注入假的）。 */
 	readonly #createDshSession: NonNullable<AgentRuntimeOptions["createDshSession"]>;
@@ -282,11 +280,13 @@ export class AgentRuntime {
 				: `${provider.render(anchor)}
 
 ${message}`;
-		void this.#dispatchTurn(channel, modelMessage, request.type ?? "prompt").catch(
-			(error: unknown) => {
-				this.#publishTurnError(channel, error);
-			},
-		);
+		void dispatchTurn({
+			message: modelMessage,
+			type: request.type ?? "prompt",
+			ensureSession: () => this.#ensureSession(channel),
+		}).catch((error: unknown) => {
+			this.#publishTurnError(channel, error);
+		});
 
 		const ack: CommandAck = { id: request.commandId, type: "response", success: true };
 		await this.#rememberAck(request.conversationId, request.commandId, ack);
@@ -466,44 +466,21 @@ ${message}`;
 		}
 	}
 
-	/** 发起这一轮（**排队语义见 `turn-queue.ts`**）。 */
-	async #dispatchTurn(
-		channel: ConversationChannel,
-		message: string,
-		type: CommandType,
-	): Promise<void> {
-		await dispatchTurn({
-			channel,
-			message,
-			type,
-			ensureSession: () => this.#ensureSession(channel),
-			lock: this.#lock,
-		});
-	}
-
 	// 懒创建 dsh 会话（**会话生命周期归 dsh** ⇒ 这里只负责「把业务装配成 dsh 的会话」）。
 	// ⚠️ **会话 id = dsh 的 session id**（`ai_conversation.dsh_session_id`）
 	//    ⇒ dsh 侧能按同一个 id 认领这个会话（`session/resume`）。
-	// ⚠️ **并发建会话只起一个 dsh 进程**（issue #208）：
-	//    两条命令同时来 ⇒ 都看到「还没有会话」⇒ 各自建一个 ⇒ **两个 dsh 进程**
-	//    ⇒ 第二条撞上「session already exists」⇒ **消息丢了**。
-	//    ⇒ 把「正在建的那个」记在通道上 ⇒ 后来的人**等它**（⇒ 只建一个、只起一个进程）。
+	// ⚠️ **并发建会话只起一个 dsh 进程**（issue #208）⇒ 后来的人**等它**。
 	async #ensureSession(channel: ConversationChannel): Promise<AgentSessionLike> {
 		const existing = channel.session;
 		if (existing !== undefined) {
 			return existing;
 		}
-		const creating = channel.creatingSession;
-		if (creating !== undefined) {
-			return creating;
-		}
-		const promise = this.#createSession(channel);
-		channel.creatingSession = promise;
+		const creating = (channel.creatingSession ??= this.#createSession(channel));
 		try {
-			return await promise;
+			return await creating;
 		} finally {
-			// 建好了（or 建砸了）⇒ 通道上不留尾巴（下次来会重新建）。
-			if (channel.creatingSession === promise) {
+			// 建好了（or 建砸了）⇒ 不留尾巴（下次来会重新建）。
+			if (channel.creatingSession === creating) {
 				channel.creatingSession = undefined;
 			}
 		}

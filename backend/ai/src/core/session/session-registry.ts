@@ -46,13 +46,7 @@ export interface ConversationChannel {
 	readonly backlog: ReplayWindow;
 	/** dsh 会话（懒创建：第一次有命令时才建）+ 退订函数。 */
 	session: AgentSessionLike | undefined;
-	/**
-	 * **正在创建**的那个 dsh 会话（issue #208）。
-	 *
-	 * ⚠️ **为什么要有它**：两条命令同时来 ⇒ 都看到「还没有会话」⇒ 各自建一个
-	 *    ⇒ **两个 dsh 进程** ⇒ 第二条撞上「session already exists」⇒ **消息丢了**。
-	 *    ⇒ 把「正在建的那个」记在这儿 ⇒ 后来的人**等它**（⇒ 只建一个）。
-	 */
+	/** **正在创建**的那个 dsh 会话（issue #208 ⇒ 并发只建一个）。 */
 	creatingSession: Promise<AgentSessionLike> | undefined;
 	unsubscribe: (() => void) | undefined;
 	/** 正在流式输出？最后一次被用（毫秒）。 */
@@ -164,8 +158,6 @@ export class SessionRegistry {
 		channel.unsubscribe = undefined;
 		channel.session?.dispose();
 		channel.session = undefined;
-		// ⚠️ **正在创建的那个也作废**（issue #208）⇒ 关掉之后再来的命令会重新建。
-		channel.creatingSession = undefined;
 		channel.subscribers.clear();
 		this.#channels.delete(conversationId);
 	}
