@@ -13,14 +13,25 @@
  * | 3 | 分类**只能是三个**（必须留 / 还能退给 dsh / 死代码） | 分类是本条的核心产出 ⇒ 出现第四种说法 = 口径破了 |
  * | 4 | 「还能退给 dsh」的行**必须写出去处**（dsh 包/协议/RPC） | issue 的验收：逐条给出具体退法 ⇒ 没写 = 没做 |
  * | 5 | 「死代码」的行**必须给证据**（grep） | 判「没人用」要证据 ⇒ 否则只是「没人敢删」的原样 |
- * | 6 | 「预计可减行数」的**合计 == 清单里承诺的数字** | 承诺的数字必须能从表里算出来 ⇒ 不许口头拍 |
+ * | 6 | 「净减行数（兑现）」的**合计 == 清单里承诺的数字** | 承诺的数字必须能从表里算出来 ⇒ 不许口头拍 |
+ * | 6b | 承诺的数字 **== 基线行数 − 实测现行行数** | 清单说的减法必须**真的**减了（清单 ↔ 代码不许漂） |
  * | 7 | 清单**回答了 issue 的四个问题** | 四个问题是本条的验收项 |
- * | 8 | **改了清单的 PR** 没改产品代码（`backend/ai/src/**` 与 `frontend/src/**`） | issue 的硬约束：不改产品代码 · 前端 0 改动 |
+ * | 8 | **前端 0 改动**（`frontend/src/**`）+ **摸底型 PR** 不许改产品代码 | issue #180 的硬约束：不改产品代码 · 前端 0 改动 |
  *
  * ⚠️ **断言 8 是「PR 级」的**（它说的是「**这条 PR**」不许改产品代码）
  *    ⇒ 只在**本 PR 改了清单**（`docs/pm/减法摸底-逐文件清单.md`）时才断言
  *    ⇒ 别的 PR 改了产品代码 ⇒ **只提醒、不红**
  *    （否则这条断言会让**每一个**正常改产品的 PR 都红 —— issue #182 实测踩到）。
+ *
+ * ⚠️ **断言 8 分两种 PR**（issue #196 实测踩到）：
+ *    - **摸底型**（只改清单，不碰产品代码）⇒ 断言「产品代码没动」⇒ 原语义。
+ *    - **兑现型**（清单与代码**同批**改 —— issue #196 就是这种）⇒ 断言 6b 顶上：
+ *      清单承诺的净减必须**等于**实测的净减 ⇒ 否则清单就是在骗人。
+ *    ⇒ 两种都不许碰 `frontend/src/**`（前端 0 改动是硬规矩）。
+ *
+ * ⚠️ **断言 6 的单文件边界**：**净减行数**是「基线 − 现行」⇒ **可以是负数**（文件变胖了，
+ *    例：`protocol.ts` 收了 `parseArgs` ⇒ +18 行）⇒ **也可以大于现行行数**（例：`tools.ts` 162 ⇒ 58，
+ *    净减 104 > 58）⇒ 旧版「0 ≤ v ≤ 现行行数」的边界**已删**（那是从「预计可减」口径留下来的）。
  *
  * 用法：`node scripts/e2e/ai-subtraction-inventory.static.cjs`（在仓根跑）。
  *
@@ -198,20 +209,15 @@ console.log("④ 可承诺的减法行数");
 let sum = 0;
 let sumFailed = false;
 for (const row of rows) {
-	const value = Number(cell(row.raw, 5));
-	if (!Number.isFinite(value)) {
+	const raw = cell(row.raw, 5);
+	const value = Number(raw);
+	if (!Number.isFinite(value) || !Number.isInteger(value)) {
 		sumFailed = true;
-		check(`\`${row.file}\` 的「预计可减行数」是数字`, false, cell(row.raw, 5));
+		check(`\`${row.file}\` 的「净减行数（兑现）」是整数`, false, raw);
 		continue;
 	}
-	if (value < 0 || value > row.lines) {
-		sumFailed = true;
-		check(
-			`\`${row.file}\` 的「预计可减行数」合理（0 ≤ v ≤ ${row.lines}）`,
-			false,
-			`写的是 ${value}`,
-		);
-	}
+	// ⚠️ **不再查「0 ≤ v ≤ 现行行数」**：净减 = 基线 − 现行 ⇒ 可以是负数（文件变胖）
+	//    也可以大于现行行数（`tools.ts` 162 ⇒ 58 ⇒ 净减 104 > 58）⇒ 那条边界是旧口径留下的。
 	sum += value;
 }
 if (!sumFailed) {
@@ -225,6 +231,22 @@ if (!sumFailed) {
 			promisedNumber === sum,
 			"承诺的数字必须能从表里算出来",
 		);
+
+		// ⑥ 承诺的数字 == 基线行数 − 实测现行行数（清单 ↔ 代码不许漂）。
+		const anchor = inventory.match(/基线行数\s*=\s*([\d\s]+?)\s*行/);
+		check("清单里写了基线行数（口径锚点）", anchor !== null);
+		if (anchor !== null) {
+			const baseline = Number(anchor[1].replace(/[\s,]/g, ""));
+			const current = implFiles.reduce(
+				(total, file) => total + countLines(path.join(repoRoot, file)),
+				0,
+			);
+			check(
+				`承诺的数字（${promisedNumber}）== 基线（${baseline}）− 实测现行（${current}）`,
+				baseline - current === promisedNumber,
+				`基线 − 实测现行 = ${baseline - current}`,
+			);
+		}
 	}
 }
 
@@ -277,19 +299,30 @@ if (changed === undefined) {
 	const touchesInventory = changed.some((file) =>
 		file.endsWith("减法摸底-逐文件清单.md"),
 	);
+	const frontendChanges = changed.filter((file) => file.startsWith("frontend/src/"));
+	check(
+		"前端 0 改动（`frontend/src/**`）",
+		frontendChanges.length === 0,
+		`改动了：${frontendChanges.join("、")}`,
+	);
+	const productChanges = changed.filter((file) => file.startsWith("backend/ai/src/"));
 	if (!touchesInventory) {
 		warnings.push(
 			"本 PR 没改减法清单 ⇒ 「不改产品代码」这条断言**不适用**（它只管清单那条 PR）⇒ 已跳过",
 		);
 		console.log("  ! 本 PR 没改清单 ⇒ 跳过「不改产品代码」的核对");
-	} else {
-		const productChanges = changed.filter(
-			(file) => file.startsWith("backend/ai/src/") || file.startsWith("frontend/src/"),
-		);
+	} else if (productChanges.length === 0) {
+		// **摸底型 PR**（issue #180 那种：只出清单，不碰产品代码）。
 		check(
-			"改了清单的 PR 没改产品代码（`backend/ai/src/**` · `frontend/src/**`）",
+			"摸底型 PR（只改清单）没改产品代码（`backend/ai/src/**`）",
 			productChanges.length === 0,
 			`改动了：${productChanges.join("、")}`,
+		);
+	} else {
+		// **兑现型 PR**（issue #196 那种：清单与代码**同批**改）⇒ 原断言不适用
+		// ⇒ 顶上的是断言 6b（承诺的数字 == 基线 − 实测现行）⇒ 上面 ④ 已经查过了。
+		console.log(
+			"  ✓ 这是「兑现型 PR」（清单与代码同批）⇒ 断言「不改产品代码」不适用 ⇒ 由断言 6b 顶上（清单承诺 == 实测净减）",
 		);
 	}
 }
