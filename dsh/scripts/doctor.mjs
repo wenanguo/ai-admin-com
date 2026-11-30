@@ -80,6 +80,32 @@ function check(label, ok, hint) {
 	}
 }
 
+/**
+ * `zod` 在不在（**dsh 自己的打包漏了** ⇒ 独立项目里没人带进来）。
+ *
+ * ⚠️ **为什么要有这条检查**（issue #210：真照着文档装一遍才发现的）：
+ * `@deepseek-ai/dsh-web` 的 `lib/typert.host.js` 里 `import { z } from 'zod'`，
+ * 但它**既没把 zod 声明成 dependency，也没声明成 peerDependency**
+ * ⇒ 而 zod **不在** dsh 的依赖树里 ⇒ 装完会报：
+ * ```
+ * typert-loader: @deepseek-ai/dsh-web exports "./typert" but importing …/typert.host.js
+ * failed: Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'zod'
+ * ```
+ * ⇒ dsh-web 的 typert 贡献者注册**失败**（⇒ 自带的 Web UI 那部分不可用）。
+ *
+ * ⚠️ **为什么本仓的 `backend/ai` 没这个问题**：它的树里**恰好**有 zod
+ * （别的包带进来的）⇒ **只有独立项目会缺** ⇒ 独立项目必须**显式**声明。
+ */
+{
+	const zodPath = join(projectRoot, 'node_modules', 'zod', 'package.json')
+	const zodOk = existsSync(zodPath)
+	check(
+		'zod 在（dsh-web 的 typert 要它 ⇒ dsh 自己没声明 ⇒ 独立项目必须显式装）',
+		zodOk,
+		'cd dsh && npm install zod@4.6.7 --save-exact',
+	)
+}
+
 /** 插件装没装（**外部插件** ⇒ 按 file: 引用）。 */
 if (config.pluginEnabled) {
 	const profileDir = profileDirOf(config)

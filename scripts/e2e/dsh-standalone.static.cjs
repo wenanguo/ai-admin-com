@@ -140,13 +140,34 @@ function inspect(root) {
 	check("dsh/README.md 存在", fs.existsSync(path.join(dsh, "README.md")));
 	check("dsh/docs/minimax.md 存在（MiniMax 说明）", fs.existsSync(path.join(dsh, "docs", "minimax.md")));
 
-	// ── ② 依赖：只有 dsh 的包 · 版本精确锁死 ──────────────────────────────
+	// ── ② 依赖：只有 dsh 的包（+ 白名单里的第三方运行时依赖）· 版本精确锁死 ──
 	const deps = { ...(manifest.dependencies ?? {}) };
 	const depNames = Object.keys(deps);
+	/**
+	 * **允许的第三方运行时依赖**（**白名单**）。
+	 *
+	 * ⚠️ **为什么要有白名单**（issue #210：真照着文档装一遍才发现的）：
+	 * `@deepseek-ai/dsh-web` 的 `lib/typert.host.js` 里 `import { z } from 'zod'`，
+	 * 但它**既没把 zod 声明成 dependency，也没声明成 peerDependency** ⇒ **dsh 自己漏了**
+	 * ⇒ 独立项目的树里没人带进来 ⇒ dsh-web 的 typert 贡献者注册**失败**
+	 * ⇒ 所以独立项目**必须显式**装 zod。
+	 *
+	 * ⚠️ **白名单只许放第三方运行时依赖** ⇒ **绝不许**放本仓的包
+	 * （本仓的包一进来 ⇒ 「独立依赖不进本仓依赖树」这条就破了）。
+	 */
+	const ALLOWED_THIRD_PARTY_DEPS = new Set(["zod"]);
+	const forbiddenDep = depNames.find(
+		(name) => !name.startsWith("@deepseek-ai/") && !ALLOWED_THIRD_PARTY_DEPS.has(name),
+	);
 	check(
-		"依赖里只有 @deepseek-ai/* 的包（**不依赖本仓的任何包**）",
-		depNames.every((name) => name.startsWith("@deepseek-ai/")),
-		`实际：${depNames.join(", ") || "（空）"}`,
+		"依赖里只有 @deepseek-ai/* 的包（+ 白名单里的第三方运行时依赖）⇒ **不依赖本仓的任何包**",
+		forbiddenDep === undefined,
+		forbiddenDep === undefined ? "" : `不该有：${forbiddenDep}`,
+	);
+	check(
+		"白名单里的第三方依赖都在（zod ⇒ dsh-web 的 typert 要它 ⇒ dsh 自己没声明）",
+		[...ALLOWED_THIRD_PARTY_DEPS].every((name) => depNames.includes(name)),
+		`白名单：${[...ALLOWED_THIRD_PARTY_DEPS].join(", ")}`,
 	);
 	check("依赖里有 dsh 运行时本体（@deepseek-ai/dsh）", depNames.includes("@deepseek-ai/dsh"));
 	const loose = depNames.filter((name) => /[\^~><*]|latest/.test(deps[name]));
@@ -193,8 +214,33 @@ function inspect(root) {
 	);
 
 	// ── ⑤ 凭据：只走环境变量 · 仓库里搜不到密钥 ──────────────────────────
+	// ⚠️ **只扫「会被提交的文件」**（`git ls-files`）⇒ 本机的 `dsh/.env`
+	//    （**gitignore** · 本来就该放真 key）**不算** ⇒ 否则一填 key 这个守卫就红。
+	//    ⇒ 「仓库里搜不到密钥」的准确口径是「**入库的文件**里搜不到」。
+	const trackedFiles = new Set(
+		(() => {
+			try {
+				return execFileSync("git", ["ls-files", "--", "dsh"], {
+					cwd: root,
+					encoding: "utf8",
+					stdio: ["ignore", "pipe", "ignore"],
+				})
+					.split("\n")
+					.map((line) => line.trim())
+					.filter((line) => line.length > 0)
+					.map((line) => path.join(root, line));
+			} catch {
+				// ⚠️ **拿不到 git 清单**（负例自测用的是**临时副本** ⇒ 不是 git 仓）
+				//    ⇒ 退回「全扫」⇒ 宁可多报也不漏报。
+				return null;
+			}
+		})() ?? null,
+	);
 	const secretHits = [];
 	for (const file of dshFiles) {
+		if (trackedFiles !== null && !trackedFiles.has(file)) {
+			continue; // ⚠️ 未被 git 跟踪 ⇒ 不会进仓库 ⇒ 不算「仓库里有密钥」
+		}
 		const text = fs.readFileSync(file, "utf8");
 		for (const pattern of SECRET_PATTERNS) {
 			const match = pattern.exec(text);
@@ -203,7 +249,7 @@ function inspect(root) {
 			}
 		}
 	}
-	check("dsh/ 里**搜不到密钥**", secretHits.length === 0, secretHits.join(" / "));
+	check("dsh/ 里**搜不到密钥**（只扫入库文件 ⇒ 本机的 .env 不算）", secretHits.length === 0, secretHits.join(" / "));
 	const envExample = path.join(dsh, ".env.example");
 	const envText = fs.existsSync(envExample) ? fs.readFileSync(envExample, "utf8") : "";
 	const keyLine = envText.split(/\r?\n/).find((line) => line.startsWith("MINIMAX_CN_API_KEY="));
