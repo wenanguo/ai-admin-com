@@ -1323,3 +1323,31 @@
 - **机制**：同会话串行**靠 dsh 的 `session/prompt` 队列**（durable enqueue）⇒ 我们不再自己造队列
   ⇒ `core/session/startup-lock.ts`（47 行）**整个删掉**。
 - **⚠️ 又是日志夹带删除（第 10 次）** ⇒ 它是**接到新规则之前**派的 ⇒ 根治已落地（PR #206 的三条「⛔ 不许」）。
+
+### 2026-11-30 · **#218 + #219 完成**（PR #220 已合并 · merge commit `c1a3bbbd`）⇒ **G9 收工**（milestone #18 归档）
+
+- **#219 真因（实测定位，不是猜的）**：`worktree.cjs` 的防误删判据是「提交是不是 `main` 的祖先」
+  ⇒ **本仓的 PR 一律 squash 合并** ⇒ 原分支的提交**不在** `main` 的祖先链上
+  ⇒ ⇒ `main..branch` 非空 ⇒ **假报**「有未合并提交」⇒ 拒绝删除
+  ⇒ ⇒ 实测害得 **#209（本地卫生）10 个工作区删不掉**。
+- **改法**：判据从「是不是祖先」改成 **「这些提交还在不在某个远端分支上」**（`git branch -r --contains`）
+  ⇒ 都在远端 ⇒ 删工作区不会丢任何东西 ⇒ 放行；只在本地 ⇒ 仍然拒绝；脏工作区 ⇒ 仍然拒绝。
+- **#218 真因**：抗 flaky 连跑（**5 分 46 秒**）一个 job 决定了整个 CI 的时长（**6 分 03 秒**）
+  ⇒ 而**大部分 PR 根本不碰前端** ⇒ 拆成独立 workflow（**workflow 级** `paths: frontend/**`）+ 夜间 `schedule` + 手动 `workflow_dispatch`。
+- **⚠️ 途中踩的坑（已写进文件正文 + 变成守卫）**：第一版给 **job 级** 加 `paths:`
+  ⇒ **GitHub 的 workflow schema 里没有 job 级 `paths`**（那个键只有 workflow 级）
+  ⇒ ⇒ 整份 `ci.yml` **校验失败** ⇒ **0 个 job** ⇒ 必过检查（body-check/tsc/lint/e2e/build）**全部没有状态** ⇒ PR 卡在「等待检查」。
+  ⇒ **症状极隐蔽**：失败 run 的 **name 退回成文件路径**（`.github/workflows/ci.yml`）而不是文件里写的 `CI`
+  ⇒ ⇒ 我就是靠这一点定位的（其余检查全绿、只有两个 workflow 的 run 是「failure + 0 job」）。
+  ⇒ ⇒ 加守卫 `scripts/e2e/workflow-schema.static.cjs`（纯文本扫描 · CI 里不用装任何东西）：
+  ① 任何 job 里不许有 `paths:` ② 每个 workflow 都得有顶层 `name:` ③ 带必过检查的 workflow 不许有 workflow 级 `paths:`。
+- **PM 独立验收**（不采信自述）：
+  - **守卫**：正例 16 个 workflow 全过；**三个负例分别报红**（① 塞回 job 级 `paths` —— **正是 PR #220 之前的那个 bug** ② 删顶层 `name:` ③ 给 `ci.yml` 加 workflow 级 `paths:`）。
+  - **#219 的判据入库成自动测试**：`scripts/agent/worktree.test.cjs`（4 类场景 · 自建临时仓 ⇒ 不碰真仓）
+    ⇒ 本地未推送 ⇒ 拒绝 / 已推送 ⇒ 放行 / **真 squash 合并 ⇒ 放行** / 脏工作区 ⇒ 拒绝 ⇒ **4/4 绿**
+    ⇒ **并验过「这测试真能抓 bug」**：把判据退回旧写法 ⇒ **两条「应当放行」的转红**；换回新判据 ⇒ 4/4 绿。
+  - **提速前后（实测）**：**6 分 03 秒 → 约 1 分 12 秒**（实际 job 时间；`CI` 的 push run **1 分 31 秒**）⇒ 约 **4~5 倍**。
+  - **两半验收都真跑过**：**不碰前端的 PR 不跑连跑**（PR #220 自己的 run 列表里没有「前端抗 flaky（连跑）」⇒ 而 `CI` 正常跑完）
+    · **碰前端的 PR 照跑连跑**（起探针 PR #221 ⇒ run 列表里出现「**前端抗 flaky（连跑）** [pull_request]」⇒ 验完即关、分支已删）。
+- **顺带**：`worktree.cjs` 加了 `AI_REPO_ROOT` 覆盖（脚本里 git 命令的默认 cwd 是**脚本自己所在的仓** ⇒ 单元测试要造场景就必须能指向别的仓 ⇒ 默认行为不变）。
+- **产品代码 0 改动**（只动 CI 配置 + 两个脚本/测试）⇒ 不碰权限、不碰数据模型、不碰 AI 闸门。
