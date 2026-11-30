@@ -80,6 +80,27 @@ function countLines(file) {
 	return (fs.readFileSync(file, "utf8").match(/\n/g) ?? []).length;
 }
 
+/**
+ * 数 git 里某个文件的行数（**与 `wc -l` 一致** ⇒ 数换行符）。
+ *
+ * ⚠️ 用来核对**清单里「已删的文件」那几行** ⇒ 数字必须来自 git（不许自己写）。
+ *
+ * @param {string} spec git 规格（`origin/main:路径`）。
+ * @returns {number | undefined} 行数（拿不到 ⇒ undefined ⇒ 那条核对跳过）。
+ */
+function gitLineCount(spec) {
+	try {
+		const content = execFileSync("git", ["show", spec], {
+			cwd: repoRoot,
+			encoding: "utf8",
+			maxBuffer: 64 * 1024 * 1024,
+		});
+		return (content.match(/\n/g) ?? []).length;
+	} catch {
+		return undefined;
+	}
+}
+
 /* ------------------------------------------------------------------ *
  * ① 清单文件在不在
  * ------------------------------------------------------------------ */
@@ -129,9 +150,15 @@ while (match !== null) {
 	match = ROW.exec(inventory);
 }
 
+/* ⚠️ **已删的文件**（issue #208 实测踩到）：清单里可以留一行，记它**减掉了多少**
+   ⇒ 但必须**标明「已删」**（否则清单会漂：文件回来了，却没人记得它减过多少）。
+   ⇒ 没有这一条 ⇒ 「基线 − 现行」里的那份（文件的全部行数）就没地方记
+   ⇒ 清单与代码**必然对不上**（issue #208 删掉 `startup-lock.ts` 时撞上）。 */
+const deletedRows = rows.filter((row) => !implFiles.includes(row.file));
+
 check(
-	`清单里的行数条数 == 实现文件数（${implFiles.length}）`,
-	rows.length === implFiles.length,
+	`清单里的行数条数 == 实现文件数（${implFiles.length}）+ 已删文件（${deletedRows.length}）`,
+	rows.length === implFiles.length + deletedRows.length,
 	`清单里有 ${rows.length} 条`,
 );
 
@@ -145,9 +172,20 @@ for (const file of implFiles) {
 	const actual = countLines(path.join(repoRoot, file));
 	check(`\`${file}\` 的行数对（${actual}）`, row.lines === actual, `清单写的是 ${row.lines}`);
 }
-for (const row of rows) {
-	if (!implFiles.includes(row.file)) {
-		check(`清单里的 \`${row.file}\` 是真实文件`, false, "清单里有个不存在的文件");
+for (const row of deletedRows) {
+	check(
+		`清单里已删的 \`${row.file}\` 标了「已删」`,
+		cell(row.raw, 3).includes("已删"),
+		"清单里有个不存在的文件（也没标「已删」）",
+	);
+	// ⚠️ **它减掉了多少行**：以 git 里的基线为准（不许自己写一个数）。
+	const baseline = gitLineCount(`origin/main:${row.file}`);
+	if (baseline !== undefined) {
+		check(
+			`清单里已删的 \`${row.file}\` 的行数对（${baseline}）`,
+			row.lines === baseline,
+			`清单写的是 ${row.lines}`,
+		);
 	}
 }
 
