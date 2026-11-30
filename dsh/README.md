@@ -50,8 +50,20 @@ cd dsh
 npm ci
 ```
 
-- 依赖只有 **一个**：`@deepseek-ai/dsh`（dsh 的运行时本体 ⇒ CLI + 全家桶插件）。
-- ⚠️ **版本精确写死**（`0.2.2-rc.5`，无 `^` / `~`）⇒ dsh 是 RC ⇒ 不让它悄悄换版本。
+- 依赖只有 **两个**：`@deepseek-ai/dsh`（dsh 的运行时本体 ⇒ CLI + 全家桶插件）· `zod`（见下）。
+- ⚠️ **版本精确写死**（`0.2.2-rc.5` / `4.6.7`，无 `^` / `~`）⇒ dsh 是 RC ⇒ 不让它悄悄换版本。
+- ⚠️ **`zod` 是为什么要显式装的**（issue #210：真照着文档装一遍才发现的）：
+  `@deepseek-ai/dsh-web` 的 `lib/typert.host.js` 里 `import { z } from 'zod'`，
+  但它**既没把 zod 声明成 dependency，也没声明成 peerDependency** ⇒ **dsh 自己漏了**。
+  ⇒ 独立项目的树里没人带进来 ⇒ 装完会报一串吓人的东西：
+  ```
+  typert-loader: @deepseek-ai/dsh-web exports "./typert" but importing …/typert.host.js
+  failed: Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'zod'
+  ```
+  ⇒ dsh-web 的 typert 贡献者注册**失败**（⇒ dsh 自带的 Web UI 那部分不可用）。
+  ⇒ ⚠️ **本仓的 `backend/ai` 没这个问题**：它的树里**恰好**有 zod（别的包带进来的）
+  ⇒ **只有独立项目会缺** ⇒ 所以这里**显式声明**它。
+  ⇒ `npm run doctor` 现在**会查这一项**（缺了就红，并告诉你怎么装）。
 - ⚠️ **pi-ai 在这个项目自己的树里**（dsh 自带的 `@deepseek-ai/dsh-llm-pi-ai` 适配器
   建在 pi-ai 上）⇒ **本仓 `backend/ai` 的依赖树不受影响**。
 
@@ -79,7 +91,12 @@ npm run doctor
 ```
 
 逐项检查：Node 版本 · 依赖装没装 · pnpm 在不在 · **模型凭据有没有**（**只说有没有，不打印**）·
-profile 好了没 · 外部插件装没装。**全绿**才往下走。
+**zod 在不在**（dsh-web 的 typert 要它 ⇒ 见 §3）· profile 好了没 · 外部插件装没装。**全绿**才往下走。
+
+⚠️ **npm 11+ 的 `allow-scripts` 提示**：跑 `npm ci` 时你会看到
+「npm warn allow-scripts …（install scripts present）」⇒ **那是 npm 11 的默认策略**
+（拦第三方包的安装脚本）⇒ **不影响本项目**（dsh 的运行时不需要那些脚本）⇒ **可以无视**。
+若某个包真的需要它的安装脚本，再单独 `npm approve-scripts <包>`。
 
 ## 6. 第 4 步：引导 profile（装外部插件）
 

@@ -13,7 +13,8 @@
 		"chat": "node scripts/chat.mjs"
 	},
 	"dependencies": {
-		"@deepseek-ai/dsh": "0.2.2-rc.5"
+		"@deepseek-ai/dsh": "0.2.2-rc.5",
+		"zod": "4.6.7"
 	},
 	"comment": [
 		"⚠️ 这是**独立项目**（issue #183）⇒ 它的依赖**不进本仓依赖树**。",
