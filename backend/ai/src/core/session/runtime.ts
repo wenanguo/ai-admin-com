@@ -484,11 +484,33 @@ ${message}`;
 	// 懒创建 dsh 会话（**会话生命周期归 dsh** ⇒ 这里只负责「把业务装配成 dsh 的会话」）。
 	// ⚠️ **会话 id = dsh 的 session id**（`ai_conversation.dsh_session_id`）
 	//    ⇒ dsh 侧能按同一个 id 认领这个会话（`session/resume`）。
+	// ⚠️ **并发建会话只起一个 dsh 进程**（issue #208）：
+	//    两条命令同时来 ⇒ 都看到「还没有会话」⇒ 各自建一个 ⇒ **两个 dsh 进程**
+	//    ⇒ 第二条撞上「session already exists」⇒ **消息丢了**。
+	//    ⇒ 把「正在建的那个」记在通道上 ⇒ 后来的人**等它**（⇒ 只建一个、只起一个进程）。
 	async #ensureSession(channel: ConversationChannel): Promise<AgentSessionLike> {
 		const existing = channel.session;
 		if (existing !== undefined) {
 			return existing;
 		}
+		const creating = channel.creatingSession;
+		if (creating !== undefined) {
+			return creating;
+		}
+		const promise = this.#createSession(channel);
+		channel.creatingSession = promise;
+		try {
+			return await promise;
+		} finally {
+			// 建好了（or 建砸了）⇒ 通道上不留尾巴（下次来会重新建）。
+			if (channel.creatingSession === promise) {
+				channel.creatingSession = undefined;
+			}
+		}
+	}
+
+	// 真的建一个 dsh 会话（**只有 `#ensureSession` 会叫它** ⇒ 不会并发建两个）。
+	async #createSession(channel: ConversationChannel): Promise<AgentSessionLike> {
 		// ⚠️ **这个会话的智能体**（提示词 / 模型 / 技能 / MCP / 工具全按它来）
 		//    ⇒ 换智能体只改配置文件，不改代码。
 		const agent = await this.#resolver.agentOf(channel.conversationId);

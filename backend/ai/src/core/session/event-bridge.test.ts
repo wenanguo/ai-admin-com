@@ -26,6 +26,7 @@ function makeChannel(): ConversationChannel {
 		subscribers: new Set(),
 		backlog: { list: () => [], push: () => ({}) } as unknown as ConversationChannel["backlog"],
 		session: undefined,
+		creatingSession: undefined,
 		unsubscribe: undefined,
 		isStreaming: false,
 		lastUsedAt: 0,

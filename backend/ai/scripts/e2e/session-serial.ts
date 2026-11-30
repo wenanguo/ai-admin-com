@@ -28,6 +28,7 @@
 import "./fixtures/env.ts";
 
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -114,6 +115,14 @@ const seenUserMessages: string[][] = [];
 const FIRST = "第一条·并发验收";
 const SECOND = "第二条·并发验收";
 
+/**
+ * 会话 id（**每次跑都不一样**）。
+ *
+ * ⚠️ **为什么**：dsh 的运行时把会话**持久化**在 `DSH_HOME` 里
+ *    ⇒ 同一个 id 跑第二次 ⇒ 「session already exists」⇒ **消息丢了**。
+ */
+const conversationId = `conv-${randomUUID()}`;
+
 const model = createServer((req, res) => {
 	let body = "";
 	req.on("data", (chunk) => {
@@ -171,7 +180,7 @@ function fakeCommandAcks(): CommandAckStore {
 /** 假会话记录。 */
 function conversation(): ConversationRecord {
 	return {
-		conversationId: "conv-1",
+		conversationId,
 		userId: "2",
 		title: "并发验收",
 		agentId: null,
@@ -185,8 +194,7 @@ function fakeStore(): ConversationStore {
 	const appended: MessageRecord[] = [];
 	return {
 		create: async () => conversation(),
-		get: async (conversationId: string) =>
-			conversationId === "conv-1" ? conversation() : undefined,
+		get: async (id: string) => (id === conversationId ? conversation() : undefined),
 		list: async () => [conversation()],
 		appendMessage: async (
 			conversationId: string,
@@ -257,14 +265,14 @@ await runtime.createConversation("2");
 
 // ⚠️ **连发两条**（**不等第一条跑完** ⇒ 这才是并发场景）。
 const first = await runtime.submitCommand({
-	conversationId: "conv-1",
+	conversationId,
 	token: "e2e-token",
 	message: FIRST,
 	commandId: "cmd-1",
 	userId: "2",
 });
 const second = await runtime.submitCommand({
-	conversationId: "conv-1",
+	conversationId,
 	token: "e2e-token",
 	message: SECOND,
 	commandId: "cmd-2",

@@ -15,6 +15,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "../store/db.ts";
 import type { CreateDshSessionOptions } from "../adapter/dsh/runner.ts";
+import type { AgentSessionLike } from "../adapter/dsh/session.ts";
 import { AgentRuntime } from "./runtime.ts";
 import type { ConversationRecord, ConversationStore, MessageRecord } from "../store/store.ts";
 import type { CommandAck, CommandAckStore } from "../store/command-acks.ts";
@@ -754,5 +755,79 @@ describe("运行时 · 讨论上下文（与 AI 讨论）", () => {
 		await waitFor(() => prompts.length >= 1);
 
 		expect(prompts[0]).toBe("你好");
+	});
+});
+
+/* ------------------------------------- issue #208：并发建会话（只起一个 dsh 进程） */
+
+/**
+ * 造一个「建会话要慢一拍」的运行时（**并发场景的放大器**）。
+ *
+ * ⚠️ **为什么建会话要慢**：真实的 dsh 会话要起进程（几百毫秒）
+ *    ⇒ 第二条命令一定落在「第一个还在建」的窗口里 ⇒ 竞态必现。
+ */
+function makeConcurrentRuntime(): {
+	runtime: AgentRuntime;
+	/** 建了几个 dsh 会话（**一个会话 = 一个 dsh 进程**）。 */
+	sessionCount: () => number;
+	/** 模型按顺序收到的那些话。 */
+	prompted: string[];
+} {
+	const { store } = fakeStore(fakeConversation());
+	const audit = fakeAudit();
+	const prompted: string[] = [];
+	let sessionCount = 0;
+
+	const runtime = new AgentRuntime({
+		store,
+		audit: audit.writer,
+		commandAcks: fakeCommandAcks().acks,
+		createDshSession: async (): Promise<AgentSessionLike> => {
+			sessionCount += 1;
+			// ⚠️ **慢一拍**（⇒ 第二条命令一定撞在这个窗口里）。
+			await sleep(20);
+			return {
+				prompt: async (text: string): Promise<void> => {
+					prompted.push(text);
+				},
+				subscribe: () => () => {},
+				dispose: () => {},
+				isStreaming: false,
+			};
+		},
+		plugins: fakePlugins(),
+		resolveUser: async () => ({ id: 2 }),
+	});
+
+	return { runtime, sessionCount: () => sessionCount, prompted };
+}
+
+describe("运行时 · 并发建会话（issue #208）", () => {
+	it("⭐ 同一条会话连发两条 ⇒ 只建一个 dsh 会话（不是两个 dsh 进程）", async () => {
+		const { runtime, sessionCount } = makeConcurrentRuntime();
+
+		// ⚠️ **连发**（不等第一条跑完 ⇒ 这才是并发场景）。
+		const first = runtime.submitCommand(command("cmd-1", "第一句"));
+		const second = runtime.submitCommand(command("cmd-2", "第二句"));
+		const acks = await Promise.all([first, second]);
+		await sleep(100);
+
+		expect(acks[0]?.success).toBe(true);
+		expect(acks[1]?.success).toBe(true);
+		// ⚠️ **关键断言**：只建了一个 ⇒ 只起了一个 dsh 进程。
+		expect(sessionCount()).toBe(1);
+	});
+
+	it("同一条会话连发两条 ⇒ 两条都进了同一个会话，且顺序不变", async () => {
+		const { runtime, prompted } = makeConcurrentRuntime();
+
+		await Promise.all([
+			runtime.submitCommand(command("cmd-1", "第一句")),
+			runtime.submitCommand(command("cmd-2", "第二句")),
+		]);
+		await waitFor(() => prompted.length >= 2);
+
+		// ⚠️ **顺序不变**（第一条先到 ⇒ 第二条排在后面）。
+		expect(prompted).toEqual(["第一句", "第二句"]);
 	});
 });
