@@ -16,12 +16,15 @@
  * ⑤ **命令桥被叫**：dsh 侧的插件回调**我们**执行命令（命令本体在我们这边）；
  * ⑥ **会话闲置**：这一轮跑完有 `agent_settled`。
  *
- * ## ⚠️ 那个坑：dsh 的工具参数是 **DSL 形状**，不是 JSON Schema
+ * ## ⚠️ 那个坑：dsh 的工具参数**原生就是 JSON Schema**
  *
- * dsh 只认 `{ tz: { type: "string", required: true } }` 这种**DSL**；
- * 写成 JSON Schema（`{ type: "object", properties: { … } }`）会被 dsh **静默丢掉**
+ * 从前我们的插件用 `defineTool()` ⇒ 它要 dsh 的 **DSL 形状**
+ * （`{ tz: { type: "string", required: true } }`）⇒ 写成 JSON Schema 会被**静默丢掉**
  * ⇒ **模型看不到那个工具** ⇒ 模型永远不调它 ⇒ 验收看似「模型没调工具」。
- * ⇒ 下面的 `DSH_TOOLS_DSL` 照 DSL 形状写（**别「顺手改成标准 schema」**）。
+ *
+ * ⚠️ **issue #196 减法之后**：插件改成**直接注册 raw `ToolDefinition`**
+ * （照 `dsh-mcp-client/lib/index.js` 那样）⇒ dsh 的注册表原生收 **JSON Schema**
+ * ⇒ 下面的 `DSH_TOOLS_SCHEMA` 照 **JSON Schema** 写（`{ type: "object", properties: { … } }`）。
  *
  * ## 没有 key ⇒ **跳过**（exit 0）
  *
@@ -214,15 +217,21 @@ const tool: McpToolDefinition = {
 };
 
 /**
- * 给 dsh 侧插件的工具目录 —— ⚠️ **dsh 的 DSL 形状**（不是 JSON Schema）。
+ * 给 dsh 侧插件的工具目录 —— ⚠️ **raw JSON Schema**（issue #196 减法）。
  *
- * 写成 JSON Schema 会被 dsh 静默丢掉 ⇒ 模型看不见这个工具（见文件头）。
+ * 从前这里写的是 dsh 的 **DSL 形状**（`{ tz: { type: "string", required: true } }`）
+ * ⇒ 因为那时用 `defineTool()`（它要 DSL）⇒ 现在插件**直接注册 raw `ToolDefinition`**
+ * ⇒ dsh 的注册表原生收 **JSON Schema** ⇒ 这里照 JSON Schema 写。
  */
-const DSH_TOOLS_DSL = [
+const DSH_TOOLS_SCHEMA = [
 	{
 		name: "get_time",
 		description: "返回当前时间（验收用）",
-		parameters: { tz: { type: "string", required: true } },
+		parameters: {
+			type: "object",
+			properties: { tz: { type: "string" } },
+			required: ["tz"],
+		},
 		// ⚠️ **只读** ⇒ 不设 `confirm`（设了就要人点头 ⇒ 验收会卡在闸门上）
 	},
 ];
@@ -290,7 +299,7 @@ const session = new DshSession({
 		AI_DSH_SYSTEM_PROMPT: Buffer.from("你是验收用的助手，只用一两句话回答。", "utf8").toString(
 			"base64",
 		),
-		AI_DSH_TOOLS: Buffer.from(JSON.stringify(DSH_TOOLS_DSL), "utf8").toString("base64"),
+		AI_DSH_TOOLS: Buffer.from(JSON.stringify(DSH_TOOLS_SCHEMA), "utf8").toString("base64"),
 		AI_DSH_BRIDGE_URL: bridgeUrl,
 		AI_DSH_BRIDGE_SECRET: "d3-e2e",
 		AI_DSH_CONVERSATION_ID: conversationId,

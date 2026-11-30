@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 上下文锚点 —— **内核的通用机制**（不含任何业务字段）。
  *
  * ## 为什么要有它
@@ -27,7 +27,7 @@
  * 那些都是**业务**知识 ⇒ 由插件用 `WriteToolRule` 描述，core 只负责**按数据算**。
  */
 
-import { bareToolName } from "../mcp/tool-names.ts";
+import { stripMcpToolPrefix } from "../mcp/tool-names.ts";
 
 /** 作用域（通用）：插件自己定义 type 与 id 的形状。 */
 export interface ContextScope {
@@ -167,7 +167,7 @@ export function narrowWriteArgs(
 	anchor: ContextAnchor | null,
 	rules: readonly WriteToolRule[],
 ): NarrowedWrite {
-	const bare = bareToolName(toolName);
+	const bare = stripMcpToolPrefix(toolName);
 	const rule = rules.find((item) => item.tool === bare);
 	// ⚠️ 没有锚点 / 不是「写操作」的工具 ⇒ **原样放行**
 	if (anchor === null || rule === undefined) {
@@ -246,7 +246,7 @@ export function blockedWriteReason(
 	if (anchor === null) {
 		return undefined;
 	}
-	const bare = bareToolName(toolName);
+	const bare = stripMcpToolPrefix(toolName);
 	const rule = rules.find((item) => item.tool === bare);
 	return rule?.blocked?.reason;
 }
@@ -264,7 +264,7 @@ export function writeTargetId(
 	if (anchor === null) {
 		return undefined;
 	}
-	const bare = bareToolName(toolName);
+	const bare = stripMcpToolPrefix(toolName);
 	const rule = rules.find((item) => item.tool === bare);
 	return rule?.targetId?.(anchor);
 }

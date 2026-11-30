@@ -153,7 +153,6 @@ function fakeStore(): {
 				userId,
 				title,
 				agentId: agentId ?? null,
-				dshSessionId: null,
 				createdAt: new Date(),
 				updatedAt: new Date(),
 			};

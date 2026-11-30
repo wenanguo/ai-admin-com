@@ -17,6 +17,7 @@
  */
 
 import type { AgentEvent } from "../../session/agent-event.ts";
+import { summarizeToolResult } from "../../session/event-mapper.ts";
 import { DshClient } from "./client.ts";
 import { DshEventTranslator } from "./events.ts";
 import { decideApproval, type DshGateContext } from "./approvals.ts";
@@ -182,7 +183,7 @@ export class DshSession implements AgentSessionLike {
 		}
 		const result = await tool.execute(narrowed, this.#options.toolContext);
 		const details = (result as { details?: unknown }).details;
-		const summary = summaryOf(result, toolName);
+		const summary = summarizeToolResult(result, toolName);
 		return { ok: (result as { isError?: boolean }).isError !== true, summary, details };
 	}
 
@@ -266,31 +267,6 @@ export class DshSession implements AgentSessionLike {
 			argsOf: (callId) => this.#translator.argsOf(callId),
 		});
 	}
-}
-
-// 工具结果 → 一句话结论（模型看、界面也看）。
-// ⚠️ 与 pi 路径同一个口径（`event-mapper.ts` 的 `summarizeToolResult`）：
-//    先看 `details.summary`，再看内容里的第一段文本。
-function summaryOf(result: unknown, toolName: string): string {
-	const record = result as { content?: unknown; details?: unknown };
-	const details = record?.details as { summary?: unknown } | undefined;
-	if (typeof details?.summary === "string" && details.summary.length > 0) {
-		return details.summary;
-	}
-	const content = record?.content;
-	if (Array.isArray(content)) {
-		const text = content
-			.map((part) => {
-				const item = part as { type?: string; text?: unknown };
-				return item?.type === "text" && typeof item.text === "string" ? item.text : "";
-			})
-			.join("")
-			.trim();
-		if (text.length > 0) {
-			return text;
-		}
-	}
-	return `工具 ${toolName} 执行完成`;
 }
 
 // 收窄参数（**收窄不了就返回 undefined** ⇒ 调用方当「没执行」）。

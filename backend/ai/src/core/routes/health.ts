@@ -118,7 +118,7 @@ export async function collectHealthReport(
 			try {
 				return [name, await probe()];
 			} catch (error) {
-				return [name, { status: "down", detail: `自检异常：${describe(error)}` }];
+				return [name, { status: "down", detail: `自检异常：${describeError(error)}` }];
 			}
 		}),
 	);
@@ -129,7 +129,7 @@ export async function collectHealthReport(
 }
 
 /** 错误 ⇒ 一行人话（不带堆栈）。 */
-function describe(error: unknown): string {
+export function describeError(error: unknown): string {
 	if (error instanceof Error) {
 		return error.message;
 	}

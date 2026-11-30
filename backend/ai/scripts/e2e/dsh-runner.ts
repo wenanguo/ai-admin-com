@@ -222,7 +222,11 @@ async function runTurn(
 					{
 						name: "update_task",
 						description: "建一条任务（验收用）",
-						parameters: { title: { type: "string", required: true } },
+						parameters: {
+							type: "object",
+							properties: { title: { type: "string" } },
+							required: ["title"],
+						},
 						// ⚠️ **修改类工具要点头**（验收闸门）
 						confirm: true,
 					},

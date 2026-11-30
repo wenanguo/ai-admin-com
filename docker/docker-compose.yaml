@@ -75,7 +75,6 @@ services:
       # 模型 key（真值只放 docker/.env）
       MINIMAX_CN_API_KEY: "${MINIMAX_CN_API_KEY:-}"
       AI_MODEL: "${AI_MODEL:-minimax-cn/MiniMax-M3.1-Flash}"
-      AI_THINKING_LEVEL: "${AI_THINKING_LEVEL:-off}"
       # 允许跨域的前端源
       ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}"
       # ── AI 管理面（dsh 自带的 Web UI；issue #181）──

@@ -16,9 +16,18 @@
  *
  * 「新增放行、修改要点头」的口径在**我们**这边算好（目录项里的 `confirm`）
  * ⇒ 插件只负责**问**（`approval/request`）⇒ 我们的服务回答（等真人点头）。
+ *
+ * ## ⚠️ 参数 schema：**raw JSON Schema**（issue #196 减法）
+ *
+ * dsh 的工具注册表**原生就收 raw JSON Schema**（照 `dsh-mcp-client/lib/index.js`
+ * 的 `parameters: inputSchema` 那样注册）⇒ 我们**不再自己写一套 DSL 转换器**
+ * ⇒ 我们的服务直接把 MCP 的 `inputSchema` 塞进目录 ⇒ 这里原样注册。
+ *
+ * ⚠️ **只有一处要补**：JSON Schema 的对象**默认开着**（可以多传没声明的字段）
+ *    ⇒ 从前的转换器把**嵌套对象**显式关上了 ⇒ 这里照旧（**模型看到的工具表不变**）。
  */
 
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { ToolArgsError, validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
 import { appendFileSync } from 'node:fs'
 
 /** 调试日志（**只写到环境变量指的那个文件** ⇒ 不污染 stderr）。 */
@@ -47,58 +56,107 @@ export function registerTools(ctx) {
 	//    （dsh 组装模型请求时从工具表取）⇒ 我们不用再报一遍（报两遍模型会看到重名）。
 	debug(`工具声明：靠工具表自带（catalog=${catalog.length}）`)
 	for (const spec of catalog) {
-		tools.register(
-			defineTool({
-				name: spec.name,
-				description: spec.description,
-				parameters: spec.parameters ?? {},
-				output: {
-					schema: {
-						type: 'object',
-						additionalProperties: false,
-						properties: {
-							ok: { type: 'boolean', required: true },
-							summary: { type: 'string', required: true },
-						},
+		const parameters = normalizeParameters(spec.parameters)
+		tools.register({
+			name: spec.name,
+			description: spec.description,
+			// ⚠️ **raw JSON Schema**（dsh 的注册表原生吃这个 ⇒ 不需要转换器）
+			parameters,
+			output: {
+				schema: {
+					type: 'object',
+					additionalProperties: false,
+					properties: {
+						ok: { type: 'boolean' },
+						summary: { type: 'string' },
 					},
-					render: (args, value) => [
-						{ type: 'text', text: value?.summary ?? `工具 ${args?.tool ?? ''} 执行完成` },
-					],
+					required: ['ok', 'summary'],
 				},
-				execute: async (args, exec) => {
-					// ① 「修改要点头」⇒ 先问（**问的结果由我们的服务给**）
-					if (spec.confirm === true) {
-						// ⚠️ **审批服务也要用 root 的那个**（同上：作用域内的实例 agent 看不见）。
-						const approval = ctx.get('approval') ?? ctx.root.get('approval')
-						debug(`问审批：${spec.name} approval=${typeof approval?.request}`)
-						if (approval === undefined) {
-							// ⚠️ 没有审批服务 ⇒ **fail closed**（与我们的口径一致）
-							return { ok: false, summary: '这次修改没有获得批准，没有执行。' }
-						}
-						let outcome
-						try {
-							outcome = await approval.request({
-								agent: exec.agent,
-								toolName: spec.name,
-								callId: exec.callId,
-								reason: '修改已有数据要先问人（我们的闸门口径）',
-							})
-						} catch (error) {
-							return {
-								ok: false,
-								summary: `这次修改没有获得批准，没有执行（${error?.message ?? error}）`,
-							}
-						}
-						if (outcome !== 'allowed-once') {
-							return { ok: false, summary: '这次修改没有获得批准，没有执行。' }
+				render: (args, value) => [
+					{ type: 'text', text: value?.summary ?? `工具 ${args?.tool ?? ''} 执行完成` },
+				],
+			},
+			execute: async (args, exec) => {
+				// ⚠️ **参数要校验**（从前是 `defineTool` 干的 ⇒ 现在自己干 ⇒ 口径一样）
+				const violations = validateJsonSchemaValue(parameters, args ?? {}, '')
+				if (violations.length > 0) {
+					throw new ToolArgsError(violations)
+				}
+				// ① 「修改要点头」⇒ 先问（**问的结果由我们的服务给**）
+				if (spec.confirm === true) {
+					// ⚠️ **审批服务也要用 root 的那个**（同上：作用域内的实例 agent 看不见）。
+					const approval = ctx.get('approval') ?? ctx.root.get('approval')
+					debug(`问审批：${spec.name} approval=${typeof approval?.request}`)
+					if (approval === undefined) {
+						// ⚠️ 没有审批服务 ⇒ **fail closed**（与我们的口径一致）
+						return { ok: false, summary: '这次修改没有获得批准，没有执行。' }
+					}
+					let outcome
+					try {
+						outcome = await approval.request({
+							agent: exec.agent,
+							toolName: spec.name,
+							callId: exec.callId,
+							reason: '修改已有数据要先问人（我们的闸门口径）',
+						})
+					} catch (error) {
+						return {
+							ok: false,
+							summary: `这次修改没有获得批准，没有执行（${error?.message ?? error}）`,
 						}
 					}
-					// ② 执行（**回调我们的服务** ⇒ 命令本体与审计都在那边）
-					return callBridge(spec.name, args ?? {})
-				},
-			}),
-		)
+					if (outcome !== 'allowed-once') {
+						return { ok: false, summary: '这次修改没有获得批准，没有执行。' }
+					}
+				}
+				// ② 执行（**回调我们的服务** ⇒ 命令本体与审计都在那边）
+				return callBridge(spec.name, args ?? {})
+			},
+		})
 	}
+}
+
+/**
+ * 参数 schema 归一化：**嵌套对象显式写开闭**。
+ *
+ * ⚠️ **为什么**：raw JSON Schema 里对象**默认开着**（可以多传没声明的字段）
+ *    ⇒ 从前的转换器把嵌套对象**关上**（`additionalProperties: false`）
+ *    ⇒ 这里照旧 ⇒ **模型看到的工具表不变**（issue #196 的红线）。
+ *
+ * ⚠️ **根对象保持开着**（从前编译出来的根也没有 `additionalProperties`）。
+ *
+ * @param {object} schema 目录里的参数 schema（raw JSON Schema）。
+ * @returns {object} 归一化后的 schema。
+ */
+function normalizeParameters(schema) {
+	const source = schema !== null && typeof schema === 'object' ? schema : {}
+	const properties = {}
+	for (const [key, value] of Object.entries(source.properties ?? {})) {
+		properties[key] = normalizeNode(value)
+	}
+	return { ...source, type: source.type ?? 'object', properties }
+}
+
+/**
+ * 一个属性节点：对象 ⇒ 显式关开；数组 ⇒ 递归 `items`；其余原样。
+ *
+ * @param {object} node 属性节点（raw JSON Schema）。
+ * @returns {object} 归一化后的节点。
+ */
+function normalizeNode(node) {
+	if (node === null || typeof node !== 'object' || Array.isArray(node)) {
+		return node
+	}
+	if (node.type === 'object') {
+		return {
+			...normalizeParameters(node),
+			additionalProperties: node.additionalProperties ?? false,
+		}
+	}
+	if (node.type === 'array' && node.items !== undefined) {
+		return { ...node, items: normalizeNode(node.items) }
+	}
+	return { ...node }
 }
 
 /** 读工具目录（环境变量里的 base64 JSON）。 */

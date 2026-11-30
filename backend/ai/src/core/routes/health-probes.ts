@@ -77,13 +77,3 @@ export function tcpReachable(host: string, port: number, timeoutMs: number): Pro
 		socket.once("error", () => settle(false));
 	});
 }
-
-/**
- * 错误 ⇒ 一行人话。
- */
-function describe(error: unknown): string {
-	if (error instanceof Error) {
-		return error.message;
-	}
-	return String(error);
-}

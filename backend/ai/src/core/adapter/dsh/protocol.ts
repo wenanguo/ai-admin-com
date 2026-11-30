@@ -78,3 +78,21 @@ export function asRecord(value: unknown): Record<string, unknown> | undefined {
 export function asString(value: unknown): string | undefined {
 	return typeof value === "string" ? value : undefined;
 }
+
+/**
+ * 工具参数（dsh 给的是 **JSON 字符串**；坏了就当空对象）。
+ *
+ * ⚠️ **只有这一份**（issue #196 减法）：事件翻译与落库各写了一份 ⇒ 合成这一份。
+ */
+export function parseArgs(value: unknown): Record<string, unknown> {
+	const raw = asString(value);
+	if (raw === undefined || raw.trim().length === 0) {
+		return {};
+	}
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		return asRecord(parsed) ?? {};
+	} catch {
+		return {};
+	}
+}

@@ -28,7 +28,7 @@
  */
 
 import type { AgentEvent, AgentMessage } from "../../session/agent-event.ts";
-import { DSH_EVENTS, asRecord, asString, type DshSessionEvent } from "./protocol.ts";
+import { DSH_EVENTS, asRecord, asString, parseArgs, type DshSessionEvent } from "./protocol.ts";
 
 /** 一次工具调用的参数（`tool/call` 的 `arguments` 是 **JSON 字符串**）。 */
 export type ToolArgs = Record<string, unknown>;
@@ -202,18 +202,4 @@ function textChunksOf(data: Record<string, unknown> | undefined): string[] {
 		}
 	}
 	return chunks;
-}
-
-/** 工具参数（dsh 给的是 **JSON 字符串**；坏了就当空对象）。 */
-function parseArgs(value: unknown): ToolArgs {
-	const raw = asString(value);
-	if (raw === undefined || raw.trim().length === 0) {
-		return {};
-	}
-	try {
-		const parsed: unknown = JSON.parse(raw);
-		return asRecord(parsed) ?? {};
-	} catch {
-		return {};
-	}
 }

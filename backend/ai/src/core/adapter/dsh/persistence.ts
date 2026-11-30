@@ -38,7 +38,7 @@ import type { AuditWriter } from "../../audit/audit.ts";
 import type { AuditTrail } from "../../audit/audit-trail.ts";
 import { stripMcpToolPrefix } from "../../mcp/tool-names.ts";
 import type { SessionEventKind, SessionEventStore } from "../../store/session-events.ts";
-import { DSH_EVENTS, asRecord, asString, type DshSessionEvent } from "./protocol.ts";
+import { DSH_EVENTS, asRecord, asString, parseArgs, type DshSessionEvent } from "./protocol.ts";
 
 /** 载荷最大多少字节（**超了截断** ⇒ 模型流别把库撑爆）。 */
 export const MAX_PAYLOAD_BYTES = 8 * 1024;
@@ -280,20 +280,6 @@ export function truncatePayload(payload: unknown): unknown {
 		bytes: text.length,
 		preview: text.slice(0, MAX_PAYLOAD_BYTES),
 	};
-}
-
-/** 工具参数（dsh 给的是 **JSON 字符串**；坏了就当空对象）。 */
-function parseArgs(value: unknown): Record<string, unknown> {
-	const raw = asString(value);
-	if (raw === undefined || raw.trim().length === 0) {
-		return {};
-	}
-	try {
-		const parsed: unknown = JSON.parse(raw);
-		return asRecord(parsed) ?? {};
-	} catch {
-		return {};
-	}
 }
 
 /** 这次模型调用用了多少 token（**拿不到就不知道** ⇒ 不写）。 */

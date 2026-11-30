@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 闸门 —— **修改已有数据要先问人**。
  *
  * ## 口径（人 2026-11-06 定的）
@@ -20,7 +20,7 @@
  * ⇒ 闸门只做三件事：① 判断要不要问人 ② 按规则**收窄**参数 ③ 挂起等人点头。
  */
 
-import { bareToolName } from "../mcp/tool-names.ts";
+import { stripMcpToolPrefix } from "../mcp/tool-names.ts";
 
 /** 默认等多久（毫秒）。 */
 export const DEFAULT_GATE_TIMEOUT_MS = 5 * 60 * 1000;
@@ -31,7 +31,7 @@ export const DEFAULT_GATE_TIMEOUT_MS = 5 * 60 * 1000;
  * @param toolName 工具名（可能带 `mcp__<server>__` 前缀）。
  */
 export function requiresConfirmation(toolName: string): boolean {
-	const bare = bareToolName(toolName);
+	const bare = stripMcpToolPrefix(toolName);
 	return bare.startsWith("update_") || bare.startsWith("patch_");
 }
 

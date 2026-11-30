@@ -172,10 +172,9 @@ containsAll(
 		'DATABASE_URL=',
 		'MINIMAX_CN_API_KEY=',
 		'AI_MODEL=',
-		'AI_THINKING_LEVEL=',
 		'ALLOWED_ORIGINS=',
 	],
-	'10 个变量齐全',
+	'9 个变量齐全',
 );
 // ⚠️ 不许有真值：key 与口令必须是空的/占位
 const realLooking = envExample
@@ -228,7 +227,6 @@ containsAll(
 		'DATABASE_URL',
 		'MINIMAX_CN_API_KEY',
 		'AI_MODEL',
-		'AI_THINKING_LEVEL',
 		'ALLOWED_ORIGINS',
 		// 启动步骤 + 访问地址
 		'## 4. 启动步骤',

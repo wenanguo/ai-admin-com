@@ -5,7 +5,7 @@
  *    ⇒ 归一化只发生在**给人看的地方**（界面 / 待确认 / 审计）。
  */
 import { describe, expect, it } from "vitest";
-import { bareToolName, mcpToolPrefix, stripMcpToolPrefix } from "./tool-names.ts";
+import { mcpToolPrefix, stripMcpToolPrefix } from "./tool-names.ts";
 
 describe("MCP 工具名的前缀", () => {
 	it("前缀是 `mcp__<服务器名>__`", () => {
@@ -34,16 +34,16 @@ describe("MCP 工具名的前缀", () => {
 
 describe("工具名归一化", () => {
 	it("MCP 工具 ⇒ 我们的命令名", () => {
-		expect(bareToolName("mcp__aiadmin__create_task")).toBe("create_task");
-		expect(bareToolName("mcp__docs__search")).toBe("search");
+		expect(stripMcpToolPrefix("mcp__aiadmin__create_task")).toBe("create_task");
+		expect(stripMcpToolPrefix("mcp__docs__search")).toBe("search");
 	});
 
 	it("我们自己的命令名 ⇒ 原样（不重复剥）", () => {
-		expect(bareToolName("create_task")).toBe("create_task");
-		expect(bareToolName("load_skill")).toBe("load_skill");
+		expect(stripMcpToolPrefix("create_task")).toBe("create_task");
+		expect(stripMcpToolPrefix("load_skill")).toBe("load_skill");
 	});
 
 	it("服务器名里有下划线时**不乱剥**（配置里不许出现 ⇒ 不该有这种情况）", () => {
-		expect(bareToolName("mcp__a_b__tool")).toBe("mcp__a_b__tool");
+		expect(stripMcpToolPrefix("mcp__a_b__tool")).toBe("mcp__a_b__tool");
 	});
 });
