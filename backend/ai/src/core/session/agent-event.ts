@@ -48,16 +48,6 @@ export type AssistantMessageEvent =
 	| { type: "text_delta"; delta: string }
 	| { type: "thinking_delta"; delta: string };
 
-/** 工具的执行结果（**形状是我们定的** ⇒ 宿主无关）。 */
-export interface AgentToolResult {
-	/** 回给模型的内容（文本段）。 */
-	content: { type: "text"; text: string }[];
-	/** 结构化详情（给界面 / 审计用）。 */
-	details?: unknown;
-	/** 这次执行是不是失败了。 */
-	isError?: boolean;
-}
-
 /** 运行时的事件（**联合类型** ⇒ 穷举 switch 有类型保护）。 */
 export type AgentEvent =
 	| { type: "agent_start" }

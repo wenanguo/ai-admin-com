@@ -1,9 +1,12 @@
 /**
- * 工具装配 —— JSON Schema → dsh 的 schema DSL · 工具名归一化 · 「要不要点头」的口径。
+ * 工具装配 —— **raw JSON Schema 直接给** · 工具名归一化 · 「要不要点头」的口径。
+ *
+ * ⚠️ issue #196：从前这里有一整套「JSON Schema → dsh 的 DSL」的转换器
+ *    ⇒ 现在**原样给**（dsh 的工具注册表原生就收 raw JSON Schema）。
  */
 
 import { describe, expect, it } from "vitest";
-import { buildToolCatalog, normalizeToolName, toDshParameters } from "./tools.ts";
+import { buildToolCatalog } from "./tools.ts";
 import type { JsonSchema, McpToolDefinition } from "../../mcp/tool.ts";
 
 /** 造一个我们的命令工具（**只需要目录里关心的那几个字段**）。 */
@@ -20,8 +23,8 @@ function toolOf(name: string, inputSchema: JsonSchema): McpToolDefinition {
 	};
 }
 
-describe("JSON Schema → dsh 的参数 schema", () => {
-	it("必填的写在属性上（dsh 的 DSL）", () => {
+describe("参数 schema（原样给 dsh）", () => {
+	it("**一字不改**地进目录（raw JSON Schema ⇒ dsh 原生就吃这个）", () => {
 		const schema: JsonSchema = {
 			type: "object",
 			properties: {
@@ -30,13 +33,11 @@ describe("JSON Schema → dsh 的参数 schema", () => {
 			},
 			required: ["title"],
 		};
-		expect(toDshParameters(schema)).toEqual({
-			title: { type: "string", description: "标题", required: true },
-			count: { type: "number" },
-		});
+		const catalog = buildToolCatalog([toolOf("create_task", schema)]);
+		expect(catalog[0]?.parameters).toEqual(schema);
 	});
 
-	it("嵌套对象 ⇒ 递归转换（**对象必须显式写开闭**）", () => {
+	it("嵌套对象**也原样给**（开闭由插件侧补 ⇒ 模型看到的工具表不变）", () => {
 		const schema: JsonSchema = {
 			type: "object",
 			properties: {
@@ -48,46 +49,8 @@ describe("JSON Schema → dsh 的参数 schema", () => {
 			},
 			required: ["detail"],
 		};
-		expect(toDshParameters(schema)).toEqual({
-			detail: {
-				type: "object",
-				additionalProperties: false,
-				required: true,
-				properties: { note: { type: "string", required: true } },
-			},
-		});
-	});
-
-	it("数组 ⇒ `items` 递归", () => {
-		const schema: JsonSchema = {
-			type: "object",
-			properties: { tags: { type: "array", items: { type: "string" } } },
-			required: ["tags"],
-		};
-		expect(toDshParameters(schema)).toEqual({
-			tags: { type: "array", items: { type: "string" }, required: true },
-		});
-	});
-
-	it("不认识的类型 ⇒ 降级成 `json`（**不悄悄丢约束**）", () => {
-		expect(
-			toDshParameters({
-				type: "object",
-				properties: { x: { type: "weird" } },
-				required: ["x"],
-			}),
-		).toEqual({
-			x: { type: "json", required: true },
-		});
-	});
-});
-
-describe("工具名归一化", () => {
-	it("剥掉已知的 MCP 前缀（**界面显示的就是命令名**）", () => {
-		expect(normalizeToolName("mcp__aiadmin__create_task", ["mcp__aiadmin__"])).toBe(
-			"create_task",
-		);
-		expect(normalizeToolName("create_task", ["mcp__aiadmin__"])).toBe("create_task");
+		const catalog = buildToolCatalog([toolOf("create_task", schema)]);
+		expect(catalog[0]?.parameters).toEqual(schema);
 	});
 });
 

@@ -25,13 +25,6 @@ export interface ConversationRecord {
 	 * ⚠️ **事实源是这一列**（会话 id 里那个前缀只是「同义反复」⇒ 见 runtime 的 `#agentOf`）。
 	 */
 	agentId: string | null;
-	/**
-	 * 这个会话对应的 dsh session id（**可空** ⇒ 迁移前的旧会话没有这个值）。
-	 *
-	 * ⚠️ **只增不改**（共享库规矩）：今天 dsh 的 session id 就等于会话 id ⇒ 等值映射；
-	 *    这一列先留好 ⇒ dsh 哪天自己分配 session id 时直接用（不用再动数据模型）。
-	 */
-	dshSessionId: string | null;
 	createdAt: Date;
 	updatedAt: Date;
 }
@@ -81,6 +74,8 @@ export class ConversationStore {
 	 * 记下「这个会话对应哪个 dsh session」。
 	 *
 	 * ⚠️ **只加一列**（不改别的）⇒ 写失败不许影响对话（老库还没迁移 ⇒ 列都不存在）。
+	 * ⚠️ **只写不读**（issue #196 减法）：这一列先留好 ⇒ dsh 哪天自己分配 session id
+	 *    时直接用（不用再动数据模型）⇒ 但**今天没人读它** ⇒ 不进我们的形状。
 	 *
 	 * @param conversationId 会话 id。
 	 * @param dshSessionId dsh 的 session id。
@@ -134,10 +129,10 @@ export class ConversationStore {
 	}
 
 	/** 摸一下会话的更新时间（列表按它排序）。 */
-	async touch(conversationId: string, title?: string): Promise<void> {
+	async touch(conversationId: string): Promise<void> {
 		await prisma.aiConversation.update({
 			where: { id: conversationId },
-			data: title === undefined ? { updatedAt: new Date() } : { updatedAt: new Date(), title },
+			data: { updatedAt: new Date() },
 		});
 	}
 }
@@ -148,7 +143,6 @@ function toConversation(row: {
 	userId: string;
 	title: string | null;
 	agentId: string | null;
-	dshSessionId: string | null;
 	createdAt: Date;
 	updatedAt: Date;
 }): ConversationRecord {
@@ -157,7 +151,6 @@ function toConversation(row: {
 		userId: row.userId,
 		title: row.title,
 		agentId: row.agentId,
-		dshSessionId: row.dshSessionId,
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
 	};

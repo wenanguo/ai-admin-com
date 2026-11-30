@@ -49,7 +49,6 @@ function store(agentId: string | null): ConversationStore {
 			userId: "2",
 			title: null,
 			agentId,
-			dshSessionId: null,
 			createdAt: new Date(),
 			updatedAt: new Date(),
 		}),

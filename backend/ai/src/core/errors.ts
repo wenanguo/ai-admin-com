@@ -21,16 +21,6 @@ export type AdapterErrorKind =
 	| "UNSUPPORTED"
 	| "UPSTREAM";
 
-/** 归一后的结构化错误（不含堆栈，便于直接序列化给前端 / 模型）。 */
-export type AdapterError =
-	| { kind: "NOT_FOUND" }
-	| { kind: "CONFLICT"; message?: string }
-	| { kind: "VALIDATION"; fields?: Record<string, string> }
-	| { kind: "RATE_LIMIT"; retryAfterMs?: number }
-	| { kind: "AUTH_EXPIRED" }
-	| { kind: "UNSUPPORTED"; capability: string }
-	| { kind: "UPSTREAM"; message: string; retryable: boolean };
-
 /** 归一时能附带的额外信息。 */
 export interface AdapterErrorDetails {
 	/** VALIDATION 的字段级错误：字段名 → 错误说明。 */
@@ -94,30 +84,6 @@ export class AdapterErrorException extends Error {
 		this.retryAfterMs = details.retryAfterMs;
 		this.capability = details.capability;
 		this.retryable = details.retryable ?? false;
-	}
-
-	/** 转成结构化的 `AdapterError`（给上层做分支判断用）。 */
-	toAdapterError(): AdapterError {
-		switch (this.kind) {
-			case "NOT_FOUND":
-				return { kind: "NOT_FOUND" };
-			case "CONFLICT":
-				return { kind: "CONFLICT", message: this.message };
-			case "VALIDATION":
-				return this.fields === undefined
-					? { kind: "VALIDATION" }
-					: { kind: "VALIDATION", fields: this.fields };
-			case "RATE_LIMIT":
-				return this.retryAfterMs === undefined
-					? { kind: "RATE_LIMIT" }
-					: { kind: "RATE_LIMIT", retryAfterMs: this.retryAfterMs };
-			case "AUTH_EXPIRED":
-				return { kind: "AUTH_EXPIRED" };
-			case "UNSUPPORTED":
-				return { kind: "UNSUPPORTED", capability: this.capability ?? "" };
-			case "UPSTREAM":
-				return { kind: "UPSTREAM", message: this.message, retryable: this.retryable };
-		}
 	}
 }
 

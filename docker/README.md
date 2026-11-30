@@ -75,7 +75,6 @@
 | `DATABASE_URL` | **AI 服务** | AiAdmin 的 MySQL（`ai_*` 元数据表与业务表**同一个库** `aipm`） | `mysql://USER:PASSWORD@HOST:3306/aipm` | ✅ **是**（口令） |
 | `MINIMAX_CN_API_KEY` | **AI 服务** | 模型 key（minimax-cn；也可用 `MINIMAX_API_KEY`） | 空 | ✅ **是**（密钥） |
 | `AI_MODEL` | **AI 服务** | 模型标识 | `minimax-cn/MiniMax-M3.1-Flash` | 否 |
-| `AI_THINKING_LEVEL` | **AI 服务** | 思考级别（`off`/`low`/…）。⚠️ 思考会**让用户等更久** ⇒ 默认 `off` | `off` | 否 |
 | `ALLOWED_ORIGINS` | **AI 服务** | 允许跨域的前端源（逗号分隔，回具体的源，**不用 `*`**） | `http://localhost:8080,http://127.0.0.1:8080` | 否 |
 | `AI_DSH_ADMIN_ENABLED` | **AI 服务** | AI 管理面（dsh 自带的 Web UI）总开关。⚠️ **缺省关** ⇒ 不开就没有 `/dsh-admin` 这条路由 | `0` | 否 |
 | `AI_DSH_ADMIN_TRUSTED_HOST` | **AI 服务** | dsh `--trusted-host` 的值。⚠️ **必须等于浏览器看到的 authority**（对外域名）⇒ 不对就每个 API 都 403 | `127.0.0.1:3100` | 否 |

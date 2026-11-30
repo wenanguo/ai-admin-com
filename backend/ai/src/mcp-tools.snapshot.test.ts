@@ -1,4 +1,4 @@
-/**
+﻿/**
  * **MCP 工具快照 ⇄ 我们的命令目录**（issue #182 · C18-1 / C18-4）。
  *
  * ## 钉住的三件事
@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { requiresConfirmation } from "./core/gate/gate.ts";
-import { bareToolName } from "./core/mcp/tool-names.ts";
+import { stripMcpToolPrefix } from "./core/mcp/tool-names.ts";
 // ⚠️ **从入口侧拿插件**（`src/plugins.ts` 是唯一 import 业务插件的地方 ⇒ 别绕开它）
 import { plugins } from "./plugins.ts";
 
@@ -106,7 +106,7 @@ describe("MCP 工具快照", () => {
 	it("MCP 的裸名归一化后仍是裸名（界面 / 待确认 / 审计看到的就是它）", () => {
 		const snapshot = readSnapshot();
 		for (const tool of snapshot.tools) {
-			expect(bareToolName(`mcp__aiadmin__${tool.name}`)).toBe(tool.name);
+			expect(stripMcpToolPrefix(`mcp__aiadmin__${tool.name}`)).toBe(tool.name);
 		}
 	});
 });

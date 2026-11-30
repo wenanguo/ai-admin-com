@@ -483,7 +483,7 @@ src/pages/ai/workspace/    ← 全宽页
 | 模型列表 / 配额端点 | 没有 ⇒ 只显示当前模型，不画配额条 |
 | 命令类型 | 服务端当前只有 `create_task` 一条（设计里最终约 40 条） |
 | `Last-Event-ID` 断点续传 | 服务端帧不带对外序号 ⇒ 实际从未生效（代码里留着接口） |
-| pi 的 `thinking` 输出 | **可选**：思考级别由 `AI_THINKING_LEVEL` 控制（默认 `off` ⇒ 压根不产生）；开了则以 `thinking_delta` 外发，前端显示「思考中…」 |
+| pi 的 `thinking` 输出 | **恒不产生**：思考档位在 dsh 侧写死 `reasoningEfforts: false` ⇒ 不请求思考；`thinking_delta` 事件**留在契约里**（前端按它显示「思考中…」），但服务端今天恒不发 |
 | 「待确认」的**写入口**（确认/撤销） | 服务端没有 ⇒ 前端只读 |
 | 凭证失效的 HTTP 状态 | 必须是 **401**（前端据此刷新 token）；⚠️ 服务端曾因跨 chunk 的 `instanceof` 失效而误返 500，已修 |
 

@@ -3,10 +3,10 @@
  *
  * ## 两件事
  *
- * ① **schema 转换**：我们的工具参数是 **JSON Schema**（MCP 的形状），
- *    dsh 要的是**它自己的 JSON-Schema 风格 DSL**
- *    （`{ 项目名: { type: 'string', required: true, description } }`）
- *    ⇒ 这里做一层转换（JSON Schema 的树 → dsh 的值 schema）。
+ * ① **参数 schema 直接给**：我们的工具参数是 **JSON Schema**（MCP 的形状），
+ *    而 **dsh 的工具注册表原生就收 raw JSON Schema**
+ *    （照 `dsh-mcp-client/lib/index.js` 的 `parameters: inputSchema` 那样注册）
+ *    ⇒ **不需要任何转换器**（issue #196 减法：从前自己写了一套 JSON Schema → dsh DSL）。
  *
  * ② **工具名归一化**：dsh 会把 MCP 工具限定成 `mcp__<server>__<tool>`
  *    ⇒ 前端的命令卡片直接显示工具名 ⇒ 不归一化就是**产品可见的变化**
@@ -21,28 +21,7 @@
 
 import type { JsonSchema, McpToolDefinition } from "../../mcp/tool.ts";
 import { requiresConfirmation } from "../../gate/gate.ts";
-import { bareToolName } from "../../mcp/tool-names.ts";
-
-/** dsh 的**值 schema**（我们自己声明的形状 ⇒ 不 import dsh 的类型）。 */
-export type DshValueSchema =
-	| { type: "string"; description?: string; enum?: string[] }
-	| { type: "number"; description?: string }
-	| { type: "integer"; description?: string }
-	| { type: "boolean"; description?: string }
-	| { type: "null"; description?: string }
-	| { type: "array"; description?: string; items?: DshValueSchema }
-	| {
-			type: "object";
-			description?: string;
-			properties?: DshParameterSpec;
-			additionalProperties: boolean;
-	  }
-	| { type: "json"; description?: string };
-
-/** dsh 的**参数 schema**（隐式对象根；必填写在每个属性上）。 */
-export interface DshParameterSpec {
-	[property: string]: DshValueSchema & { required?: true };
-}
+import { stripMcpToolPrefix } from "../../mcp/tool-names.ts";
 
 // 一条工具目录项（**发给 dsh 侧插件**的形状）。
 // ⚠️ `confirm` = 这个工具**要不要人点头**（口径在**我们**这边算 ⇒ dsh 只负责问）。
@@ -51,88 +30,10 @@ export interface DshToolSpec {
 	name: string;
 	/** 描述（模型靠这段话决定用不用它）。 */
 	description: string;
-	/** 参数 schema（dsh 的 DSL，给 dsh 的工具表用）。 */
-	parameters: DshParameterSpec;
-	// 参数 schema（**JSON Schema**，给**模型**看的那份）。
-	// ⚠️ dsh 的**模型侧**工具声明来自提示词层的「工具 schema 提供者」
-	//    （不是工具表）⇒ 我们要把 JSON Schema 一起带过去。
-	modelParameters: Record<string, unknown>;
+	/** 参数 schema（**raw JSON Schema** ⇒ dsh 的工具注册表原生就吃这个）。 */
+	parameters: JsonSchema;
 	/** 要不要先问人（口径：「新增放行、修改要点头」）。 */
 	confirm: boolean;
-}
-
-// 工具名归一化：剥掉已知的 `mcp__<server>__` 前缀。
-// ⚠️ **规则只有一处**（`core/mcp/tool-names.ts`）⇒ 界面 / 审计 / 待确认
-//    看到的名字**永远一致**。
-// @param name 原始工具名。
-// @param prefixes 已知的服务器前缀（如 `mcp__aiadmin__`）。
-export function normalizeToolName(name: string, prefixes: readonly string[]): string {
-	for (const prefix of prefixes) {
-		if (prefix.length > 0 && name.startsWith(prefix)) {
-			return name.slice(prefix.length);
-		}
-	}
-	return bareToolName(name);
-}
-
-// JSON Schema → dsh 的参数 schema。
-// ⚠️ **不认识的一律降级成 `json`**（不认识的类型不许悄悄丢掉约束
-//    ⇒ 模型看到「随便给个 JSON」比看到错的约束安全）。
-// @param schema JSON Schema（**对象根**）。
-export function toDshParameters(schema: JsonSchema): DshParameterSpec {
-	const properties = schema.properties ?? {};
-	const required = new Set(schema.required ?? []);
-	const out: DshParameterSpec = {};
-	for (const [name, property] of Object.entries(properties)) {
-		const value = toDshValueSchema(property);
-		out[name] = required.has(name) ? { ...value, required: true } : value;
-	}
-	return out;
-}
-
-/** 一个 JSON Schema 节点 → dsh 的值 schema。 */
-function toDshValueSchema(node: JsonSchema): DshValueSchema {
-	const description = node.description;
-	switch (node.type) {
-		case "string": {
-			const values = node.enum;
-			const enumValues = Array.isArray(values)
-				? values.filter((item): item is string => typeof item === "string")
-				: undefined;
-			return {
-				type: "string",
-				...(description === undefined ? {} : { description }),
-				...(enumValues === undefined ? {} : { enum: enumValues }),
-			};
-		}
-		case "number":
-			return description === undefined ? { type: "number" } : { type: "number", description };
-		case "integer":
-			return description === undefined ? { type: "integer" } : { type: "integer", description };
-		case "boolean":
-			return description === undefined ? { type: "boolean" } : { type: "boolean", description };
-		case "null":
-			return description === undefined ? { type: "null" } : { type: "null", description };
-		case "array": {
-			const items = node.items;
-			return {
-				type: "array",
-				...(description === undefined ? {} : { description }),
-				...(items === undefined ? {} : { items: toDshValueSchema(items) }),
-			};
-		}
-		case "object": {
-			return {
-				type: "object",
-				...(description === undefined ? {} : { description }),
-				properties: toDshParameters(node),
-				// ⚠️ dsh 的对象 schema **必须**显式写开闭（不许默认）
-				additionalProperties: node.additionalProperties === true,
-			};
-		}
-		default:
-			return description === undefined ? { type: "json" } : { type: "json", description };
-	}
 }
 
 // 造工具目录（发给 dsh 侧插件）。
@@ -143,18 +44,13 @@ export function buildToolCatalog(
 	prefixes: readonly string[] = [],
 ): DshToolSpec[] {
 	return tools.map((tool) => {
-		const name = normalizeToolName(tool.name, prefixes);
+		const name = stripMcpToolPrefix(tool.name, prefixes);
 		return {
 			name,
 			description: tool.description,
-			parameters: toDshParameters(tool.inputSchema),
 			// ⚠️ **模型侧看的那份** = 我们的 `inputSchema`（本来就是 JSON Schema）
-			//    ⇒ 只补一条默认：**不许**多传没声明的字段。
-			modelParameters: {
-				type: "object",
-				additionalProperties: false,
-				...tool.inputSchema,
-			},
+			//    ⇒ 原样给（**不转换** ⇒ dsh 原生就收这个形状）。
+			parameters: tool.inputSchema,
 			// ⚠️ **口径在我们这边算**（`update_` / `patch_` 要点头）⇒ dsh 只负责「问」。
 			confirm: requiresConfirmation(name),
 		};

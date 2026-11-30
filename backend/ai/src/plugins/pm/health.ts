@@ -12,7 +12,7 @@
  * ⚠️ 探针**绝不抛错**（异常 ⇒ `down` + 一行说明）⇒ 探针挂了也只影响 `status` 字段。
  */
 
-import type { DependencyCheck } from "../../core/routes/health.ts";
+import { describeError, type DependencyCheck } from "../../core/routes/health.ts";
 import { pmEnv } from "./env.ts";
 
 /** 探针超时（毫秒）。 */
@@ -26,14 +26,6 @@ export async function probeAiAdmin(): Promise<DependencyCheck> {
 		});
 		return { status: "up", detail: `可达（HTTP ${response.status}）` };
 	} catch (error) {
-		return { status: "down", detail: `连不上：${describe(error)}` };
+		return { status: "down", detail: `连不上：${describeError(error)}` };
 	}
-}
-
-/** 错误 ⇒ 一行人话。 */
-function describe(error: unknown): string {
-	if (error instanceof Error) {
-		return error.message;
-	}
-	return String(error);
 }

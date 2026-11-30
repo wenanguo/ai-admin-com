@@ -261,7 +261,12 @@ check(
 
 console.log("⑥ 工具名归一化（spec §5.3）");
 const toolNames = read(path.join(aiRoot, "src", "core", "mcp", "tool-names.ts")) ?? "";
-check("归一化的规则在 core/mcp/tool-names.ts", toolNames.includes("bareToolName"));
+// ⚠️ **issue #196 减法后**：`bareToolName` 与 `stripMcpToolPrefix` 合成**一份**
+//    （`stripMcpToolPrefix`）⇒ 这里跟着新形态走（**不是**为了让脚本绿去改代码的形态）。
+check(
+	"归一化的规则在 core/mcp/tool-names.ts",
+	toolNames.includes("stripMcpToolPrefix") && toolNames.includes("MCP_TOOL_PREFIX_PATTERN"),
+);
 check("规则是剥掉 `mcp__<server>__` 前缀", toolNames.includes("mcp__[^_]+__"));
 check(
 	"dsh 路径用它归一化（界面 / 待确认 / 审计）",
@@ -269,7 +274,7 @@ check(
 		"normalizeToolName",
 	) &&
 		(read(path.join(aiRoot, "src", "core", "adapter", "dsh", "approvals.ts")) ?? "").includes(
-			"bareToolName",
+			"stripMcpToolPrefix",
 		),
 );
 

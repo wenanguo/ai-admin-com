@@ -280,7 +280,11 @@ async function runTurn(currentPhase: Phase, decision: "approved" | "rejected"): 
 					{
 						name: "create_task",
 						description: "我们自己的命令（业务插件给的）",
-						parameters: { title: { type: "string", required: true } },
+						parameters: {
+							type: "object",
+							properties: { title: { type: "string" } },
+							required: ["title"],
+						},
 						confirm: false,
 					},
 				]),

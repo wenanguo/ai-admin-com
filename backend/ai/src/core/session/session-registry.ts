@@ -47,9 +47,8 @@ export interface ConversationChannel {
 	/** dsh 会话（懒创建：第一次有命令时才建）+ 退订函数。 */
 	session: AgentSessionLike | undefined;
 	unsubscribe: (() => void) | undefined;
-	/** 正在流式输出？通道被关掉了？最后一次被用（毫秒）。 */
+	/** 正在流式输出？最后一次被用（毫秒）。 */
 	isStreaming: boolean;
-	ended: boolean;
 	lastUsedAt: number;
 	/** 分配消息序号（进程内单调递增）。 */
 	allocateSeq(initial: number): number;
@@ -112,7 +111,6 @@ export class SessionRegistry {
 			session: undefined,
 			unsubscribe: undefined,
 			isStreaming: false,
-			ended: false,
 			lastUsedAt: Date.now(),
 			allocateSeq: (initial: number) => {
 				const value = nextSeq ?? initial + 1;
@@ -153,7 +151,6 @@ export class SessionRegistry {
 		if (channel === undefined) {
 			return;
 		}
-		channel.ended = true;
 		channel.unsubscribe?.();
 		channel.unsubscribe = undefined;
 		channel.session?.dispose();
@@ -167,11 +164,6 @@ export class SessionRegistry {
 		for (const conversationId of [...this.#channels.keys()]) {
 			this.close(conversationId);
 		}
-	}
-
-	/** 回收空闲太久的通道。 */
-	sweep(): void {
-		this.#sweepIdle();
 	}
 
 	/** 回收最久没用的通道（超过上限时）。 */

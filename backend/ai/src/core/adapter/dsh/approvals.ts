@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 闸门接线 —— dsh 的 `approval/request` ⇒ **我们的闸门**。
  *
  * ## 口径不变：「新增放行、修改要点头」
@@ -28,7 +28,7 @@ import {
 } from "../../context/anchor.ts";
 import { requiresConfirmation } from "../../gate/gate.ts";
 import { decideWrite } from "../../gate/decision.ts";
-import { bareToolName } from "../../mcp/tool-names.ts";
+import { stripMcpToolPrefix } from "../../mcp/tool-names.ts";
 import type { PendingWaiterRegistry } from "../../gate/pending-waiters.ts";
 import { DSH_APPROVAL_OUTCOMES, type DshApprovalOutcome, type DshApprovalRequest } from "./protocol.ts";
 
@@ -75,7 +75,7 @@ export async function decideApproval(
 	request: DshApprovalRequest,
 	context: DshGateContext,
 ): Promise<DshApprovalOutcome> {
-	const command = bareToolName(request.toolName);
+	const command = stripMcpToolPrefix(request.toolName);
 	// ⚠️ **口径**：`update_` / `patch_` 要点头，其余放行。
 	//    （dsh 侧只对「我们标了 confirm」的工具问 ⇒ 这里再判一次是双保险。）
 	if (!requiresConfirmation(command)) {

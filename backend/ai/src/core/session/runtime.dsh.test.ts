@@ -36,7 +36,6 @@ function conversation(): ConversationRecord {
 		userId: "2",
 		title: "冒烟",
 		agentId: null,
-		dshSessionId: null,
 		createdAt: new Date(),
 		updatedAt: new Date(),
 	};

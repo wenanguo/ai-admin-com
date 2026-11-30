@@ -109,7 +109,6 @@ async function main() {
 			'DATABASE_URL=mysql://e2e:e2e@127.0.0.1:3306/e2e',
 			'MINIMAX_CN_API_KEY=e2e-dummy-key',
 			'AI_MODEL=minimax-cn/MiniMax-M3.1-Flash',
-			'AI_THINKING_LEVEL=off',
 			'ALLOWED_ORIGINS=http://localhost:8080,http://127.0.0.1:8080',
 			'',
 		].join('\n'),

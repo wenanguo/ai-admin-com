@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 闸门**决策** —— 「这次修改要不要人点头」的**唯一实现**（issue #123：拔掉 pi）。
  *
  * ## 为什么单独一个模块
@@ -28,7 +28,7 @@ import {
 	type ContextAnchor,
 	type WriteToolRule,
 } from "../context/anchor.ts";
-import { bareToolName } from "../mcp/tool-names.ts";
+import { stripMcpToolPrefix } from "../mcp/tool-names.ts";
 import type { PendingWaiterRegistry } from "./pending-waiters.ts";
 import { DEFAULT_GATE_TIMEOUT_MS, requiresConfirmation } from "./gate.ts";
 
@@ -76,7 +76,7 @@ export async function decideWrite(
 	input: { toolName: string; args: Record<string, unknown> },
 	context: GateContext,
 ): Promise<GateDecision> {
-	const command = bareToolName(input.toolName);
+	const command = stripMcpToolPrefix(input.toolName);
 	// ⚠️ **口径**：`update_` / `patch_` 要点头，其余放行。
 	if (!requiresConfirmation(command)) {
 		return { kind: "allow", command, args: input.args, asked: false };

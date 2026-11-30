@@ -26,15 +26,6 @@
 export const MCP_TOOL_PREFIX_PATTERN = /^mcp__[^_]+__/;
 
 /**
- * 去掉 MCP 前缀 ⇒ **我们的命令名**。
- *
- * @param toolName 工具名（可能带 `mcp__<server>__` 前缀）。
- */
-export function bareToolName(toolName: string): string {
-	return toolName.replace(MCP_TOOL_PREFIX_PATTERN, "");
-}
-
-/**
  * MCP 工具名的**服务器前缀**（`mcp__<server>__`；非法字符换成 `_`）。
  *
  * @param serverName 服务器名。
@@ -44,16 +35,20 @@ export function mcpToolPrefix(serverName: string): string {
 }
 
 /**
- * 去掉 MCP 工具名的服务器前缀 ⇒ **工具本名**（如 `update_task`）。
+ * 去掉 MCP 前缀 ⇒ **我们的命令名**。
  *
  * ⚠️ **按已知的服务器名算**（不是正则猜）⇒ 多服务器 / 名字带连字符都不会认错。
  *
+ * ⚠️ **只有这一份实现**（issue #196 减法）：以前这里有一个 `bareToolName`、
+ *    适配层还有一个 `normalizeToolName` ⇒ **三份同口径的剥前缀** ⇒ 合成这一份。
+ *
  * @param toolName 工具名（`mcp__<server>__<tool>`）。
- * @param prefixes 这个会话用到的服务器前缀（**认得准** ⇒ 不会认错服务器）。
+ * @param prefixes 这个会话用到的服务器前缀（**认得准** ⇒ 不会认错服务器）；
+ *   不给 ⇒ 按通用规则（正则）剥。
  */
 export function stripMcpToolPrefix(
 	toolName: string,
-	prefixes: readonly string[],
+	prefixes: readonly string[] = [],
 ): string {
 	for (const prefix of prefixes) {
 		if (toolName.startsWith(prefix)) {
@@ -61,5 +56,5 @@ export function stripMcpToolPrefix(
 		}
 	}
 	// 兜底：按通用规则（非贪婪）
-	return bareToolName(toolName);
+	return toolName.replace(MCP_TOOL_PREFIX_PATTERN, "");
 }

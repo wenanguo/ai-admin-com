@@ -45,12 +45,10 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DshSession } from "./session.ts";
-import type { AgentSessionLike } from "./session.ts";
+import type { AgentSessionLike, DshSessionOptions } from "./session.ts";
 import type { DshTracer } from "./persistence.ts";
 import { buildToolCatalog } from "./tools.ts";
 import { ensureDshProfile, writePiAiProviderPatch } from "./profile.ts";
-import type { DshGateContext } from "./approvals.ts";
-import type { McpToolContext, McpToolDefinition } from "../../mcp/tool.ts";
 import { buildDshMcpServerRegistrations, type McpServerSpec } from "../../mcp/mcp.ts";
 
 /** ESM 里的 `require.resolve`（用来找 SDK 自带的 dsh 运行时）。 */
@@ -108,16 +106,18 @@ export function dshRunnerConfig(source: NodeJS.ProcessEnv = process.env): DshRun
 	};
 }
 
-/** 造 dsh 会话需要的参数（在 `AgentSessionLike` 之上多几个 dsh 专属的）。 */
-export interface CreateDshSessionOptions {
-	/** 会话 id。 */
-	conversationId: string;
-	/** 我们的命令（**MCP 工具形状**；已按白名单过滤）。 */
-	tools: readonly McpToolDefinition[];
-	/** 工具执行时的上下文（token / 审计 / 闸门 ⇒ **每个会话一份**）。 */
-	toolContext: McpToolContext;
-	/** 系统提示词（**含技能段**）。 */
-	systemPrompt: string;
+/**
+ * 造 dsh 会话需要的参数（在 `AgentSessionLike` 之上多几个 dsh 专属的）。
+ *
+ * ⚠️ **公共字段只写一份**（issue #196 减法）：会话 id / 命令 / 工具上下文 /
+ *    系统提示词 / 闸门 / 留痕 / 恢复历史 ⇒ 直接取运行期的 `DshSessionOptions`
+ *    ⇒ 两个形状**不会各写一遍**（从前各写一遍 ⇒ 改一处漏一处）。
+ */
+export interface CreateDshSessionOptions
+	extends Pick<
+		DshSessionOptions,
+		"conversationId" | "tools" | "toolContext" | "systemPrompt" | "gate" | "tracer" | "resume"
+	> {
 	/** 模型 id（智能体配置可以覆盖全局默认）。 */
 	model?: string | undefined;
 	/** 工作目录。 */
@@ -133,13 +133,6 @@ export interface CreateDshSessionOptions {
 	//    ⇒ 这里只把目录**交给它**（环境变量 ⇒ dsh 的技能 provider 按它扫）
 	//    ⇒ **只认配置里列的目录** ⇒ 不跨智能体串味。
 	skillDirs?: readonly string[];
-	/** 闸门上下文（**每次调用时取** ⇒ 锚点变了也能用）。 */
-	gate: () => Omit<DshGateContext, "argsOf">;
-	/** 留痕层（**不给 ⇒ 不留痕**）。 */
-	tracer?: DshTracer | undefined;
-	// 要不要**恢复 dsh 侧的历史**（`session/resume` ⇒ dsh 的会话持久化）。
-	// ⚠️ **默认不恢复** ⇒ 行为变化由部署决定（`AI_DSH_RESUME=1` 才开）。
-	resume?: boolean | undefined;
 	/** 配置（不给 ⇒ 从环境变量读）。 */
 	config?: DshRunnerConfig | undefined;
 	/** 环境变量来源（不给 ⇒ `process.env`）。 */
