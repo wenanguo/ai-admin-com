@@ -52,6 +52,27 @@ jobs:
           node-version: 24
       - run: node scripts/e2e/node-version.static.cjs
 
+  # workflow 结构守卫（issue #218）—— **静态断言**：
+  #   GitHub 的 workflow schema 里**没有 job 级 `paths`**（那个键只在 workflow 级）
+  #   ⇒ 一旦有人给某个 job 加了 job 级 `paths`，**整份文件校验失败** ⇒ 0 个 job
+  #   ⇒ 必过检查（body-check / tsc / lint / e2e / build）**全部没有状态** ⇒ PR 卡住。
+  #   ⇒ 而且症状隐蔽：失败 run 的名字会**退回成文件路径**（不是文件里的 `name:`）。
+  #   ⇒ 这条守卫把「本地 YAML 能解析、CI 却不跑」这类错误挪到提交时就红。
+  # ⚠️ 纯文本扫描 ⇒ 不用装任何东西。
+  workflow-schema:
+    name: workflow 结构守卫
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: node scripts/e2e/workflow-schema.static.cjs
+
   # 减法摸底清单（issue #180）—— **静态断言**：
   #   清单（docs/pm/减法摸底-逐文件清单.md）逐文件覆盖 core 的实现文件 · 行数与代码一致 ·
   #   分类只能是三个 · 「还能退给 dsh」必须写出去处 · 死代码必须带 grep 证据 ·
@@ -273,60 +294,6 @@ jobs:
       - run: npm install -g pnpm@11.22.0 && pnpm -v
       # ② 运行时验收（真起 dsh ⇒ 模型真的被调用 ⇒ 答案真的回来）
       - run: node ../scripts/e2e/dsh-standalone.cjs
-
-  # 前端抗 flaky（issue #193）—— **同一 commit 连跑 10 次**。
-  #
-  # 为什么要有它：
-  # flaky 的特点是「跑一次绿了不能证明修好了」⇒ 只能靠**连跑很多次**。
-  # ⇒ 把这件事接进 CI ⇒ flaky 自己露出来，而不是等人偶然撞上。
-  #
-  # 跑的是 `frontend/scripts/repeat-vitest.mjs`（#154 入库的脚本）：
-  # 任一次失败就立刻停 ⇒ 不用等跑完 10 次。
-  #
-  # ⚠️ **跑的是整仓，不是单文件**（这是被实测纠正过的一次设计）：
-  #    最初写的是「只跑那个 flaky 文件」（理由：触发条件是「同一个文件里的时序」）。
-  #    **实测行不通**：
-  #    - 单文件连跑 45/45 全绿（本地），整仓连跑才有红；
-  #    - 原因：这条 flaky 的触发条件不是「文件内部的时序」，
-  #      而是**整仓并行时的浏览器争抢**（74 个文件一起跑，浏览器被抢）
-  #      ⇒ 单文件跑没有那种争抢 ⇒ 复现不出来。
-  #    ⇒ 现在跑整仓 10 轮（CI 上一轮 ~65s ⇒ 10 轮 ~11 分钟）。
-  frontend-flaky-repeat:
-    name: 前端抗 flaky（连跑 10 次）
-    # ⚠️ **job 级** `paths` 过滤（**不是 workflow 级**！⇒ 见下）
-    #
-    # 为什么加：实测（run 46375533530）这个 job 要 **5 分 46 秒**，而**其余 job 都 ≤1.5 分钟**
-    #   ⇒ 它**一个 job 决定了整个 CI 的时长**（CI 总长 6 分 3 秒）。
-    #   ⇒ 而**大部分 PR 根本不碰前端**（本仓的 AI / PM / 工具链 PR 都不碰）
-    #   ⇒ ⇒ 不需要为它们付这 5 分钟。
-    #
-    # ⚠️ **为什么必须是 job 级**：加在 **workflow 级** ⇒ 整个 workflow 都不跑
-    #   ⇒ `body-check` / `tsc` / `lint` / `e2e` / `build` 这些**必过检查**会一直没状态
-    #   ⇒ **PR 卡在「等待检查」** ⇒ 而这五个是**必过**的（`branches/main/protection`）。
-    #
-    # ⚠️ **夜间跑**（无条件 10 轮）在另一个 workflow 文件里（`flaky-nightly.yml`）
-    #   ⇒ 偶发 flaky 在生产般的负载下也能被抓到 ⇒ **不拖慢任何 PR**。
-    paths:
-      - "frontend/**"
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Use Node.js 24
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      # ⚠️ **钉住 npm 版本**（= 本仓 lock 的生成版本）⇒ 与其它 job 装出同一棵树。
-      - run: npm install -g npm@10.9.9
-      - run: npm ci
-      # ⚠️ 浏览器模式的单测要真的 chromium（coverage.yml 里也是这一步）。
-      - run: npx playwright install --with-deps chromium
-      - run: node scripts/repeat-vitest.mjs 10
 
   lint:
     runs-on: ubuntu-latest
