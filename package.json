@@ -32,6 +32,7 @@
     "e2e:dsh:env-names:static": "node scripts/e2e/dsh-env-names.static.cjs",
     "e2e:dsh:profile-refresh": "node scripts/e2e/dsh-profile-refresh.cjs",
     "e2e:dsh:skills-mcp:runtime": "node scripts/e2e/dsh-skills-mcp-plugins.runtime.cjs",
+    "e2e:dsh:session-serial": "node scripts/e2e/session-serial.cjs",
     "e2e:dsh-admin:static": "node scripts/e2e/dsh-admin.static.cjs",
     "e2e:dsh-admin:runtime": "node scripts/e2e/dsh-admin-runtime.cjs",
     "e2e:dsh-admin:proxy-chain": "node scripts/e2e/dsh-admin-proxy-chain.cjs",

@@ -1,16 +1,18 @@
 /**
- * 发起一轮对话 + **排队语义**（issue #175 · S4）。
+ * 发起一轮对话 + **排队语义**（issue #175 · S4 · issue #208 · C1）。
  *
- * ## ⚠️ 为什么**没退给 dsh**
+ * ## ⚠️ **同会话串行退给 dsh**（issue #208）
  *
- * dsh 的 SDK 协议里**没有 followUp / steer**（只有 prompt / query / resume）
- * ⇒ 这两条路今天走不通 ⇒ 落回**启动锁**（同会话串行）。
- * ⇒ 哪天 dsh 把这两个能力放上协议 ⇒ 这里自动走原生语义（**一个字都不用改**）。
+ * dsh 的 `session/prompt` **自带队列**（durable enqueue）⇒ 同一条会话里的多条消息
+ * **按收到的顺序**一条一条跑 ⇒ 我们**不再自己造队列**（`startup-lock.ts` 已删）。
+ *
+ * ⚠️ **顺序靠什么保证**：命令先后到达 ⇒ 「正在建会话」那个 promise 按到达顺序被
+ * await ⇒ `session.prompt()` 也按到达顺序被调用（见 `runtime.ts` 的 `#ensureSession`）。
+ *
+ * ⚠️ **followUp / steer 还留着**：dsh 的协议里没有这两个 ⇒ 哪天放上了 ⇒ 自动走原生语义。
  */
 
 import type { AgentSessionLike } from "../adapter/dsh/session.ts";
-import type { ConversationChannel } from "./session-registry.ts";
-import type { StartupLock } from "./startup-lock.ts";
 
 // 命令类型。
 // | 类型 | 含义 |
@@ -23,20 +25,16 @@ import type { StartupLock } from "./startup-lock.ts";
 export type CommandType = "prompt" | "prompt-followup" | "prompt-steer";
 
 // 发起一轮对话（**排队语义用会话宿主的原生能力**）。
-// - 当前**没有**轮次在跑 ⇒ 直接 `prompt()`；
+// - 当前**没有**轮次在跑 ⇒ 直接 `prompt()`（**同会话的串行由 dsh 的队列保证**）；
 // - 当前**有**轮次在跑 ⇒ `prompt-steer` ⇒ `session.steer()`（插到当前轮之后）；
 //   其它 ⇒ `session.followUp()`（当前轮干完活再处理这句 ⇒ **不打断**）。
 export async function dispatchTurn(input: {
-	/** 会话通道。 */
-	channel: ConversationChannel;
 	/** 用户说的那句话。 */
 	message: string;
 	/** 命令类型。 */
 	type: CommandType;
 	/** 取（必要时懒创建）dsh 会话。 */
 	ensureSession: () => Promise<AgentSessionLike>;
-	/** 启动锁（同会话串行）。 */
-	lock: StartupLock;
 }): Promise<void> {
 	const session = await input.ensureSession();
 
@@ -45,13 +43,8 @@ export async function dispatchTurn(input: {
 		return;
 	}
 
-	await input.lock.run(input.channel.conversationId, async () => {
-		// 拿到锁后再看一眼（可能刚被别人起了一轮）
-		if (session.isStreaming && (await queueInto(session, input.message, input.type))) {
-			return;
-		}
-		await session.prompt(input.message, { expandPromptTemplates: false });
-	});
+	// ⚠️ **同会话串行交给 dsh 的队列**（`session/prompt` 一被收下就返回 ⇒ 顺序不变）。
+	await session.prompt(input.message, { expandPromptTemplates: false });
 }
 
 /** 把这句话排进当前正在跑的那一轮。 ·  */

@@ -46,6 +46,8 @@ export interface ConversationChannel {
 	readonly backlog: ReplayWindow;
 	/** dsh 会话（懒创建：第一次有命令时才建）+ 退订函数。 */
 	session: AgentSessionLike | undefined;
+	/** **正在创建**的那个 dsh 会话（issue #208 ⇒ 并发只建一个）。 */
+	creatingSession: Promise<AgentSessionLike> | undefined;
 	unsubscribe: (() => void) | undefined;
 	/** 正在流式输出？最后一次被用（毫秒）。 */
 	isStreaming: boolean;
@@ -109,6 +111,7 @@ export class SessionRegistry {
 			subscribers: new Set<ChannelSubscriber>(),
 			backlog: new ReplayWindow(),
 			session: undefined,
+			creatingSession: undefined,
 			unsubscribe: undefined,
 			isStreaming: false,
 			lastUsedAt: Date.now(),

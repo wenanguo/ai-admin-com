@@ -108,6 +108,8 @@ export class DshSession implements AgentSessionLike {
 	readonly #translator = new DshEventTranslator();
 	readonly #listeners = new Set<(event: AgentEvent) => void>();
 	#client: DshClient | undefined;
+	/** **正在起**的那个 dsh 运行时（issue #208 ⇒ 并发只起一个进程）。 */
+	#startingClient: Promise<DshClient> | undefined;
 	#unsubscribe: (() => void) | undefined;
 	#streaming = false;
 	#disposed = false;
@@ -193,6 +195,20 @@ export class DshSession implements AgentSessionLike {
 		if (existing !== undefined && !existing.closed) {
 			return existing;
 		}
+		// ⚠️ **并发只起一个 dsh 进程**（issue #208）：两条命令同时说话 ⇒ 都看到
+		//    「还没有客户端」⇒ 各自起一个 ⇒ **两个 dsh 进程** ⇒ 后来的人**等它**。
+		const starting = (this.#startingClient ??= this.#startClient());
+		try {
+			return await starting;
+		} finally {
+			if (this.#startingClient === starting) {
+				this.#startingClient = undefined;
+			}
+		}
+	}
+
+	// 真的起一个 dsh 运行时（**只有 `#ensureClient` 会叫它** ⇒ 不会并发起两个）。
+	async #startClient(): Promise<DshClient> {
 		const client = new DshClient({
 			profile: this.#options.profile,
 			dshHome: this.#options.dshHome,
