@@ -36,11 +36,11 @@ export const SSE_HEADERS: Record<string, string> = {
 	"X-Accel-Buffering": "no",
 };
 
-// 拼一帧。
+// 拼一帧（**帧格式串只有一份** · 在下面的 `frameToSse` 里 · issue #196 减法）。
 // @param event 事件名。
 // @param payload 载荷（会被 JSON 序列化）。
 export function sseFrame(event: string, payload: unknown): string {
-	return `event: ${event}\ndata: ${safeJson(payload)}\n\n`;
+	return frameToSse({ event, data: safeJson(payload) });
 }
 
 // 拼一帧**注释**（心跳）。
@@ -74,8 +74,8 @@ export function buildFrame(event: string, payload: unknown): {
 	};
 }
 
-/** 缓冲里的一帧 ⇒ 线上的 SSE 文本。 */
-export function frameToSse(frame: StreamFrame): string {
+/** 缓冲里的一帧 ⇒ 线上的 SSE 文本（**帧格式串只有这一份** · 前端契约）。 */
+export function frameToSse(frame: Pick<StreamFrame, "event" | "data">): string {
 	return `event: ${frame.event}\ndata: ${frame.data}\n\n`;
 }
 
