@@ -316,6 +316,13 @@ jobs:
     permissions:
       # ⚠️ `gh workflow run` 需要 `actions: write`（用默认的 GITHUB_TOKEN 就够 ⇒ 不引新凭据）。
       actions: write
+    defaults:
+      run:
+        # ⚠️ **必须覆盖 workflow 级的 `working-directory: frontend`**：
+        #    这个 job **不 checkout**（它只要 `gh`）⇒ `frontend/` 目录压根不存在
+        #    ⇒ bash 的工作目录不存在 ⇒ 报
+        #    「An error occurred trying to start process '/usr/bin/bash' … No such file or directory」。
+        working-directory: .
     steps:
       - name: 触发「前端抗 flaky（连跑）」那个独立 workflow
         env:
