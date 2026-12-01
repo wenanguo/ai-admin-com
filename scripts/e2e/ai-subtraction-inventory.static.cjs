@@ -348,30 +348,42 @@ if (changed === undefined) {
 		file.endsWith("减法摸底-逐文件清单.md"),
 	);
 	const frontendChanges = changed.filter((file) => file.startsWith("frontend/src/"));
-	check(
-		"前端 0 改动（`frontend/src/**`）",
-		frontendChanges.length === 0,
-		`改动了：${frontendChanges.join("、")}`,
-	);
 	const productChanges = changed.filter((file) => file.startsWith("backend/ai/src/"));
 	if (!touchesInventory) {
 		warnings.push(
-			"本 PR 没改减法清单 ⇒ 「不改产品代码」这条断言**不适用**（它只管清单那条 PR）⇒ 已跳过",
+			"本 PR 没改减法清单 ⇒ 「不改产品代码」与「前端 0 改动」这两条断言**不适用**" +
+				"（它们只管清单那条 PR）⇒ 已跳过",
 		);
-		console.log("  ! 本 PR 没改清单 ⇒ 跳过「不改产品代码」的核对");
-	} else if (productChanges.length === 0) {
-		// **摸底型 PR**（issue #180 那种：只出清单，不碰产品代码）。
-		check(
-			"摸底型 PR（只改清单）没改产品代码（`backend/ai/src/**`）",
-			productChanges.length === 0,
-			`改动了：${productChanges.join("、")}`,
-		);
+		console.log("  ! 本 PR 没改清单 ⇒ 跳过「不改产品代码」与「前端 0 改动」的核对");
 	} else {
-		// **兑现型 PR**（issue #196 那种：清单与代码**同批**改）⇒ 原断言不适用
-		// ⇒ 顶上的是断言 6b（承诺的数字 == 基线 − 实测现行）⇒ 上面 ④ 已经查过了。
-		console.log(
-			"  ✓ 这是「兑现型 PR」（清单与代码同批）⇒ 断言「不改产品代码」不适用 ⇒ 由断言 6b 顶上（清单承诺 == 实测净减）",
+		/*
+		 * ⚠️ **「前端 0 改动」也是「减法 PR」级别的断言**（本文件头部的注释里写着：
+		 *    「**两种**（摸底型 / 兑现型）都不许碰 `frontend/src/**`」）。
+		 *
+		 * ⚠️ **实测踩过**（issue #231 · antd 升级那条 PR）：
+		 *    这条断言原先被**套在所有 PR 上** ⇒ ⇒ **任何前端改动都会被挡**
+		 *    ⇒ 而自 #196（引入这条断言）之后**就没有前端 PR 合过** ⇒ ⇒ 这个 bug 一直没被发现
+		 *    ⇒ ⇒ #231 是第一个踩到的 ⇒ ⇒ **作用域必须跟断言 8 一致**。
+		 */
+		check(
+			"前端 0 改动（`frontend/src/**`）",
+			frontendChanges.length === 0,
+			`改动了：${frontendChanges.join("、")}`,
 		);
+		if (productChanges.length === 0) {
+			// **摸底型 PR**（issue #180 那种：只出清单，不碰产品代码）。
+			check(
+				"摸底型 PR（只改清单）没改产品代码（`backend/ai/src/**`）",
+				productChanges.length === 0,
+				`改动了：${productChanges.join("、")}`,
+			);
+		} else {
+			// **兑现型 PR**（issue #196 那种：清单与代码**同批**改）⇒ 原断言不适用
+			// ⇒ 顶上的是断言 6b（承诺的数字 == 基线 − 实测现行）⇒ 上面 ④ 已经查过了。
+			console.log(
+				"  ✓ 这是「兑现型 PR」（清单与代码同批）⇒ 断言「不改产品代码」不适用 ⇒ 由断言 6b 顶上（清单承诺 == 实测净减）",
+			);
+		}
 	}
 }
 
