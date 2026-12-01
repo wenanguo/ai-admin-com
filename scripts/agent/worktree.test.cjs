@@ -125,6 +125,123 @@ function withTempDir(fn) {
 	}
 }
 
+/**
+ * **每次跑都唯一**的工作区名字。
+ *
+ * ⚠️ issue #207 的教训：固定名字 ⇒ 某一跑失败留下的**残骸分支**会挡住下一跑
+ * ⇒ **每跑都红** ⇒ 而 Linux CI 每次全新 clone ⇒ CI 一直是绿的
+ * ⇒ ⇒ 这条测试在 CI 上等于没在保护 Windows 上的开发者。
+ */
+let nameCounter = 0;
+function uniqueName(prefix) {
+	nameCounter += 1;
+	return `${prefix}-${process.pid}-${Date.now()}-${nameCounter}`;
+}
+
+/**
+ * 跑 `worktree.cjs add <名字>`。
+ *
+ * @param {{repo: string, worktrees: string}} env 临时仓。
+ * @param {string} name 名字。
+ * @returns {{code: number, out: string}} 退出码与输出。
+ */
+function addWorktreeViaScript(env, name) {
+	try {
+		const out = execFileSync('node', [SCRIPT, 'add', name], {
+			encoding: 'utf8',
+			cwd: env.repo,
+			env: {
+				...process.env,
+				AI_REPO_ROOT: env.repo,
+				AI_WORKTREE_ROOT: env.worktrees,
+			},
+			stdio: 'pipe',
+		});
+		return { code: 0, out: out ?? '' };
+	} catch (error) {
+		return { code: error.status ?? 1, out: `${error.stdout ?? ''}${error.stderr ?? ''}` };
+	}
+}
+
+test('add：新建工作区 ⇒ 目录 · 分支 · worktree 列表都对', () => {
+	withTempDir((dir) => {
+		const env = makeRepo(dir);
+		const name = uniqueName('add-fresh');
+
+		const result = addWorktreeViaScript(env, name);
+
+		assert.strictEqual(result.code, 0, `add 应当成功，实际输出：${result.out}`);
+		const target = path.join(env.worktrees, name);
+		assert.ok(fs.existsSync(target), '工作区目录应当被建出来');
+		assert.ok(
+			git(['branch', '--list', `agent/${name}`], env.repo).length > 0,
+			`分支 agent/${name} 应当被建出来`,
+		);
+		assert.ok(
+			git(['worktree', 'list', '--porcelain'], env.repo).includes(name),
+			'worktree 列表里应当有这个工作区',
+		);
+	});
+});
+
+test('add：再建一次 ⇒ 幂等（不报错、不重建）', () => {
+	withTempDir((dir) => {
+		const env = makeRepo(dir);
+		const name = uniqueName('add-again');
+
+		const first = addWorktreeViaScript(env, name);
+		assert.strictEqual(first.code, 0, `第一次 add 应当成功：${first.out}`);
+
+		const second = addWorktreeViaScript(env, name);
+
+		assert.strictEqual(second.code, 0, `第二次 add 应当幂等：${second.out}`);
+		assert.ok(
+			second.out.includes('工作区已存在'),
+			`第二次应当提示「工作区已存在」，实际输出：${second.out}`,
+		);
+	});
+});
+
+test('add：分支已存在但工作区没了 ⇒ 挂上去（不是新建分支）', () => {
+	withTempDir((dir) => {
+		const env = makeRepo(dir);
+		const name = uniqueName('add-reattach');
+
+		// 先造出「有分支、没工作区」的残骸（#207 那种现场）。
+		git(['branch', `agent/${name}`], env.repo);
+
+		const result = addWorktreeViaScript(env, name);
+
+		assert.strictEqual(result.code, 0, `应当挂上去而不是报错：${result.out}`);
+		const target = path.join(env.worktrees, name);
+		assert.ok(fs.existsSync(target), '工作区目录应当被补出来');
+		assert.ok(
+			result.out.includes('已存在'),
+			`应当说明「分支已存在 ⇒ 挂上去」，实际输出：${result.out}`,
+		);
+	});
+});
+
+test('add：把主仓的 node_modules 接成 junction（省得每个工作区重装）', () => {
+	withTempDir((dir) => {
+		const env = makeRepo(dir);
+		const name = uniqueName('add-junction');
+
+		// 主仓有依赖目录 ⇒ `linkDependencies` 会接 junction。
+		fs.mkdirSync(path.join(env.repo, 'frontend', 'node_modules'), { recursive: true });
+
+		const result = addWorktreeViaScript(env, name);
+		assert.strictEqual(result.code, 0, `add 应当成功：${result.out}`);
+
+		const link = path.join(env.worktrees, name, 'frontend', 'node_modules');
+		assert.ok(fs.existsSync(link), 'junction 应当被接上');
+		assert.ok(
+			fs.lstatSync(link).isSymbolicLink(),
+			'接的应当是链接（junction）而不是拷贝一份',
+		);
+	});
+});
+
 test('本地未推送的提交 ⇒ 拒绝删除（真会丢代码）', () => {
 	withTempDir((dir) => {
 		const env = makeRepo(dir);
