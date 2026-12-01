@@ -295,6 +295,33 @@ jobs:
       # ② 运行时验收（真起 dsh ⇒ 模型真的被调用 ⇒ 答案真的回来）
       - run: node ../scripts/e2e/dsh-standalone.cjs
 
+  # 前端抗 flaky · 夜间补跑（issue #218）—— **由 main 的 CI 兜底**，不靠 cron。
+  #
+  # ⚠️ **为什么不能只靠 `schedule`**（实测，2026-12-01）：
+  #   GitHub 的**定时调度器对本仓不发车** ⇒ 证据：加了一个**每 5 分钟**触发的探针 workflow
+  #   （合入 main 后等了 16 分钟）⇒ **0 个 run**；同时 `flaky-frontend.yml` 的 cron（UTC 03:17）
+  #   **过了 61 分钟**也没触发 ⇒ ⇒ 与 workflow 写法**无关**（`paths` 过滤器只作用于
+  #   `push`/`pull_request`，不影响 `schedule` ⇒ 官方文档口径）⇒ 是**仓库/账户侧**的调度问题。
+  #   ⇒ ⇒ 官方也承认 `schedule` 会延迟，但 61 分钟 ⇒ 不能把「夜间跑」押在它上面。
+  #
+  # ⇒ **改成：main 每次 push 时，由 CI 去 dispatch 那个独立 workflow**（`workflow_dispatch` 这条路实测可靠）。
+  #   ⇒ 覆盖频率 = **main 的 push 频率**（比「每晚」更密，只要 main 动就补跑）。
+  #   ⇒ **不影响任何 PR**（这个 job 只在 `push` 到 main 时跑）⇒ PR 的提速成果不受影响。
+  #   ⇒ `schedule` 触发器**保留**（万一平台侧恢复了，它就能自动工作）。
+  frontend-flaky-nightly:
+    name: 前端抗 flaky（夜间补跑 · 由 main 的 CI 触发）
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # ⚠️ `gh workflow run` 需要 `actions: write`（用默认的 GITHUB_TOKEN 就够 ⇒ 不引新凭据）。
+      actions: write
+    steps:
+      - name: 触发「前端抗 flaky（连跑）」那个独立 workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run flaky-frontend.yml --ref main
+
   lint:
     runs-on: ubuntu-latest
     steps:
