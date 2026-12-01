@@ -308,7 +308,7 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
       layout="horizontal"
       labelCol={{ span: 5 }}
       wrapperCol={{ span: 19 }}
-      labelAlign="left"
+      labelAlign="start"
       // 表单值直接来自列表行(编辑)或空(新增)—— 同步就有,不用等详情
       initialValues={toFormValues(record)}
       onOpenChange={onOpenChange}
