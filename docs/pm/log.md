@@ -1381,3 +1381,22 @@
   ⇒ 探针 workflow **已删**（验完即删，不入库长期存在）。
 - **⚠️ 教训**：#218 我关了单，但**只验了手动那条路**，没等夜间那条 ⇒ 属于「验收不完整」。
   ⇒ ⇒ 以后凡是「靠定时/异步触发」的交付，**要么当场把那条路也验掉，要么在 issue 里写明「未验」**。
+
+### 2026-12-01 · **夜间兜底跑通**（PR #225 / #226 / #227）⇒ 「夜间跑」这一半真的活了
+
+- **⚠️ 兜底 job 第一次跑就挂了，两次才通**（都因「失败显式报错、不加 `continue-on-error`」而暴露 ⇒ 没被静默吞掉）：
+  1. **bash 起不来**：`ci.yml` workflow 级 `defaults.run.working-directory: frontend`，而这个 job **不 checkout**
+     ⇒ `frontend/` 目录不存在 ⇒ 「An error occurred trying to start process '/usr/bin/bash' … No such file or directory」
+     ⇒ 修：给 job 覆盖 `working-directory: .`（PR #226）。
+  2. **`gh` 判断不出是哪个仓**：`gh workflow run` 靠本地 git remote ⇒ 没有 checkout ⇒
+     「failed to run git: fatal: not a git repository」⇒ 修：`-R ${{ github.repository }}`（PR #227）。
+  - ⇒ ⇒ **第三次先在本地验了命令**（`gh workflow run … -R wenanguo/ai-admin-com` ⇒ run 创建成功 ⇒ 46580792898）
+    才写进文件 ⇒ 前两次都是「改完就发、等 CI 才发现」⇒ **这次改成先本地验命令**。
+  - ⇒ ⇒ **端到端验证**：合并 PR #227（`7021c98`）后，main 的 push 触发 CI 的兜底 job
+    ⇒ ⇒ **`flaky-frontend.yml` 多出一条 `workflow_dispatch` run（46581658599 · head=7021c98）**
+    ⇒ ⇒ **该 run `completed/success`** ⇒ **兜底真跑通了** ✔
+- ⇒ 至此「抗 flaky 连跑」的三条触发路径**全部实测过**：
+  **PR + 路径过滤**（探针 PR #221）· **手动**（run 46562353823）· **main 的 CI 兜底**（run 46581658599）。
+- ⇒ **教训两条**（都记下来了）：
+  1. **靠定时/异步触发的交付，当场验不掉就要在 issue 里写明「未验」** ⇒ 上一轮我关了 #218 却没验夜间那条 ⇒ 那一半当时是死的。
+  2. **命令先在本地验，再写进 workflow** ⇒ 两次 CI 才暴露的问题，本地一次就能验出来。
