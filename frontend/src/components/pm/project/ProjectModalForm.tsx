@@ -77,7 +77,7 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
       layout="horizontal"
       labelCol={{ span: 5 }}
       wrapperCol={{ span: 19 }}
-      labelAlign="left"
+      labelAlign="start"
       onOpenChange={onOpenChange}
       onFinish={async (values) => {
         // 成功提示由请求层统一弹(后端信封里的 msg),这里返回 true/false 决定是否关闭弹窗

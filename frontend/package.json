@@ -46,7 +46,7 @@
     "@ant-design/x-markdown": "^2.10.0",
     "@ant-design/x-sdk": "^2.10.0",
     "@tanstack/react-query": "^5.108.4",
-    "antd": "^6.6.7",
+    "antd": "^6.7.2",
     "antd-style": "^4.1.0",
     "china-division": "^2.7.0",
     "clsx": "^2.1.1",

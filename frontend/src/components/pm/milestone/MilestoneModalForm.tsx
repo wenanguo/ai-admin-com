@@ -153,7 +153,7 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
       layout="horizontal"
       labelCol={{ span: 5 }}
       wrapperCol={{ span: 19 }}
-      labelAlign="left"
+      labelAlign="start"
       onOpenChange={onOpenChange}
       onFinish={async (values) => {
         // 交付物:JSON 文本 → dict(后端是 JSON 列)

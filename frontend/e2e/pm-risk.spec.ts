@@ -272,9 +272,14 @@ async function pickTodayDateTime(page: Page, label: string): Promise<void> {
   await expect(todayCell).toBeVisible();
   await todayCell.click();
   // 面板里的「确定」(antd 面板是 portal,按钮文案随 locale 变,按 class 找)
-  await page
-    .locator('.ant-picker-dropdown:visible .ant-picker-ok button')
-    .click();
+  //
+  // ⚠️ **antd 6.7.2 起这个 class 的位置变了**（实测踩到）：
+  //   旧版是「外层 wrapper 带 `.ant-picker-ok`、按钮在里面」⇒ 选择器是 `.ant-picker-ok button`；
+  //   新版（`@rc-component/picker` 1.12.2 ⇒ **1.17.0**）把 class **直接放在按钮自己身上**
+  //   （源码：`React.createElement(OkButton, { className: `${prefixCls}-ok` })`）
+  //   ⇒ ⇒ 选择器要改成 `.ant-picker-ok`（**不再有里面的 button**），
+  //   ⇒ ⇒ 否则点不到 ⇒ 用例超时（实测：antd 升级后 `pm-risk.spec.ts` 这条红）。
+  await page.locator('.ant-picker-dropdown:visible .ant-picker-ok').click();
 }
 
 /**
