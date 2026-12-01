@@ -111,6 +111,29 @@ const LOCKS = [
 ];
 
 /**
+ * **dsh 独立项目自己的依赖清单**（相对仓根）。
+ *
+ * ⚠️ 「本仓三个 lock 不许被改」那条断言**只在这两个文件被改时才适用**（见下面 ⑦ 的说明）。
+ */
+const DSH_MANIFEST_PATHS = ["dsh/package.json", "dsh/package-lock.json"];
+
+/**
+ * 「本仓三个 lock 不许被改」这条断言**适不适用**。
+ *
+ * ⚠️ **为什么要有这个判断**（实测踩过，issue #229）：
+ *   这条断言的本意是「**dsh 独立项目的依赖不漏进本仓依赖树**」
+ *   ⇒ 那就只在「**本 PR 动了 dsh/ 的依赖清单**」时才有意义。
+ *   ⇒ 而**套在所有 PR 上** ⇒ 就把**合法的依赖升级**也堵死了
+ *   （实测：#229 升前端工具链与后端小版本 ⇒ 被这条挡下 ⇒ CI 红）。
+ *
+ * @param {string[]} changedFiles 本 PR 改动的文件（相对仓根）。
+ * @returns {boolean} 适用返回 true。
+ */
+function locksRuleApplies(changedFiles) {
+	return changedFiles.some((file) => DSH_MANIFEST_PATHS.includes(file));
+}
+
+/**
  * 检查一个仓根（**真实仓根 / 临时副本**都能查 ⇒ 负例自测靠它）。
  *
  * @param {string} root 仓根。
@@ -395,6 +418,26 @@ console.log("⑥ 负例：依赖本仓的包（ai-admin-ai）⇒ 必须被抓（
 	fs.rmSync(root, { recursive: true, force: true });
 }
 
+console.log("⑦ 自测：「本仓三个 lock 不许被改」那条断言的**适用范围**");
+{
+	// ⚠️ 这条断言保护的是「**dsh 的依赖不漏进本仓依赖树**」⇒ 只在「本 PR 动了 dsh/」时适用。
+	// ⇒ 下面几条就是这个判断的**判据**（错了 ⇒ 守卫要么形同虚设、要么把合法升级堵死）。
+	const cases = [
+		{ files: [], applies: false, why: "什么都没改" },
+		{
+			files: ["frontend/package-lock.json", "backend/ai/package-lock.json"],
+			applies: false,
+			why: "只改了本仓自己的依赖（**合法升级** ⇒ 不该被这条堵）",
+		},
+		{ files: ["dsh/package.json"], applies: true, why: "动了 dsh 的清单 ⇒ 适用" },
+		{ files: ["dsh/package-lock.json"], applies: true, why: "动了 dsh 的 lock ⇒ 适用" },
+	];
+	for (const item of cases) {
+		const got = locksRuleApplies(item.files);
+		check(`${item.why} ⇒ 适用=${item.applies}`, got === item.applies, `实际=${got}`);
+	}
+}
+
 /**
  * 本仓的三个 lock **一个字节没动**（⇒ 独立依赖真的没进本仓依赖树）。
  *
@@ -423,19 +466,46 @@ console.log("⑦ 本仓的三个 lock 没被改（⇒ 独立依赖不进本仓�
 	if (!base) {
 		console.log("  ⚠ 拿不到基线分支（origin/main）⇒ 跳过本项（只警告，不失败）");
 	} else {
-		for (const lock of LOCKS) {
-			let diff = "";
-			try {
-				// ⚠️ **`:(top)`** ⇒ 路径**相对仓根**（git 的 pathspec 默认相对 **cwd**
-				//    ⇒ 在 `dsh/` 里跑时 `package-lock.json` 会指到 `dsh/package-lock.json`
-				//    ⇒ **假红**；而且另外两条路径会匹配不到 ⇒ **假绿**）。
-				diff = execFileSync("git", ["diff", "--name-only", base, "HEAD", "--", `:(top)${lock}`], {
-					encoding: "utf8",
-				});
-			} catch {
-				diff = "";
+		// ⚠️ **本 PR 改动的文件**（相对仓根）⇒ 用来判断这条断言**适不适用**。
+		let changed = [];
+		try {
+			changed = execFileSync("git", ["diff", "--name-only", base, "HEAD"], { encoding: "utf8" })
+				.split("\n")
+				.map((line) => line.trim())
+				.filter((line) => line.length > 0);
+		} catch {
+			changed = [];
+		}
+		if (!locksRuleApplies(changed)) {
+			/*
+			 * ⚠️ **本 PR 没动 dsh/ 的依赖清单 ⇒ 这条断言不适用**（只说明，不失败）。
+			 *
+			 * 理由：这条断言保护的是「**dsh 独立项目的依赖不漏进本仓依赖树**」
+			 * ⇒ 那是「本 PR 动了 dsh/」的场景。
+			 * ⇒ 而**套在所有 PR 上** ⇒ 会把**合法的依赖升级**也堵死
+			 *    （实测：#229 升前端工具链 + 后端小版本 ⇒ 被这条挡下 ⇒ CI 红）。
+			 */
+			console.log(
+				"  · 本 PR 没动 dsh/package.json（也没动 dsh/package-lock.json）" +
+					"⇒ 本项**不适用** ⇒ 跳过（不失败）",
+			);
+		} else {
+			for (const lock of LOCKS) {
+				let diff = "";
+				try {
+					// ⚠️ **`:(top)`** ⇒ 路径**相对仓根**（git 的 pathspec 默认相对 **cwd**
+					//    ⇒ 在 `dsh/` 里跑时 `package-lock.json` 会指到 `dsh/package-lock.json`
+					//    ⇒ **假红**；而且另外两条路径会匹配不到 ⇒ **假绿**）。
+					diff = execFileSync(
+						"git",
+						["diff", "--name-only", base, "HEAD", "--", `:(top)${lock}`],
+						{ encoding: "utf8" },
+					);
+				} catch {
+					diff = "";
+				}
+				check(`${lock}：没被这个 PR 改`, diff.trim().length === 0, diff.trim());
 			}
-			check(`${lock}：没被这个 PR 改`, diff.trim().length === 0, diff.trim());
 		}
 	}
 }
