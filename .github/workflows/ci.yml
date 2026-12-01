@@ -327,7 +327,9 @@ jobs:
       - name: 触发「前端抗 flaky（连跑）」那个独立 workflow
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run flaky-frontend.yml --ref main
+        # ⚠️ **`-R` 不能省**：这个 job **不 checkout** ⇒ `gh` 没法从本地 git remote 判断是哪个仓
+        #    ⇒ 不给 `-R` 就报「failed to run git: fatal: not a git repository」⇒ exit 1。
+        run: gh workflow run flaky-frontend.yml --ref main -R ${{ github.repository }}
 
   lint:
     runs-on: ubuntu-latest
