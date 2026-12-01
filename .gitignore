@@ -71,3 +71,6 @@ docker/.last-deploy
 # ⚠️ dsh 的 **home 目录**（本地状态：配置 / 凭据 / 会话 / profile 拷贝）
 #    ⇒ **不入库**（里面有 `.credentials.yaml` ⇒ 凭据）
 **/.dsh-home/
+
+# ⚠️ PM 临时文件（PR 正文草稿等）⇒ 别误提交（实测踩过：.scratch-pr-body.md 被带进过一次提交）
+/.scratch-*
