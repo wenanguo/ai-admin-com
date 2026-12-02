@@ -17,16 +17,21 @@
  *    只是用「一次性任务」的入口）⇒ 选它是因为**改动最小**：
  *    我们自己的编排外壳（认领 / 工作区 / 状态回写 / 审计）全部不变。
  *
- * ## 模型：**我们自己的 provider**（不依赖 pi-ai）
+ * ## 模型：**dsh 自带的 provider**（不依赖 pi-ai）
  *
- * 派活用的 provider 是 `backend/ai/dsh-plugin` 里**我们自己写**的那个
- * （OpenAI 兼容协议 ⇒ DeepSeek / MiniMax 都能用）⇒ **不碰 pi-ai**。
+ * 模型路由写在**我们生成的 profile 补丁**里（`llm-pi-ai` 那一段的 `providers`）
+ * ⇒ 由 dsh 自带的 `@deepseek-ai/dsh-llm-pi-ai` 认 ⇒ **我们不自研 provider**。
+ *
+ * ⚠️ **v2.0（issue #238）**：AI 产品线已删除 ⇒ 派活器是**纯 dsh**（不挂任何业务插件）：
+ *    · dsh 运行时从**仓根 `dsh/` 独立项目**取（它有自己的 lock ⇒ 独立依赖）；
+ *    · 我们自己的 dsh 插件（`scripts/agent/dsh-plugin/`）**只**负责把**系统提示词**
+ *      注册进模型上下文（命令桥 / MCP / 闸门那几段随 AI 服务一起作废）。
  *
  * ## 配置（环境变量 ⇒ 凭据不落盘）
  *
  * | 变量 | 缺省 | 干什么 |
  * | ---- | ---- | ------ |
- * | `DISPATCH_DSH_BIN` | 仓里 `backend/ai/node_modules/@deepseek-ai/dsh/lib/bin.js` | dsh 运行时 |
+ * | `DISPATCH_DSH_BIN` | 仓里 `dsh/node_modules/@deepseek-ai/dsh/lib/bin.js` | dsh 运行时 |
  * | `DISPATCH_DSH_HOME` | `<repo>/.scratch/dispatch/dsh-home` | dsh 的 home（profile / 会话） |
  * | `DISPATCH_DSH_PROFILE` | `dispatch` | 派活用的 profile 名 |
  * | `DISPATCH_PROVIDER` | `minimax` | provider 路由名（我们自己的那个） |
@@ -35,8 +40,7 @@
  * | `DISPATCH_API_KEY` | —— | 模型 key（**只在环境变量里**） |
  * | `DISPATCH_API_KEY_ENV` | `DISPATCH_API_KEY` | key 放在哪个环境变量里 |
  *
- * ⚠️ **过渡期**：key 还没挪走时，允许从 pi 的 `auth.json` 里借**凭据**
- *    （**只借凭据，不依赖它的代码** ⇒ 依赖树里没有 pi）。
+ * ⚠️ **凭据只写一处**：仓根 `.env`（已被 gitignore）⇒ 派活器读它。
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -49,8 +53,8 @@ const DSH_PLUGIN_PACKAGE = '@ai-admin/dsh-plugin';
 /**
  * 插件状态的**文件名**（放在 profile 目录里 ⇒ 跟着 profile 一起持久化）。
  *
- * ⚠️ **与服务侧同一份**（`backend/ai/src/core/adapter/dsh/profile.ts` 的同名常量）
- *    ⇒ 两边看到的是同一个 profile ⇒ 状态文件互相认。
+ * ⚠️ **只有派活器用**（AI 服务已删 ⇒ 没有「服务侧」那份了）
+ *    ⇒ 这里就是**唯一**的事实源。
  */
 const PLUGIN_STATE_FILE = '.ai-admin-plugin.json';
 
@@ -107,14 +111,14 @@ function buildSystemPrompt(config, worktreePath, branch) {
     `- ⚠️ **所有**文件读写、命令、git 操作都必须在上面这个目录里。\n` +
     `- ⚠️ **不要碰主 checkout**（\`${config.repoRoot ?? ''}\` —— 那是 PM 自己在用的那份）\n` +
     `  ⇒ 写进去会互相打架（分支、文件、提交都会撞）。\n` +
-    `- ⚠️ 相对路径就是相对**工作区** ⇒ 直接用 \`backend/ai/...\` 这种写法就行。\n`
+    `- ⚠️ 相对路径就是相对**工作区** ⇒ 直接用 \`frontend/src/...\` 这种写法就行。\n`
   );
 }
 
 /**
  * 找 dsh 的可执行文件（**JS 入口** ⇒ 用 node 起）。
  *
- * ⚠️ 顺序：`DISPATCH_DSH_BIN` ⇒ 仓里 `backend/ai/node_modules` ⇒ PATH 上的 `dsh`。
+ * ⚠️ 顺序：`DISPATCH_DSH_BIN` ⇒ 仓里 `dsh/node_modules`（独立 dsh 项目）⇒ 仓根 `node_modules`。
  *
  * @param {string} repoRoot 仓根目录。
  * @param {NodeJS.ProcessEnv} env 环境变量。
@@ -126,7 +130,7 @@ function resolveDshBin(repoRoot, env = process.env) {
     return explicit;
   }
   const candidates = [
-    path.join(repoRoot, 'backend', 'ai', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'),
+    path.join(repoRoot, 'dsh', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'),
     path.join(repoRoot, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'),
   ];
   for (const candidate of candidates) {
@@ -138,15 +142,14 @@ function resolveDshBin(repoRoot, env = process.env) {
 }
 
 /**
- * **加载 `backend/ai/.env`**（⇒ 凭据只写一份，服务与派活都用它）。
+ * **加载仓根 `.env`**（⇒ 凭据只写一份，派活用它）。
  *
  * ## 为什么
  *
- * 服务本体读 `backend/ai/.env`（`src/core/env/load-env.ts`）⇒ key 放在那儿。
- * 但派活器是**另一个进程**（`scripts/agent/dispatch.cjs`）⇒ 原来只看**自己的环境变量**
+ * 派活器是**一个进程**（`scripts/agent/dispatch.cjs`）⇒ 原来只看**自己的环境变量**
  * ⇒ 要么用户得把 key 导进 OS 环境变量（⇒ 换台机器就断），要么每个进程各配一份。
  *
- * ⇒ 这里也读同一个 `.env` ⇒ **一处写，两处用**。
+ * ⇒ 这里读**仓根 `.env`** ⇒ **一处写，两处用**（那个文件已被 gitignore）。
  *
  * ⚠️ **不覆盖**已存在的环境变量（`process.loadEnvFile` 的行为）⇒
  *    CI / 临时覆盖（`DISPATCH_API_KEY=xxx node …`）仍然优先。
@@ -154,14 +157,18 @@ function resolveDshBin(repoRoot, env = process.env) {
  * @param {string} repoRoot 仓根目录。
  */
 function loadRepoEnvFile(repoRoot) {
-  const envPath = path.join(repoRoot, 'backend', 'ai', '.env');
-  if (!fs.existsSync(envPath)) {
+  // ⚠️ **两个候选**：仓根 `.env`（首选）⇒ `dsh/.env`（独立 dsh 项目的）。
+  for (const relative of ['.env', path.join('dsh', '.env')]) {
+    const envPath = path.join(repoRoot, relative);
+    if (!fs.existsSync(envPath)) {
+      continue;
+    }
+    try {
+      process.loadEnvFile(envPath);
+    } catch {
+      // 读不了就算了 ⇒ 退回进程环境变量
+    }
     return;
-  }
-  try {
-    process.loadEnvFile(envPath);
-  } catch {
-    // 读不了就算了 ⇒ 退回进程环境变量
   }
 }
 
@@ -209,7 +216,7 @@ function dispatchConfig(repoRoot, env = process.env) {
     // ⚠️ **上下文窗口**（探索型任务读很多文件 ⇒ 给足）。
     contextWindow: numberEnv(env, 'DISPATCH_CONTEXT_WINDOW', 262144),
     /** 我们插件的目录（**仓里的源码** ⇒ 装进 dsh 的 profile）。 */
-    pluginPath: path.join(repoRoot, 'backend', 'ai', 'dsh-plugin'),
+    pluginPath: path.join(repoRoot, 'scripts', 'agent', 'dsh-plugin'),
     /** 开发流程的提示词（**我们自己的资产** ⇒ 保留）。 */
     promptPath: path.join(repoRoot, '.pi', 'prompts', 'dev.md'),
   };
@@ -219,7 +226,7 @@ function dispatchConfig(repoRoot, env = process.env) {
  * 取模型 key（**只在内存里** ⇒ 不落盘、不进日志）。
  *
  * ⚠️ 顺序：指定的环境变量（`DISPATCH_API_KEY`）⇒ `AI_DSH_API_KEY` ⇒ `DEEPSEEK_API_KEY`
- *    （后两个来自 `backend/ai/.env` ⇒ **服务与派活共用一把 key**）。
+ *    （后两个来自**仓根 `.env`** ⇒ **派活与本地调试共用一把 key**）。
  *
  * ⚠️ **不再回退到 pi 的 `auth.json`**（issue #123 的收尾）：
  *    派活**彻底不碰 pi 的任何东西**（连凭据文件也不借）⇒ 「不要 pi」更彻底。
@@ -319,10 +326,10 @@ function yamlScalar(value) {
  *
  * 插件目录里**每个文件**的（相对路径 + 内容哈希）⇒ 排序后拼起来再哈希。
  *
- * ## ⚠️ **必须与服务侧算出同一个值**
+ * ## ⚠️ **指纹变了就要重装**
  *
- * 服务侧那份在 `backend/ai/src/core/adapter/dsh/profile.ts`（同名函数）
- * ⇒ 两边的测试都**钉住同一个 fixture 值** ⇒ 算法漂了就有人看见。
+ * （AI 服务已删 ⇒ 这里就是**唯一**的一份）
+ * ⇒ 派活器按指纹判「插件要不要重装」⇒ 算法漂了 ⇒ 插件改了却没重装。
  *
  * @param {string} pluginPath 插件目录。
  * @returns {string} 指纹（十六进制）。
@@ -545,20 +552,20 @@ function buildChildEnv(config, input, env = process.env) {
  */
 function startDispatchSession(input) {
   const env = input.env ?? process.env;
-  // ⚠️ **先读 `backend/ai/.env`** ⇒ 一把 key 两处用（服务与派活）。
+  // ⚠️ **先读仓根 `.env`** ⇒ 一把 key 两处用（派活与本地调试）。
   //    ⚠️ **不覆盖**已存在的环境变量 ⇒ CI / 临时覆盖仍然优先。
   loadRepoEnvFile(input.repoRoot);
   const config = dispatchConfig(input.repoRoot, env);
   if (config.dshBin === '') {
     throw new Error(
-      '找不到 dsh 运行时（DISPATCH_DSH_BIN / backend/ai/node_modules/@deepseek-ai/dsh）',
+      '找不到 dsh 运行时（DISPATCH_DSH_BIN / dsh/node_modules/@deepseek-ai/dsh）',
     );
   }
   const apiKey = resolveApiKey(config, env);
   if (apiKey === '') {
     throw new Error(
       `没有模型 key（${config.apiKeyEnv} / DEEPSEEK_API_KEY）⇒ 派不了活。` +
-        `⇒ 在 backend/ai/.env 里写一行 DEEPSEEK_API_KEY=…（那个文件已被 gitignore）`,
+        `⇒ 在仓根 .env 里写一行 DEEPSEEK_API_KEY=…（那个文件已被 gitignore）`,
     );
   }
   const systemPrompt = buildSystemPrompt(config, input.worktreePath, input.branch);

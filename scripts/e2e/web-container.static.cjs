@@ -182,14 +182,10 @@ check(
 // ⚠️ envsubst 模板：占位符必须有默认值，否则 nginx 起不来
 containsAll(
   dockerfile,
-  ['COPY docker/web/templates/ /etc/nginx/templates/', 'AIADMIN_PROXY_TARGET=', 'AI_UPSTREAM='],
-  '模板被拷进镜像 + 两个占位符都有 ENV 默认值',
+  ['COPY docker/web/templates/ /etc/nginx/templates/', 'AIADMIN_PROXY_TARGET='],
+  '模板被拷进镜像 + 占位符都有 ENV 默认值',
 );
-containsAll(
-  siteTemplate,
-  ['${AIADMIN_PROXY_TARGET}', '${AI_UPSTREAM}'],
-  '模板里有可配的上游占位符',
-);
+containsAll(siteTemplate, ['${AIADMIN_PROXY_TARGET}'], '模板里有可配的上游占位符');
 
 // ───────────────────────────── docker/README.md ─────────────────────────────
 console.log('\ndocker/README.md（构建命令与镜像名）');

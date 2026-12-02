@@ -87,7 +87,7 @@ set /a WAITED=0
 set /a WAITED+=3
 if !WAITED! GTR 300 (
   echo [FAIL] 容器没在 300 秒内 healthy
-  docker compose -f "%COMPOSE_FILE%" logs --tail 60 web ai
+  docker compose -f "%COMPOSE_FILE%" logs --tail 60 web
   exit /b 1
 )
 set /a NOTHEALTHY=0
@@ -108,6 +108,6 @@ for /f "delims=" %%c in ('git -C "%~dp0.." rev-parse --short HEAD') do set "COMM
 echo.
 echo ===== 部署完成 =====
 echo   commit   : %COMMIT%
-echo   镜像     : ai-admin-web:latest / ai-admin-ai:latest
+echo   镜像     : ai-admin-web:latest
 echo   访问地址 : http://localhost:8080/
 endlocal

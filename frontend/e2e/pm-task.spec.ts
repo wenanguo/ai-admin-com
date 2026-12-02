@@ -525,7 +525,7 @@ test.describe('任务管理页', () => {
     );
 
     // 上限**不静默**:页面上有一条提示说清侧载盖了什么
-    // ⚠️ 计数只算**主内容区**里的：AI 工作台的侧栏里也有自己的 Alert
+    // ⚠️ 计数只算**主内容区**里的
     const alert = mainContent(page).locator('.ant-alert');
     await expect(alert).toHaveCount(1);
     await expect(alert).toContainText('后端一次最多给 100 条');

@@ -6,12 +6,13 @@
 # ## 它干什么
 #
 #   起一个 **AiAdmin 桩**（nginx:alpine）：任何请求都回显**原始请求路径**。
-#   ⇒ 验收脚本能断言两件事：
-#     ① `/api/v1/xxx` 到达上游时**仍然是 `/api/v1/xxx`** ⇒ nginx **没有 rewrite**；
-#     ② `/ai-api/...` 到达 AI 服务时**前缀被去掉** ⇒ `/ai-api/health` ⇒ `/health`。
+#   ⇒ 验收脚本能断言：`/api/v1/xxx` 到达上游时**仍然是 `/api/v1/xxx`**
+#     ⇒ nginx **没有 rewrite**。
 #
 #   真实的 AiAdmin 是个 FastAPI 服务（另一个仓），CI 里跑不起来 ⇒ 用桩替代。
 #   ⚠️ 桩**只回显路径**，不做任何业务 ⇒ 只能验「路由口径」，不能验业务。
+#
+# ⚠️ **v2.0（issue #238）**：AI 服务已删 ⇒ 那条「AI 服务路由」的断言也一并作废。
 #
 # ⚠️ **为什么是 `$$request_uri`**：docker compose 会做变量插值（`$VAR` 与 `${VAR}` 都插值）
 #    ⇒ 写 `$request_uri` 会被 compose 插成空串 ⇒ 桩永远回显空。

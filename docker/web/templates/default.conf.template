@@ -10,10 +10,8 @@
 #    变量未定义时 envsubst **不替换** ⇒ nginx 启动会报
 #    `unknown "AIADMIN_PROXY_TARGET" variable` ⇒ 容器起不来。
 #
-# ⚠️ **四条路由的口径必须与开发期代理一致**（frontend/config/proxy.ts）：
+# ⚠️ **两条路由的口径必须与开发期代理一致**（frontend/config/proxy.ts）：
 #   · `/api/`      → AiAdmin 后端，**不 rewrite**（baseURL 已含 /api/v1）
-#   · `/ai-api/`   → AI 服务，**去掉 `/ai-api` 前缀**
-#   · `/dsh-admin` → AI 服务（dsh 自带的 Web UI），**前缀原样透传**
 #   · `/`          → 前端静态 + SPA fallback
 # ============================================================
 
@@ -30,7 +28,6 @@ server {
 
     # ──────────── 健康检查 ────────────
     # 内容固定 ⇒ 不含版本号 / 提交号等版本敏感信息
-    # ⚠️ 这是**前端静态服务**的健康检查；AI 服务的是 `/health`（在 ai 容器里）。
     location = /healthz {
         access_log   off;
         default_type application/json;
@@ -85,70 +82,6 @@ server {
 
         # 业务接口不缓存
         proxy_buffering off;
-    }
-
-    # ──────────── AI 服务：/ai-api/ ────────────
-    #
-    # ⚠️ **必须用独立前缀**：AI 服务的路径也是 `/api/agent/...`，
-    #    若浏览器直接打 `/api/agent/...` ⇒ 会被上面那条 `/api/`（归 AiAdmin）接走。
-    #    ⇒ 浏览器侧用 `/ai-api/`，这里把前缀**去掉**再转给 AI 服务
-    #      （与开发期 `pathRewrite: { '^/ai-api': '' }` 逐字一致）。
-    #    ⇒ `proxy_pass` **带 URI 部分 `/`** ⇒ nginx 把匹配到的 `/ai-api/` 换成 `/`。
-    #
-    # ⚠️ **SSE 不缓冲**（AI 的事件流 `/api/agent/:cid/events`）：
-    #    缓冲了 ⇒ 对话要等很久才一次性蹦出来。
-    #    ⇒ proxy_buffering off + 不缓存 + 足够长的读超时；
-    #      AI 服务自己也会发 `X-Accel-Buffering: no`（双保险）。
-    location /ai-api/ {
-        proxy_pass http://${AI_UPSTREAM}/;
-
-        proxy_http_version 1.1;
-        # SSE 要保持到上游的连接不被关掉 ⇒ Connection 置空
-        proxy_set_header Connection        "";
-        proxy_set_header Host              $host;
-        proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-
-        proxy_buffering off;
-        proxy_cache     off;
-        proxy_read_timeout  3600s;
-        proxy_send_timeout  3600s;
-    }
-
-    # ──────────── AI 管理面：/dsh-admin ────────────
-    #
-    # dsh 自带的 Web UI（插件市场 / 技能 / MCP 管理）⇒ 前端 admin 页用一个
-    # iframe 嵌它（`frontend/src/pages/ai/admin/index.tsx`）⇒ iframe 的
-    # `src` 是 `/dsh-admin/` ⇒ **这一层没接 ⇒ iframe 空白**（issue #181）。
-    #
-    # ⚠️ **前缀不许去掉**：AI 服务那条路由就叫 `/dsh-admin`
-    #    （`backend/ai/src/core/app.ts`：`app.use('/dsh-admin', proxy)`）
-    #    ⇒ `proxy_pass` **不带 URI 部分**（写成 `.../` 会把 `/dsh-admin` 吃掉 ⇒ 404）。
-    #
-    # ⚠️ **保留 Host**（`$host`）：dsh 的栅栏会比对 authority
-    #    （**浏览器看到的那个** host[:port]）⇒ 改写成上游 ⇒ 每个 API 都 403
-    #    ⇒ 配套 AI 服务那边的 `AI_DSH_ADMIN_TRUSTED_HOST`。
-    #
-    # ⚠️ **location 不带尾斜杠** ⇒ `/dsh-admin` 与 `/dsh-admin/…` 都命中
-    #    （nginx 的前缀匹配）⇒ 少一个「少写斜杠就落到 SPA fallback」的坑。
-    location /dsh-admin {
-        proxy_pass http://${AI_UPSTREAM};
-
-        proxy_http_version 1.1;
-        # dsh 的实时通道（WS）⇒ 不转的话页面能开、但不刷新
-        proxy_set_header Upgrade    $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-        proxy_set_header Host              $host;
-        proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-
-        # 实时通道不缓冲、不缓存
-        proxy_buffering off;
-        proxy_cache     off;
-        proxy_read_timeout  3600s;
-        proxy_send_timeout  3600s;
     }
 
     # ──────────── 前端静态 + SPA fallback ────────────

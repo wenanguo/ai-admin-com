@@ -97,40 +97,4 @@ describe('路由重定向约定', () => {
     // 挂的是看板页（它已经改成用演示数据，不发请求）
     expect(home?.component).toBe('./dashboard/analysis');
   });
-
-  /**
-   * 后端 AI 菜单的源码路径 → 前端 AI 工作台全屏页。
-   *
-   * 后端 `platform_menu` 里「AI智能助手」的 route_path 是 'chat'
-   * （拼在父目录 `/ai` 下 ⇒ `/ai/chat`）⇒ 前端必须注册这条路径，
-   * 否则菜单适配器会判定「前端缺少路由」把它整条跳过，
-   * 「AI管理」这一组菜单就**根本不会出现**在侧边栏。
-   */
-  it('AI 菜单的源码路径 /ai/chat 指向 AI 工作台全屏页', () => {
-    const ai = (routes as RouteNode[]).find((r) => r.path === '/ai');
-    const chat = ai?.routes?.find((r) => r.path === '/ai/chat');
-
-    expect(chat).toBeDefined();
-    expect(chat?.redirect).toBe('/ai/workspace');
-    // 全屏页本身也在同一组里（菜单点进去的落点）
-    expect(
-      ai?.routes?.some((r) => r.path === '/ai/workspace' && !r.redirect),
-    ).toBe(true);
-  });
-
-  /**
-   * AI 管理面（issue #124）= 整页嵌 dsh 自带的 Web UI。
-   *
-   * ⚠️ **只有 admin 看得见** ⇒ 路由上挂了 `access: 'canAdmin'`
-   *    （umi 的 access 插件拦 ⇒ 普通用户连路由都进不去；
-   *    即便手工敲地址，后端反代也会 403）。
-   */
-  it('AI 管理面 /ai/admin 只有 admin 进得去', () => {
-    const ai = (routes as RouteNode[]).find((r) => r.path === '/ai');
-    const admin = ai?.routes?.find((r) => r.path === '/ai/admin');
-
-    expect(admin).toBeDefined();
-    expect(admin?.component).toBe('./ai/admin');
-    expect(admin?.access).toBe('canAdmin');
-  });
 });

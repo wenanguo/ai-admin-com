@@ -4,17 +4,17 @@
  * ## 它验什么（= issue #42 的验收标准）
  *
  *   1. `docker compose config` 校验通过
- *   2. `up -d` ⇒ **两个容器都 healthy**
+ *   2. `up -d` ⇒ **容器 healthy**
  *   3. `GET /` ⇒ 返回**前端 HTML**（不是 nginx 默认页）
  *   4. `GET /api/...` ⇒ **打到后端**（401/200 都算「通」）
- *   5. `GET /ai-api/...` ⇒ **打到 AI 服务**（401 也算通）
- *   6. AI 服务的 `/health` ⇒ **200**（经 nginx 的 `/ai-api/health` 访问）
- *   7. 结束后 **compose 清干净**（独立 project name ⇒ 不碰开发者的本地环境）
+ *   5. 结束后 **compose 清干净**（独立 project name ⇒ 不碰开发者的本地环境）
+ *
+ * ⚠️ **v2.0（issue #238）**：AI 服务已删 ⇒ 那几条「AI 服务路由」的断言一并作废。
  *
  * ## 「不污染本地环境」怎么做到的
  *
  *   · **独立 project name**（`-p ai-admin-e2e-<pid>`）⇒ 与开发者的 `ai-admin` 项目互不相干；
- *   · **独立端口**（默认 18080 / 13100）⇒ 不抢 8080 / 3100；
+ *   · **独立端口**（默认 18080）⇒ 不抢 8080；
  *   · **临时 env 文件**（`--env-file`，全是占位）⇒ **不读 `docker/.env`** ⇒ 不碰真凭据；
  *   · 结束时 `down -v --remove-orphans` ⇒ 容器/网络/卷全清。
  *
@@ -23,7 +23,7 @@
  *   node scripts/e2e/deploy.cjs
  *
  * 环境变量：
- *   WEB_PORT / AI_PORT   验收用的端口（默认 18080 / 13100）
+ *   WEB_PORT             验收用的端口（默认 18080）
  *   E2E_AIADMIN_URL      `/api/` 的真实后端地址（不给 ⇒ 用夹具里的桩，验「路径没被改写」）
  *   SKIP_BUILD=1         跳过构建（用已有镜像）
  *
@@ -39,7 +39,6 @@ const ROOT = path.resolve(__dirname, '..', '..');
 /** 独立 project name ⇒ 不碰开发者的本地 compose 项目。 */
 const PROJECT = `ai-admin-e2e-${process.pid}`;
 const WEB_PORT = Number(process.env.WEB_PORT || 18080);
-const AI_PORT = Number(process.env.AI_PORT || 13100);
 const BASE = `http://127.0.0.1:${WEB_PORT}`;
 
 /** compose 文件：主编排 + 验收夹具（AiAdmin 桩）。 */
@@ -100,13 +99,9 @@ async function main() {
 		[
 			'# 验收用的假值（**不读 docker/.env** ⇒ 不碰真凭据）',
 			`WEB_PORT=${WEB_PORT}`,
-			`AI_PORT=${AI_PORT}`,
 			`AIADMIN_PROXY_TARGET=${aiadminUrl}`,
 			'AIADMIN_BASE_URL=https://www.pmdict.cn/api/v1',
 			'AIADMIN_MCP_URL=',
-			'DATABASE_URL=mysql://e2e:e2e@127.0.0.1:3306/e2e',
-			'MINIMAX_CN_API_KEY=e2e-dummy-key',
-			'AI_MODEL=minimax-cn/MiniMax-M3.1-Flash',
 			`ALLOWED_ORIGINS=http://localhost:${WEB_PORT},http://127.0.0.1:${WEB_PORT}`,
 			'',
 		].join('\n'),
@@ -137,18 +132,18 @@ async function main() {
 		console.log('    ✓ 编排文件校验通过');
 
 		// ─────────────────────── 3. 起 ───────────────────────
-		step(`起 compose（project=${PROJECT}，端口 ${WEB_PORT}/${AI_PORT}）`);
+		step(`起 compose（project=${PROJECT}，端口 ${WEB_PORT}）`);
 		if (process.env.SKIP_BUILD === '1') {
 			run('docker', composeArgs(['up', '-d']));
 			console.log('    · SKIP_BUILD=1 ⇒ 跳过构建');
 		} else {
-			console.log('    · 构建/复用两个镜像（要几分钟）…');
+			console.log('    · 构建/复用镜像（要几分钟）…');
 			run('docker', composeArgs(['up', '-d', '--build']));
 		}
 		console.log('    ✓ 容器已起');
 
 		// ─────────────────────── 4. 等 healthy ───────────────────────
-		step('等两个容器 healthy');
+		step('等容器 healthy');
 		/** 某服务的容器 id。 */
 		const containerId = (service) => run('docker', composeArgs(['ps', '-q', service]));
 		/** 某服务的健康状态。 */
@@ -160,16 +155,14 @@ async function main() {
 		};
 		let healthy = false;
 		for (let i = 0; i < 90; i += 1) {
-			if (healthOf('web') === 'healthy' && healthOf('ai') === 'healthy') {
+			if (healthOf('web') === 'healthy') {
 				healthy = true;
 				break;
 			}
 			await new Promise((r) => setTimeout(r, 2000));
 		}
 		check('web 容器 healthy', healthOf('web') === 'healthy', healthOf('web'));
-		check('ai 容器 healthy', healthOf('ai') === 'healthy', healthOf('ai'));
 		if (!healthy) {
-			console.error(run('docker', composeArgs(['logs', '--tail', '80', 'ai'])));
 			console.error(run('docker', composeArgs(['logs', '--tail', '80', 'web'])));
 			throw new Error('容器没在预期时间内 healthy（上面的日志是线索）');
 		}
@@ -203,30 +196,7 @@ async function main() {
 			);
 		}
 
-		// 5.3 /ai-api/ 打到 AI 服务（401 也算通）
-		const aiApi = await get('/ai-api/api/agent/skills');
-		check(
-			'GET /ai-api/api/agent/skills ⇒ 打到 AI 服务（200/401 都算通）',
-			[200, 401, 403].includes(aiApi.status),
-			`status=${aiApi.status} body=${aiApi.body.slice(0, 120)}`,
-		);
-
-		// 5.4 AI 服务的 /health（经 nginx 的 /ai-api/health）⇒ 200
-		const aiHealth = await get('/ai-api/health');
-		check('GET /ai-api/health ⇒ 200', aiHealth.status === 200, `status=${aiHealth.status}`);
-		let aiHealthJson = null;
-		try {
-			aiHealthJson = JSON.parse(aiHealth.body);
-		} catch {
-			/* 留给下面的断言报错 */
-		}
-		check(
-			'GET /ai-api/health ⇒ 是 AI 服务的健康 JSON（status: ok/degraded）',
-			Boolean(aiHealthJson) && typeof aiHealthJson.status === 'string',
-			aiHealth.body.slice(0, 160),
-		);
-
-		// 5.5 前端自己的健康检查
+		// 5.3 前端自己的健康检查
 		const healthz = await get('/healthz');
 		check('GET /healthz ⇒ 200', healthz.status === 200, `status=${healthz.status}`);
 	} catch (err) {

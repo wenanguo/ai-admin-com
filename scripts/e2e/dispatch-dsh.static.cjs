@@ -11,13 +11,17 @@
  *
  * ⇒ 这条脚本把几件事**钉成可执行的断言**（任何机器 / CI 都能跑，**零依赖**）：
  *
- * 1. **依赖树里没有 pi**（`backend/ai/package.json` 没有 `@earendil-works/pi-*`）；
- * 2. **源码里没有 pi**（`grep -rn "@earendil-works/pi" backend/ai/src` ⇒ 0 命中）；
+ * 1. **依赖树里没有 pi**（各 `package.json` 的**直接依赖**里没有 `@earendil-works/pi-*`）；
+ * 2. **源码里没有 pi**（仓里没有 `import` 任何 `@earendil-works/pi-*`）；
  * 3. **派活器不再 spawn pi**（`scripts/agent/dispatch.cjs` 里没有 `pi-launcher`）。
  * 4. **provider 不再自研**（issue #168 · D5=B ⇒ `dsh-plugin/src/provider.js` 不得复活）。
+ * 5. **开发资产还在**（`.pi/prompts/**` 与 `.pi/skills/**` ⇒ 提示词与技能不许丢）。
  *
  * ⚠️ **只管「直接依赖 / 直接 import」**（issue #168）：pi-ai 作为 **dsh 自带适配器的
  *    传递依赖**在依赖树里是**预期的**（那才叫「provider 归位给 dsh」）。
+ *
+ * ⚠️ **v2.0（issue #238）**：AI 产品线已删除 ⇒ 本仓只剩三个有依赖的工程
+ *    （仓根 / `frontend/` / `dsh/`）⇒ 断言按这三处扫。
  *
  * ## 用法
  *
@@ -29,10 +33,8 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 
 const repoRoot = path.resolve(__dirname, '..', '..');
-const aiRoot = path.join(repoRoot, 'backend', 'ai');
 
 /** 违规清单。 */
 const violations = [];
@@ -53,16 +55,24 @@ function read(file) {
 
 /* ① 依赖树里没有 pi（**直接依赖**）。 */
 
-const manifestPath = path.join(aiRoot, 'package.json');
-const manifest = JSON.parse(read(manifestPath) || '{}');
-const deps = {
-  ...(manifest.dependencies ?? {}),
-  ...(manifest.devDependencies ?? {}),
-  ...(manifest.peerDependencies ?? {}),
-};
-for (const name of Object.keys(deps)) {
-  if (name.startsWith('@earendil-works/pi')) {
-    report(path.relative(repoRoot, manifestPath), `依赖清单里有 pi 的包「${name}」`);
+/** 要扫的清单文件（**直接依赖**就在这些文件里）。 */
+const MANIFESTS = ['package.json', 'frontend/package.json', 'dsh/package.json'];
+
+for (const rel of MANIFESTS) {
+  const manifestPath = path.join(repoRoot, rel);
+  if (!fs.existsSync(manifestPath)) {
+    continue;
+  }
+  const manifest = JSON.parse(read(manifestPath) || '{}');
+  const deps = {
+    ...(manifest.dependencies ?? {}),
+    ...(manifest.devDependencies ?? {}),
+    ...(manifest.peerDependencies ?? {}),
+  };
+  for (const name of Object.keys(deps)) {
+    if (name.startsWith('@earendil-works/pi')) {
+      report(rel, `依赖清单里有 pi 的包「${name}」`);
+    }
   }
 }
 
@@ -88,13 +98,23 @@ function filesOf(dir, extensions) {
   return out;
 }
 
-for (const file of filesOf(path.join(aiRoot, 'src'), ['.ts', '.tsx', '.js', '.mjs', '.cjs'])) {
-  const source = fs.readFileSync(file, 'utf8');
-  // ⚠️ 只看**真的 import**（字符串里提一句「pi」不算 ⇒ 断言里会写那个名字）。
-  const pattern = /(?:from|import|require)\s*\(?\s*["'](@earendil-works\/pi[^"']*)["']/g;
-  let match;
-  while ((match = pattern.exec(source)) !== null) {
-    report(path.relative(repoRoot, file), `源码里 import 了 pi 的包「${match[1]}」`);
+/** 要扫的源码目录（**我们的代码** ⇒ 不扫依赖）。 */
+const SOURCE_DIRS = [
+  path.join(repoRoot, 'frontend', 'src'),
+  path.join(repoRoot, 'scripts'),
+  path.join(repoRoot, 'dsh', 'scripts'),
+  path.join(repoRoot, 'backend'),
+];
+
+for (const dir of SOURCE_DIRS) {
+  for (const file of filesOf(dir, ['.ts', '.tsx', '.js', '.mjs', '.cjs'])) {
+    const source = fs.readFileSync(file, 'utf8');
+    // ⚠️ 只看**真的 import**（字符串里提一句「pi」不算 ⇒ 断言里会写那个名字）。
+    const pattern = /(?:from|import|require)\s*\(?\s*["'](@earendil-works\/pi[^"']*)["']/g;
+    let match;
+    while ((match = pattern.exec(source)) !== null) {
+      report(path.relative(repoRoot, file), `源码里 import 了 pi 的包「${match[1]}」`);
+    }
   }
 }
 
@@ -122,14 +142,14 @@ if (!fs.existsSync(dshDispatchPath)) {
 
 /* ⑤ **provider 不再自研**（issue #168 · D5=B）⇒ 归位给 dsh 自带的适配器。 */
 
-const providerPath = path.join(aiRoot, 'dsh-plugin', 'src', 'provider.js');
+const pluginDir = path.join(repoRoot, 'scripts', 'agent', 'dsh-plugin');
+const providerPath = path.join(pluginDir, 'src', 'provider.js');
 if (fs.existsSync(providerPath)) {
   report(
     path.relative(repoRoot, providerPath),
     '自研 provider 复活了（provider 归位给 dsh 自带的 @deepseek-ai/dsh-llm-pi-ai）',
   );
 }
-const pluginDir = path.join(aiRoot, 'dsh-plugin');
 for (const file of filesOf(pluginDir, ['.js', '.mjs', '.cjs'])) {
   const source = fs.readFileSync(file, 'utf8');
   if (/extends\s+LlmAdapter/.test(source) || /\bregisterAdapter\s*\(/.test(source)) {
@@ -145,7 +165,7 @@ for (const file of filesOf(pluginDir, ['.js', '.mjs', '.cjs'])) {
 for (const asset of [
   path.join(repoRoot, '.pi', 'prompts', 'dev.md'),
   path.join(repoRoot, '.pi', 'prompts', 'pm.md'),
-  path.join(repoRoot, 'backend', 'ai', '.pi', 'skills'),
+  path.join(repoRoot, '.pi', 'skills'),
 ]) {
   if (!fs.existsSync(asset)) {
     report(path.relative(repoRoot, asset), '开发资产不见了（提示词 / 技能）');
@@ -154,7 +174,7 @@ for (const asset of [
 
 /* ⑦ 技能正文**保留**（提示词资产）。 */
 
-const skillsDir = path.join(aiRoot, '.pi', 'skills');
+const skillsDir = path.join(repoRoot, '.pi', 'skills');
 if (fs.existsSync(skillsDir)) {
   const skills = fs.readdirSync(skillsDir).filter((name) => fs.statSync(path.join(skillsDir, name)).isDirectory());
   if (skills.length === 0) {

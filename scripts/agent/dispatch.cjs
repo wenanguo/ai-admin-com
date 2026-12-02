@@ -55,7 +55,7 @@ const STATE_DIR = path.join(REPO_ROOT, '.scratch', 'dispatch');
 // ⚠️ **模型 id 是「我们自己的 provider」那边的 id**（不是 pi 的 `provider/model`）。
 //
 // ⚠️ **别在这儿取缺省模型**（2026-11-24 修）：这个模块顶层跑的时候
-//    `backend/ai/.env` **还没读**（`loadRepoEnvFile` 在下面几百行处才跑）
+//    **仓根 `.env`** **还没读**（`loadRepoEnvFile` 在下面几百行处才跑）
 //    ⇒ `process.env.DISPATCH_MODEL` 那时是空的 ⇒ 缺省会退成
 //    `MiniMax-M3.1-Flash`（**实测只读不写** ⇒ 派活会白跑一轮）
 //    ⇒ 而真正派活时读的是 `.env`（`MiniMax-M3`）⇒ **打印与实际不一致** ⇒ 误判。
@@ -266,7 +266,7 @@ if (!issueNumber) {
   process.exit(2);
 }
 
-// ⚠️ **先读 `backend/ai/.env`** ⇒ 凭据只写一处（服务与派活共用）。
+// ⚠️ **先读仓根 `.env`** ⇒ 凭据只写一处（派活与本地调试共用）。
 //    ⚠️ **不覆盖**已存在的环境变量 ⇒ CI / 临时覆盖仍然优先。
 loadRepoEnvFile(REPO_ROOT);
 
@@ -323,7 +323,7 @@ const extra = noMerge
 const task = buildTaskMessage({ issueNumber: n, noMerge, note });
 
 console.log(`\n📤 派活：issue #${n} ${issue.title}`);
-// ⚠️ **模型只有一个事实源**：`dispatchConfig()`（它读 `backend/ai/.env`）
+// ⚠️ **模型只有一个事实源**：`dispatchConfig()`（它读仓根 `.env`）
 //    ⇒ 打印的模型 = 真正会用的模型（`--model` 可覆盖）。
 const dispatchCfg = dispatchConfig(REPO_ROOT);
 const effectiveModel = model ?? dispatchCfg.model;

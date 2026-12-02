@@ -125,15 +125,9 @@ check_deps() {
 }
 
 # ─────────────────────────── 环境变量 ───────────────────────────
-# AI 服务启动时强校验的几个变量（缺一个 ⇒ 容器起不来）。
 # ⚠️ 只检查**有没有值**，**不打印值**。
-REQUIRED_ENV_VARS=(MINIMAX_CN_API_KEY AIADMIN_BASE_URL ALLOWED_ORIGINS)
-
-# ⚠️ **库连接串：两个至少要有一个**（不强制某一个 ⇒ 换库只改配置）：
-#   · DATABASE_URL    = AiAdmin 的共享库（ai_* 表默认住这儿）
-#   · AI_DATABASE_URL = 本服务**自己**的库（ai_* 表住这儿）
-# 两个都没填 ⇒ 容器起不来（服务启动时也会明确报错）。
-DB_URL_VARS=(DATABASE_URL AI_DATABASE_URL)
+# ⚠️ **v2.0（issue #238）**：AI 服务已删 ⇒ 那几个模型 / 库 / 跨域变量一并作废。
+REQUIRED_ENV_VARS=(AIADMIN_PROXY_TARGET)
 
 load_env() {
   if [ ! -f "${ENV_FILE}" ]; then
@@ -152,12 +146,6 @@ load_env() {
   for v in "${REQUIRED_ENV_VARS[@]}"; do
     [ -n "${!v:-}" ] || missing+=("${v}")
   done
-  # ⚠️ 库连接串：DATABASE_URL 与 AI_DATABASE_URL **至少要有一个**
-  local db_ok=0
-  for v in "${DB_URL_VARS[@]}"; do
-    [ -n "${!v:-}" ] && db_ok=1
-  done
-  [ "${db_ok}" -eq 1 ] || missing+=("${DB_URL_VARS[*]}")
   if [ "${#missing[@]}" -gt 0 ]; then
     err "${ENV_FILE} 里这些变量还没填：${missing[*]}"
     echo "        · 只填值，不要把变量名以外的日志打出来（脚本不会打印值）" >&2
@@ -294,7 +282,7 @@ do_deploy() {
   # ④ 等 healthy
   log "④ 等容器 healthy"
   local failed=0
-  for svc in web ai; do
+  for svc in web; do
     if ! wait_healthy "${svc}"; then
       err "${svc} 容器没在 ${HEALTH_TIMEOUT}s 内 healthy"
       failed=1
@@ -302,7 +290,7 @@ do_deploy() {
   done
   if [ "${failed}" -ne 0 ]; then
     err "服务没全部健康 ⇒ 日志在下面（自己看，不含凭据）"
-    docker compose -f "${COMPOSE_FILE}" logs --tail 60 web ai >&2 || true
+    docker compose -f "${COMPOSE_FILE}" logs --tail 60 web >&2 || true
     print_rollback_hint "${prev_commit}"
     return 1
   fi
@@ -312,13 +300,13 @@ do_deploy() {
   {
     echo "${new_commit} $(date '+%Y-%m-%d %H:%M:%S')"
     echo "branch=$(current_branch)"
-    echo "images=ai-admin-web:latest,ai-admin-ai:latest"
+    echo "images=ai-admin-web:latest"
   } > "${STATE_FILE}"
 
   echo
   ok "===== 部署完成 ====="
   echo "  commit    : ${new_commit}（分支 ${current_branch()}）"
-  echo "  镜像      : ai-admin-web:latest / ai-admin-ai:latest"
+  echo "  镜像      : ai-admin-web:latest"
   echo "  容器状态  :"
   docker compose -f "${COMPOSE_FILE}" ps --format '               {{.Service}}  {{.State}}  {{.Status}}' 2>/dev/null || true
   echo "  访问地址  : http://<本机或服务器 IP>:${web_port}/"

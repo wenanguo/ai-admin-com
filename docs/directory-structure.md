@@ -25,11 +25,12 @@
 ```
 ai-admin-com/
 ├── frontend/                # ★ 前端（Umi Max 4 + React 19 + antd 6）
-├── backend/ai/              # ★ AI 服务（Express + pi SDK）—— 技能与智能体在这
-├── docker/                  # 部署（本仓主线：前端静态 + AI 服务两个容器）
+├── dsh/                     # ★ 独立项目：DeepSeek Harness 运行时（自带 package.json / lock）
+├── backend/prisma-legacy/   # ★ 归档的 AI 元数据表（7 张表孤儿化：不删不改）
+├── docker/                  # 部署（本仓主线：前端静态一个容器）
 ├── docs/                    # 文档（现状 / 流程 / 排期 / 交接 / 归档）
 ├── scripts/                 # 辅助脚本（agent 工作流 · e2e 验收 · PM 巡检）
-├── .pi/                     # pi 宿主配置：prompts/（/pm、/dev 两个角色提示词）
+├── .pi/                     # pi 宿主配置：prompts/（/pm、/dev 两个角色提示词）+ skills/（4 份技能）
 ├── .agents/                 # ★ 项目级技能正文（antd、pro-upgrade）—— 只有这一份
 ├── .claude/                 # 项目级技能的**指路存根**（给只扫 .claude/ 的宿主）
 ├── .github/                 # Issue/PR 模板 + CI workflows
@@ -41,7 +42,7 @@ ai-admin-com/
 └── LICENSE / CODE_OF_CONDUCT.md / skills-lock.json / .gitignore / .dockerignore
 ```
 
-> ⚠️ **依赖各装各的**：`frontend/` 与 `backend/ai/` 各有一套 `node_modules` ⇒
+> ⚠️ **依赖各装各的**：`frontend/` 与 `dsh/` 各有一套 `node_modules` ⇒
 > **仓根没有 `node_modules`** ⇒ husky / lint-staged / commitlint 的二进制在
 > `frontend/node_modules/.bin/` 里。
 
@@ -67,21 +68,24 @@ ai-admin-com/
 
 ---
 
-## 3. `backend/ai/` —— AI 服务（智能体）
+## 3. `dsh/` + `scripts/agent/` —— 派活器与它的 dsh 插件
+
+⚠️ **AI 服务（`backend/ai/`）已在 v2.0 删除**（issue #238 · PR #240）⇒
+下面这张表是**旧的**（`backend/ai/` 的结构）⇒ 只当历史背景，**别照着找文件**。
 
 | 位置 | 内容 |
 | ---- | ---- |
-| `backend/ai/src/core/` | ★ **内核**（只懂通用概念；**不 import 插件** ⇒ `scripts/check-core-purity.cjs` 有检查）：`session/`（会话与命令）· `gate/`（改数据要人点头）· `mcp/` · `skills/` · `context/`（讨论上下文的通用机制）· `plugins.ts`（插件契约 + 注册表） |
-| `backend/ai/src/core/` | ★ **内核**（通用概念：命令机制 / 插件契约 / 智能体配置 / 身份契约）—— **不 import 插件**（`src/core/index.ts` = **公开入口**，说明见 `src/core/README.md`） |
-| `backend/ai/src/plugins/pm/` | ★ **PM 业务插件**（`adapter/` 调 AiAdmin 的适配层：鉴权透传 / 字段映射 / 错误归一；`tools/` 命令目录） |
-| `backend/ai/src/core/routes/` | HTTP 层（`agent.ts` / `events.ts` SSE / `pending.ts` / `audit.ts` / `contract.ts`） |
-| `backend/ai/.pi/skills/` | ★ **技能**（`create-task` / `list-tasks` / `update-task`）—— 业务能力 = 加一个 markdown |
-| `backend/ai/.pi/prompts/` | AI 服务自己的 pi 提示词 |
-| `backend/ai/prisma/` | `ai_*` 元数据表与迁移（⚠️ 与 AiAdmin 业务表**同库**） |
-| `backend/ai/docs/` | AI 服务自己的设计文档与 spike 记录 |
-| `backend/ai/Dockerfile` | AI 服务镜像 |
+| `backend/ai/src/core/` | 🚫 **已删**（旧的内核：会话 / 闸门 / MCP / 技能 / 上下文 / 插件契约） |
+| `backend/ai/src/plugins/pm/` | 🚫 **已删**（旧的 PM 业务插件） |
+| `backend/ai/src/core/routes/` | 🚫 **已删**（旧的 HTTP 层：会话 / SSE / 待确认 / 审计） |
+| `backend/ai/.pi/skills/` | ✅ **已挪到仓根** ⇒ [`../../.pi/skills/`](../../.pi/skills/)（`create-task` / `list-tasks` / `update-task` / `patch-task-status`）—— **业务能力 = 加一个 markdown** |
+| `backend/ai/.pi/prompts/` | ✅ 仓根 `.pi/prompts/{dev,pm}.md` 已是新版本（留在仓根） |
+| `backend/ai/prisma/` | ✅ **已挪到** [`../../backend/prisma-legacy/`](../../backend/prisma-legacy/)（7 张 AI 表**孤儿化**：不删不改） |
+| `backend/ai/dsh-plugin/` | ✅ **已挪到** [`../../scripts/agent/dsh-plugin/`](../../scripts/agent/dsh-plugin/)（派活器的 dsh 插件） |
+| `dsh/` | **独立项目**（自带 package.json / lock）—— DeepSeek Harness 运行时，issue 明确要求不动 |
+| `scripts/agent/` | 派活器（`dispatch.cjs` / `pick-next.cjs` / `merge-pr.cjs` / `worktree.cjs`）+ `lib/dsh-dispatch.cjs`（找 dsh 二进制、读 `.env`、指定插件路径） |
 
-👉 细节看 [`../backend/ai/README.md`](../backend/ai/README.md) 与 [`ai-architecture.md`](ai-architecture.md)。
+👉 旧架构细节见 [`../archive/ai/ai-architecture.md`](../archive/ai/ai-architecture.md)（**已归档**）。
 
 ---
 
@@ -89,14 +93,13 @@ ai-admin-com/
 
 | 位置 | 内容 | 性质 |
 | ---- | ---- | ---- |
-| `docs/ai-architecture.md` | AI 架构（事件流 / 闸门 / 回放） | **现状** |
 | `docs/directory-structure.md` | 本文件 | **现状** |
 | `docs/process.md` | 开发流程（人提 issue → agent 开发 → 提 PR） | **事实源** |
 | `docs/notes/` | 交接文档（上一棒做到哪、为什么这么定） | 交接 |
 | `docs/pm/` | PM 调度层：`roadmap.md`（规划事实源）· `log.md`（决定与理由）· `drafts/`（开单草稿）· `README.md` | 排期 |
 | `docs/superpowers/{specs,plans}/` | 设计与实现计划（大规模改造用） | 历史记录 |
 | `docs/legacy/` | **上游 Ant Design Pro 的遗留**（已归档，不是本仓事实源） | 归档 |
-| `docs/archive/` | **本仓写过但因决策搁置的**（如 M1 AIPM 规格与原型） | 归档 |
+| `docs/archive/` | **本仓写过但因决策搁置/作废的**（如 M1 AIPM 规格与原型 · AI 产品线的清单与架构） | 归档 |
 
 > ⚠️ **`legacy/` 与 `archive/` 别混**：
 > `legacy/` = 上游带来的；`archive/` = 本仓自己的搁置物。两类都**只当背景，不作现行依据**。
@@ -135,8 +138,8 @@ ls -A | grep -v '^\.git$'               # 顶层**目录**（含未跟踪的本�
 ls docker .pi/prompts docs/pm scripts/agent scripts/e2e frontend/cloudflare-worker
 
 # ③ 本文档点名的路径是否都还在（逐个验，缺一个就说明文档过期了）
-for p in frontend backend/ai docker .pi/prompts docs/pm docs/notes docs/legacy docs/archive \
-         scripts/agent scripts/e2e frontend/cloudflare-worker backend/ai/.pi/skills; do
+for p in frontend dsh docker .pi/prompts .pi/skills backend/prisma-legacy docs/pm docs/notes docs/legacy docs/archive \
+         scripts/agent scripts/agent/dsh-plugin scripts/e2e frontend/cloudflare-worker; do
   [ -e "$p" ] && echo "✓ $p" || echo "✗ 缺失 $p"
 done
 ```

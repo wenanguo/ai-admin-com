@@ -5,15 +5,18 @@
 
 ## Project
 
-**AiAdmin monorepo** —— 两部分：
+**AiAdmin monorepo** —— 现在只有前端：
 
 | 目录 | 是什么 | 技术栈 |
 | ---- | ------ | ------ |
 | `frontend/` | 前端（管理后台） | Umi Max 4 · React 19 · antd 6 · ProComponents 3 |
-| `backend/ai/` | AI 服务（智能体） | Express 5 · **DeepSeek Harness（dsh）** · Prisma |
+| `dsh/` | **独立项目**（自带 package.json / lock）· DeepSeek Harness 运行时 | `@deepseek-ai/dsh` |
+| `scripts/agent/` | 派活器与它的 dsh 插件（`dsh-plugin/`） | Node（`.cjs`） |
 
+⚠️ **AI 服务（`backend/ai/`）已在 v2.0 删除**（issue #238 · PR #240）⇒
+**本仓不再有 AI 服务与 AI 界面** ⇒ 旧代码在 **tag `ai-legacy-v1.5`** + 分支 **`archive/ai-legacy-v1.5`** 里。
 ⚠️ **AiAdmin 后端（FastAPI）不在这个仓里** —— 独立项目，通过 HTTP / MCP 对话。
-⚠️ **依赖各装各的**（两套 npm）⇒ 根目录**没有** node_modules ⇒
+⚠️ **依赖各装各的**（`frontend/` 与 `dsh/` 各一套 npm）⇒ 根目录**没有** node_modules ⇒
 husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二进制。
 
 ## Workflow（★ 干活前先看这里）
@@ -31,18 +34,16 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 
 ## Commands
 
-**根目录（聚合）**：`npm run dev:frontend` · `npm run dev:ai` · `npm run test` ·
+**根目录（聚合）**：`npm run dev:frontend` · `npm run test` ·
 `npm run lint` · `npm run build` · `npm run e2e`
 
 **前端（cd frontend）**：`npm start`（dev+mock）· `npm run dev`（真实后端）·
 `npm run build`（utoopack）· `npm run lint`（Biome+tsc）· `npm run test`（Vitest）·
 `npx antd lint ./src` · `npm run simple`（**不可逆**）
 
-**AI 服务（cd backend/ai）**：`npm run dev`（tsx watch，3100）· `npm run build`（tsc → ESM）·
-`npm start` · `npm test`（Vitest）· `npm run typecheck`
+**dsh（cd dsh）**：独立项目，自带依赖 ⇒ **不要**在根目录装它的依赖。
 
-⚠️ AI 服务是 **ESM-only** ⇒ 产物必须是 ESM。
-⚠️ AI 服务依赖 **cwd 相对**的 `.pi/skills` ⇒ 必须在 `backend/ai/` 下启动。
+⚠️ **AI 服务（`backend/ai/`）已删除** ⇒ 它的 `npm run dev` / `build` / `start` / `test` / `typecheck` **都不存在了**。
 
 ## Critical Rules
 
@@ -53,11 +54,11 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 - **Conventional commits** required (commitlint enforced)
 - **TypeScript strict** · **Node ≥ 24.9**（`node -v` 要 ≥ v24.9.0 · 起因：`@deepseek-ai/dsh` 的 engines 要求）· **`package-lock.json`** (not yarn/pnpm)
 - **`.umi` dir is auto-generated** — delete `src/.umi` and restart if dev server acts up
-- **技能（`backend/ai/.pi/skills/**`）是提示词** ⇒ 它进模型上下文 ⇒ 走 git 评审，别写凭据
+- **技能（`.pi/skills/**`）是提示词** ⇒ 它进模型上下文 ⇒ 走 git 评审，别写凭据
 - ⚠️ **我们的代码不许直接依赖 pi**（issue #123 · issue #168）⇒ 依赖清单 / 源码都不许出现 `@earendil-works/pi-*`
   ⇒ ⚠️ **传递依赖里的 `pi-ai` 是预期的**（issue #168：provider 归位给 dsh 自带的 `@deepseek-ai/dsh-llm-pi-ai` ⇒ 它建在 pi-ai 上）
-  ⇒ ⚠️ **也不许自研 provider**（`dsh-plugin/src/provider.js` 不得复活 ⇒ 路由由我们生成补丁喂给 dsh 自带的适配器）
-  ⇒ 守卫：`node scripts/check-dsh-boundary.cjs` 与 `node scripts/e2e/dispatch-dsh.static.cjs`
+  ⇒ ⚠️ **也不许自研 provider**（`scripts/agent/dsh-plugin/src/provider.js` 不得复活 ⇒ 路由由我们生成补丁喂给 dsh 自带的适配器）
+  ⇒ 守卫：`node scripts/e2e/dispatch-dsh.static.cjs`
 
 ## Architecture Essentials
 
@@ -81,32 +82,24 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 
 **Cloudflare Worker**: `frontend/cloudflare-worker/` — separate Hono app, own `package.json`, not an npm workspace.
 
-### AI 服务（`backend/ai/`）
+### AI 服务（`backend/ai/`）—— **已在 v2.0 删除**
 
-**内核**（`src/core/`，**不 import 插件** ⇒ `node scripts/check-core-purity.cjs` 有检查）：
-`session/`（`runtime.ts` 会话/命令/事件流 · `agent-event.ts` **我们自己的事件词汇** ·
-`event-mapper.ts` 事件 → SSE 事件 · `session-registry.ts` 通道 + 回放窗口 `ReplayWindow`）·
-`adapter/dsh/`（**执行层**：dsh 运行时子进程 + 事件翻译 + 闸门接线 + **技能清单** `skills.ts`）·
-`gate/gate.ts` + `gate/decision.ts`（改数据要人点头；**口径只有一份**）·
-`mcp/mcp.ts`（AiAdmin MCP 服务器，带用户 JWT）· `mcp/tool.ts`（**MCP 工具形状**：内核只认这一种工具）·
-`context/anchor.ts`（讨论上下文的通用机制）· `plugins.ts`（插件契约 + 注册表）
+⚠️ **本节只留作历史背景**（issue #238 · PR #240）：`backend/ai/`（AI 服务）**整个目录已删** ⇒
+下列结构、命令与守卫**都不存在了**，**别照着做**。
 
-**业务插件**（`src/plugins/pm/`）：PM 的适配层 / 命令目录 / 讨论上下文 ⇒ **业务概念都归它**；
-入口 `src/plugins.ts` 是**唯一 import 插件的地方**。
+⇒ 想看当时的实现：tag **`ai-legacy-v1.5`** / 分支 **`archive/ai-legacy-v1.5`**。
+⇒ 本仓**仍然保留**的 AI 相关资产（**别误删**）：
+  - **`.pi/skills/**`**（4 份 `SKILL.md`）—— 提示词，进模型上下文；
+  - **`scripts/agent/dsh-plugin/`** —— 派活器的 dsh 插件（把开发流程提示词注册成 dsh 的 prompt section）；
+  - **`dsh/`** —— 独立项目（issue 明确要求不动）。
 
-**HTTP**（`src/core/routes/`）：`agent.ts`（会话/命令/approve|reject/事件流）· `events.ts`（SSE）·
-`pending.ts` · `audit.ts` · `contract.ts`（9 个端点的行为契约表）
+**旧结构（已删，供回忆）**：`src/core/`（session / adapter/dsh / gate / mcp / context）·
+`src/plugins/pm/`（PM 适配层与命令目录）· `src/core/routes/`（HTTP 契约）·
+`agents/<id>/agent.yaml` · `.pi/skills/`（**已挪到仓根**）。
 
-**两条主线**：
-- **工具来自后端 MCP**（`AIADMIN_MCP_URL`）⇒ 后端加接口，AI 侧不用改代码；
-- **技能（`.pi/skills/*/SKILL.md`）教模型怎么用** ⇒ 加一条能力 = 加一个 markdown。
-
-**内核可复用**：`backend/ai/src/core/index.ts` 是**唯一公开入口**（外部只从这里 import）。
-⇒ 示例系统：[`backend/ai/examples/reading-notes/`](backend/ai/examples/reading-notes/)
-（读书笔记，**不依赖 AiAdmin**）· 指南：[`docs/how-to/reuse-core.md`](docs/how-to/reuse-core.md)
-⇒ 钉它的检查：`node scripts/check-core-reuse.cjs`（只用公开入口 / 不碰别的业务系统）。
-
-**闸门口径**：**新增放行、修改要点头**（`update_*` / `patch_*` 会被拦下等人在界面点「同意」）。
+**旧的守卫（已删）**：`scripts/check-core-purity.cjs` · `scripts/check-core-reuse.cjs` ·
+`scripts/check-dsh-boundary.cjs` · `scripts/e2e/ai-subtraction-inventory.static.cjs` 等。
+⇒ 派活器现在的守卫是 `node scripts/e2e/dispatch-dsh.static.cjs`。
 
 ## PM 调度层（可选角色）
 

@@ -24,7 +24,7 @@
  */
 import { PlusOutlined } from '@ant-design/icons';
 import { type ProColumns, ProTable } from '@ant-design/pro-components';
-import { useAccess, useModel } from '@umijs/max';
+import { useAccess } from '@umijs/max';
 import { Alert, Button } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo, useRef } from 'react';
@@ -33,10 +33,8 @@ import {
   useCrudColumns,
   useCrudTable,
 } from '@/components/CrudTable';
-import { buildAiTaskContext, mergeDictLabels } from '@/components/pm/aiContext';
 import { taskColumns } from '@/components/pm/columns/task';
 import { toValueEnum } from '@/components/pm/toValueEnum';
-import { useAiTaskUpdate } from '@/components/pm/useAiTaskUpdate';
 import { useDictOptions } from '@/components/pm/useDictOptions';
 import { useProjectNames } from '@/components/pm/useProjectNames';
 import type {
@@ -78,8 +76,6 @@ export function TaskListView({
   projectId,
 }: TaskListViewProps): React.ReactElement {
   const access = useAccess();
-  /** AI 工作台 ↔ 主工作区的桥（讨论上下文 / 写回信号 / 展开侧栏） */
-  const aiBridge = useModel('ai-bridge');
 
   /*
     **共享任务数据集** —— 与看板/甘特用的是同一份数据。
@@ -192,48 +188,6 @@ export function TaskListView({
   );
 
   /**
-   * 「与 AI 讨论」：把**这一行**设为当前讨论对象。
-   *
-   * ⚠️ 上下文由**前端**组装（不发请求）：列表页手上就有这一行，
-   *    而且聊的就是用户看到的这一行（服务端去查详情还要 `…:detail` 权限，
-   *    只有列表权限的角色会被 403）。
-   */
-  const discussTask = useCallback(
-    (record: TaskOut) => {
-      const context = buildAiTaskContext({
-        task: record,
-        projectName:
-          record.project_id == null
-            ? undefined
-            : projectNames.get(record.project_id),
-        milestoneName:
-          record.milestone_id == null
-            ? undefined
-            : milestoneNames.get(record.milestone_id),
-        // 字典中文名：服务端渲染成「in_progress（进行中）」
-        // ⇒ 模型照抄线上码就不会写出不存在的状态
-        labels: mergeDictLabels(statusOptions, typeOptions, priorityOptions),
-      });
-      if (!context) {
-        return;
-      }
-      aiBridge.setContext(context);
-      // 面板可能是收着的 ⇒ 展开它（不然用户看不到「正在讨论 #123」）
-      aiBridge.requestExpand();
-      // ⚠️ 顺便切到「对话」页签：点完「讨论」就该**马上能说话**
-      aiBridge.requestFocus();
-    },
-    [
-      aiBridge,
-      milestoneNames,
-      priorityOptions,
-      projectNames,
-      statusOptions,
-      typeOptions,
-    ],
-  );
-
-  /**
    * 列表的取数：**在本地做**（过滤 + 分页）。
    *
    * ⚠️ 筛选语义照后端（LIKE / eq 的区别）—— 见 ./filterTasks。
@@ -267,7 +221,6 @@ export function TaskListView({
       projectOptions,
       projectNames,
       milestoneNames,
-      onDiscuss: discussTask,
     }),
   ];
 
@@ -278,17 +231,6 @@ export function TaskListView({
     deletePerm: 'module_pm_project:pm_task:delete',
     entityName: '任务',
   });
-
-  /**
-   * AI 写回成功 ⇒ 刷新表格 + 高亮那一行。
-   *
-   * ⚠️ 不刷新的话，用户看到的是「AI 说改好了，可我这边还是旧数据」
-   *    ⇒ 看着像没生效。
-   */
-  const reloadTasks = useCallback(() => {
-    dataset.reload();
-  }, [dataset]);
-  const { rowClassName } = useAiTaskUpdate(reloadTasks);
 
   /*
     侧载有上限(后端 page_size 最大 100):项目与里程碑都会越攒越多,
@@ -359,7 +301,6 @@ export function TaskListView({
             外部的 `loading` prop 会被 ProTable 的内部请求状态覆盖，不可靠。
         */
         // 列多的时候横向滚动,不要把表头挤成竖排的一列字
-        // (内容区被右侧的 AI 工作台占掉一块,列宽被压到最小就会这样)
         //
         // ⚠️ `y` = 表格体高度 ⇒ 表格体**内部滚动**、表头固定，
         //    高度跟着内容区走（三个视图统一，issue #9）
@@ -367,8 +308,6 @@ export function TaskListView({
           x: 'max-content',
           ...(tableBodyHeight === undefined ? {} : { y: tableBodyHeight }),
         }}
-        // AI 写回成功 ⇒ 刚改的那一行高亮一下
-        rowClassName={rowClassName}
         // 错误提示由请求层统一弹,这里只需阻止 ProTable 把 rejection 重新抛出
         // (ProComponents v3 在 onRequestError 未定义时会 rethrow,产生未捕获的 promise rejection)
         onRequestError={() => {}}

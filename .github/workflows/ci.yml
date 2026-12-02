@@ -30,6 +30,9 @@ jobs:
       #    `lib/task-message.test.cjs`）⇒ 以前只跑 `scripts/agent/*.test.cjs`
       #    ⇒ **lib 下的测试从来没在 CI 里跑过**（已修）。
       - run: node --test "scripts/agent/*.test.cjs" "scripts/agent/lib/*.test.cjs"
+      # ⚠️ **v2.0（issue #238）**：派活器的 dsh 插件挪到了 `scripts/agent/dsh-plugin/`
+      #    ⇒ 这条守卫（pi 拔干净 / provider 归位 / 开发资产在位）跟着它走 ⇒ 放进本 job。
+      - run: node scripts/e2e/dispatch-dsh.static.cjs
 
   # Node 版本基线（issue #128）—— **静态断言**：
   #   CI 的 Node 版本 / 三个 package.json 的 engines / 三个 Dockerfile 的 NODE_VERSION /
@@ -73,227 +76,20 @@ jobs:
           node-version: 24
       - run: node scripts/e2e/workflow-schema.static.cjs
 
-  # 减法摸底清单（issue #180）—— **静态断言**：
-  #   清单（docs/pm/减法摸底-逐文件清单.md）逐文件覆盖 core 的实现文件 · 行数与代码一致 ·
-  #   分类只能是三个 · 「还能退给 dsh」必须写出去处 · 死代码必须带 grep 证据 ·
-  #   承诺的减法行数能从表里算出来 · 本 PR 不改产品代码。
-  # ⚠️ fetch-depth: 0 ⇒ 拿得到基线分支（origin/main）⇒ 「不改产品代码」那条才有效
-  #    （否则脚本只警告并跳过）。
-  subtraction-inventory:
-    name: 减法摸底清单（静态验收）
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: .
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-      - run: node scripts/e2e/ai-subtraction-inventory.static.cjs
-
-  # MCP 工具快照守卫（issue #182）—— **离线**：
-  #   技能正文（.pi/skills/**）里的参数名 / 必填 / 类型 **必须**与入库的
-  #   MCP 工具快照一致 ⇒ 后端改了工具而技能没改 ⇒ 这里红。
-  # ⚠️ 不需要装依赖、不需要联网、不需要模型凭据 ⇒ 任何 runner 都能跑。
-  mcp-tools-snapshot:
-    name: MCP 工具快照守卫
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: .
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-      - run: node scripts/e2e/mcp-tools-snapshot.static.cjs
-
-  # 智能体白名单漂移守卫（issue #194）—— **离线**：
-  #   智能体配置（agents/*/agent.yaml）的 `tools:` 白名单 ⇄ 插件命令名
-  #   （src/plugins/** 里的 `export const <名字>_TOOL_NAME`）**双向**核对。
-  #   ⇒ 漂移的后果是「静默」的（工具不注册 ⇒ 模型看不到 ⇒ 不报错、不告警）。
-  # ⚠️ 不需要装依赖、不需要联网、不需要模型凭据 ⇒ 任何 runner 都能跑。
-  agent-tools-whitelist:
-    name: 智能体白名单守卫
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: .
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-      - run: node scripts/e2e/agent-tools-whitelist.static.cjs
-
-  # 闸门口径漂移守卫（issue #195）—— **离线**：
-  #   「哪些工具要人点头」的前缀字面量（update_ / patch_ / create_）**全仓只有一处**
-  #   （backend/ai/src/core/mcp/tool-prefixes.ts）⇒ dsh 侧插件**从内核拿清单**。
-  #   ⇒ 口径漂移的后果是「静默」的（修改已有数据要点头 ⇒ 被绕过 ⇒ 不报错、不告警）。
-  # ⚠️ 不需要装依赖、不需要联网、不需要模型凭据 ⇒ 任何 runner 都能跑。
-  gate-policy:
-    name: 闸门口径守卫
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: .
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-      - run: node scripts/e2e/gate-policy.static.cjs
-
-  # AI 服务（backend/ai）—— 单测 + **内核纯净度**。
-  # ⚠️ 之前后端的 447 条单测**在 CI 里根本没跑**（只有容器验收）⇒ 这里补上。
-  # ⚠️ 内核纯净度 = 两档（`core/**` 不许 import `plugins/**` + 代码里不许出现业务词），
-  #    都在 `scripts/check-core-purity.cjs` 里。
-  ai-service:
-    name: AI 服务（单测 + 内核纯净度）
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: backend/ai
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # ⚠️ **fetch-depth: 0** ⇒ 拿得到基线分支（origin/main）
-        #    ⇒ issue #181 的「前端除代理配置外 0 业务改动」那条断言才有效
-        #    （否则脚本只警告并跳过）。
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: backend/ai/package-lock.json
-      # ⚠️ **钉住 npm 版本**（= 本仓 lock 的生成版本）：node 24 自带 npm 11，
-      #    它的「package.json 与 package-lock.json 必须同步」检查比 npm 10 严
-      #    ⇒ 可能把现有 lock 判成不同步 ⇒ `npm ci` 直接 EUSAGE。
-      #    ⇒ 钉到 10.9.9 ⇒ CI 装出的树与 lock、与镜像完全一致（依赖树不因升 Node 而变）。
-      - run: npm install -g npm@10.9.9
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npm test
-      - run: node ../../scripts/check-core-purity.cjs
-      # dsh 边界（issue #120）：dsh 的类型/包**只许**在适配层
-      # （backend/ai/src/core/adapter/dsh/** + backend/ai/dsh-plugin/**）
-      # ⇒ dsh 升级的影响面 = 适配层目录。
-      - run: node ../../scripts/check-dsh-boundary.cjs
-      # dsh 边界的**负例**（issue #123 收尾）：守卫的「放行」不许被改松
-      # （dsh 运行时只许在 devDependencies；别的 dsh 包不许进清单）。
-      - run: node ../../scripts/e2e/dsh-boundary.static.cjs
-      # dsh 底座摸底（issue #119）：版本锁 / 尖峰脚手架 / spec 的**静态**断言
-      # ⇒ 不需要装 dsh、不需要模型凭据 ⇒ 任何 runner 都能跑。
-      - run: node ../../scripts/e2e/dsh-spike.static.cjs
-      # dsh 存储与审计（issue #121）：数据模型**只加不改** / 迁移安全 / 契约不变
-      # ⇒ 静态断言（不需要数据库）。
-      - run: node ../../scripts/e2e/dsh-storage.static.cjs
-      # dsh 技能 / MCP / 插件（issue #122）：三层在 dsh 上的形状
-      # ⇒ 静态断言（不需要 pnpm、不需要模型凭据）。
-      - run: node ../../scripts/e2e/dsh-skills-mcp-plugins.static.cjs
-      # ⚠️ **变量名守卫**（issue #124 阶段三的真 bug）：
-      #   dsh 的 app-boot 拒收**任何 .env 文件**里的 `DSH_*`（BOOTSTRAP_PREFIXES）
-      #   ⇒ 入库的 .env 模板里**不许**出现 `DSH_` 开头的键（否则照着配就炸）。
-      - run: node ../../scripts/e2e/dsh-env-names.static.cjs
-      # issue #158：profile 里那份插件拷贝**要跟着插件变**
-      #   （旧判据「路径一样就跳过」⇒ 改了插件等于没改 ⇒ 派活报 NO_ADAPTER）
-      # ⇒ 验收脚本用「假 pnpm」⇒ **不需要 pnpm、不联网、不需要模型凭据**。
-      - run: node ../../scripts/e2e/dsh-profile-refresh.cjs
-      # #124 管理面的**运行时**验收（阶段二）：真起 dsh web + 真挂反代
-      # ⇒ 断言转发成功 / Host 保留 / cookie Path 改写 / fail closed / 403 / 200
-      # ⚠️ **不需要模型凭据、不需要 pnpm、不连数据库** ⇒ 任何 runner 都能跑。
-      - run: node ../../scripts/e2e/dsh-admin-runtime.cjs
-      # #181 管理面「**浏览器这一层**」的运行时验收：
-      #   浏览器 ──▶ 前端 dev 代理（**真的那条规则**）──▶ AI 服务（真的反代）──▶ dsh web（真二进制）
-      # ⇒ 断言两边的配置形状 + 穿过两层拿到 dsh 的 SPA + Host 保留 + cookie Path
-      #    + 非管理员 403 + 没判定器 503（fail closed）
-      # ⚠️ **不需要模型凭据、不需要 pnpm、不连数据库** ⇒ 任何 runner 都能跑。
-      - run: node ../../scripts/e2e/dsh-admin-proxy-chain.cjs
-
-  # ⚠️ **减法的行为保证**（issue #153 收尾）：**技能 / MCP / 插件三层的运行时验收**。
+  # ⚠️ **v2.0：AI 产品线已删除（issue #238）** ⇒ 下面这些 job 全部作废：
+  #   · 减法摸底清单（#180）—— 清单对着已删的 AI 内核逐文件核对 ⇒ 主体没了。
+  #   · MCP 工具快照守卫（#182）—— 快照对着已删的工具表 ⇒ 主体没了。
+  #   · 智能体白名单守卫（#194）—— 白名单对着已删的智能体目录 ⇒ 主体没了。
+  #   · 闸门口径守卫（#195）—— 口径表随 AI 服务一起没了。
+  #   · AI 服务（单测 + 内核纯净度）—— 服务本体没了。
+  #   · AI 运行时验收（技能 / MCP 闸门 · 真起 dsh）—— 服务本体没了。
+  #   · 独立 dsh 项目（静态 + 真起 dsh）—— 按本单要求一并删（`dsh/` 目录本身仍留在仓里）。
+  # ⇒ 保留的 job：agent 脚本测试 / Node 版本基线 / workflow 结构守卫 / 前端 lint·tsc·build。
   #
-  #   为什么单独一个 job（不塞进上面的 ai-service）：
-  #   ① 它**要 pnpm**（dsh 的 profile 是个独立的 pnpm 工程 ⇒ 我们的插件要装进去）
-  #      ⇒ 而上面那个 job 刻意**不装 pnpm**（它要的是「任何 runner 都能跑」）；
-  #   ② 它**慢**（第一次要装 profile 的依赖）⇒ 别拖慢单测那条线；
-  #   ③ 它**红的时候要看得懂**（「行为保证没了」≠「单测挂了」）。
-  #
-  #   它钉住：技能目录**进了模型上下文**（用户消息）+ `skill` 工具在
-  #          + MCP 的写操作**被闸门拦下**（拒绝 ⇒ 服务端一次都没被叫）
-  #          + 批准 ⇒ MCP 服务器**真的**收到写调用 + 工具名归一化。
-  #
-  # ⚠️ **不需要模型凭据、不连数据库**（脚本自带假模型服务）⇒ 花钱的是 0。
-  # ⚠️ **要联网**（pnpm 从 npm 拉 dsh 的包）—— 这是它与「静态验收」最大的不同。
-  ai-dsh-runtime:
-    name: AI 运行时验收（技能 / MCP 闸门 · 真起 dsh）
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: backend/ai
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: backend/ai/package-lock.json
-      # ⚠️ **钉住 npm 版本**（= 本仓 lock 的生成版本）⇒ 装出的树与 lock、与镜像完全一致。
-      - run: npm install -g npm@10.9.9
-      - run: npm ci
-      # ⚠️ **pnpm 的版本要与镜像里那个一致**（`backend/ai/Dockerfile` ⇒ `pnpm@11.22.0`）
-      #    ⇒ 不然「本地能装、CI 装不上」⇒ 验收变成薛定谔的。
-      - run: npm install -g pnpm@11.22.0 && pnpm -v
-      # ⚠️ **第一次跑是冷的**（pnpm 的 store 也是冷的 ⇒ 要下载 dsh 的一堆包）
-      #    ⇒ 脚本自己会**先预热**（宽裕的 initialize 超时）⇒ 第一次也是绿的。
-      - run: node ../../scripts/e2e/dsh-skills-mcp-plugins.runtime.cjs
+  # ⚠️ **「Skill 文件系统」那套（`.pi/skills/**`）仍然保留** ⇒
+  #    技能资产挪到了**仓根 `.pi/skills/`**（与 `backend/prisma-legacy/` 同批迁移）。
+  #    派活器（PM 工具）靠**仓根 `.pi/prompts/` + `.pi/skills/`** 注入流程提示词。
 
-  # 独立 dsh 项目（issue #183）—— **静态验收 + 真起 dsh**。
-  #
-  #   ① 静态：自己的清单 / 自己的 lock / 自己的 profile / 自己的镜像
-  #      · 外部插件按 `file:` 引用（**不复制源码**）· 凭据**只走环境变量** · 文档可执行
-  #      · **本仓的三个 lock 一个字节没动**（⇒ 独立依赖不进本仓依赖树）
-  #   ② 运行时：**真起 dsh 子进程** ⇒ 模型真的被调用（脚本自带**假模型服务** ⇒ 不花钱）
-  #
-  # ⚠️ **要 pnpm**（dsh 的 profile 是个独立的 pnpm 工程 ⇒ 插件要装进去）
-  #    ⇒ 与「静态验收」最大的不同：**要联网**（pnpm 从 npm 拉插件的依赖）。
-  # ⚠️ **不需要模型凭据、不连数据库** ⇒ 花钱的是 0。
-  dsh-standalone:
-    name: 独立 dsh 项目（静态 + 真起 dsh）
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: dsh
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # ⚠️ **fetch-depth: 0** ⇒ 拿得到基线分支（origin/main）
-        #    ⇒ 「本仓的三个 lock 没被改」那条断言才有效（否则脚本只警告并跳过）。
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: dsh/package-lock.json
-      # ⚠️ **钉住 npm 版本**（= 本仓 lock 的生成版本）⇒ 装出的树与 lock、与镜像完全一致。
-      - run: npm install -g npm@10.9.9
-      # ① 静态验收（**不装依赖、不联网、不需要凭据** ⇒ 任何 runner 都能跑）
-      - run: node ../scripts/e2e/dsh-standalone.static.cjs
-      - run: npm ci
-      # ⚠️ **pnpm 的版本要与镜像里那个一致**（`dsh/Dockerfile` ⇒ `pnpm@11.22.0`）
-      #    ⇒ 不然「本地能装、CI 装不上」⇒ 验收变成薛定谔的。
-      - run: npm install -g pnpm@11.22.0 && pnpm -v
-      # ② 运行时验收（真起 dsh ⇒ 模型真的被调用 ⇒ 答案真的回来）
-      - run: node ../scripts/e2e/dsh-standalone.cjs
 
   # 前端抗 flaky · 夜间补跑（issue #218）—— **由 main 的 CI 兜底**，不靠 cron。
   #
