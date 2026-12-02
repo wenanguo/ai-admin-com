@@ -1506,3 +1506,23 @@
 - **收尾**：本地 `backend/ai/` 残留（`.env` / `.ai/auth.json` / `.dsh-home` / `.scratch` / node_modules junction）已清
   ⇒ 派活不受影响（密钥走 **`dsh/.env`** ⇒ 派活器的候选是 `.env` 与 `dsh/.env`）✔
   ⇒ milestone #20 已归档 · #238 已关闭。
+
+### 2026-12-02 · **删掉两条从来没成功过的 surge 预览链**（PR #243 已合并 · `dfbfc7ee`）
+
+- **起因**：删完 AI 产品线后看 main 的 CI，发现 **Preview Deploy 一直红** ⇒ ⇒ 查出来它是**既有故障**（删除前就在红）。
+- **逐项查证**（不是猜）：
+  | 证据 | 结果 |
+  | ---- | ---- |
+  | 该 workflow 的历史 run | **100 次全部 failure**，**一次都没成功过** |
+  | 触发它的 `Preview Build`（那些「成功」的 run） | **一个产物都没有** ⇒ `upload-artifact` 的 `if-no-files-found` 默认 **warn** ⇒ **`ut build` 没产出 `dist/`** ⇒ run 仍算成功 ⇒ 部署环节找不到产物 ⇒ 红 |
+  | 仓里的 secrets / variables | **一个都没有**（`SURGE_TOKEN` / `PAGESPEED_API_KEY` 都不存在）⇒ **永远不可能成功** |
+  | 别的 workflow 引用它吗 | 没有（`dist` 产物只被它自己下载）⇒ 删了不丢功能 |
+- ⇒ ⇒ 它是 **ant-design-pro 模板的遗留**（surge 预览）⇒ ⇒ 只会一直红、还误导人以为「PR 有预览」⇒ ⇒ **删掉两条**（`preview-build.yml` + `preview-deploy.yml`）。
+- **顺带查清（不在本单范围）**：`deploy.yml`（Deploy to GitHub Pages）**也从来没跑过**
+  ⇒ 触发是 `on.push.branches: [all-blocks]` ⇒ **那个分支不存在** ⇒ 但它**既不跑也不红** ⇒ ⇒ **不碰它**（要接 Pages 部署再另开一条）。
+- **⚠️ 合并时的一个插曲**：`build (24, macOS-latest)` 失败 ⇒ 查 job 详情：**`conclusion=cancelled` 且一个 step 都没跑**
+  ⇒ ⇒ 是 **GitHub 的 macOS runner 排队被取消**（macOS 是最拥堵的 runner）⇒ **不是代码问题**
+  ⇒ ⇒ 必过检查 `build` 实际由 **`coverage.yml` 的同名 job** 提供（`ci.yml` 那个是**矩阵** ⇒ context 名带后缀）
+  ⇒ ⇒ 五个必过检查全绿 ⇒ ⇒ 可以合并（不用等 macOS 那个排队中的非必过 job）。
+- **教训**：**非必过的红也会误导人**（看起来像「刚删完弄坏了」）⇒ ⇒ 定期看「有没有红的非必过项」，
+  那往往不是新引入的，而是**早就坏了没人管**的模板遗留 ⇒ ⇒ **先查历史 run，再下结论**。
