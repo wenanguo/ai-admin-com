@@ -36,18 +36,17 @@ import {
  * ⇒ 现在两个视图共用**同一份数据集**（react-query 缓存）⇒
  *   切视图**零请求**，两边永远是同一批项目。
  *
- * ## 七条用例
+ * ## 用例
  *
  * 1. **切视图不重新取数** —— 一个请求都不多发；
  * 2. **两个视图是同一份数据** —— 卡片数 == 表格分页器上的总数，**且是同一批项目**；
  * 3. **视图状态在 URL 上** —— 刷新以后还是那个视图；
  * 4. **切视图用 replace** —— 后退会**离开** /pm/project（不往历史里塞条目）；
- * 5. **卡片上的机器人** —— 打开 AI 工作台并带上这个项目，且**不进详情页**；
- * 6. **项目太多（> 1000）** —— 显式提示只取到前 N 条（不静默）；
- * 7. **写操作之后切视图** —— 两边都是新数据。
+ * 5. **项目太多（> 1000）** —— 显式提示只取到前 N 条（不静默）；
+ * 6. **写操作之后切视图** —— 两边都是新数据。
  *
  * 外加一条：
- * 8. **分页在本地做** —— 25 条数据能翻到第 3 页，且翻页**不发请求**。
+ * 7. **分页在本地做** —— 25 条数据能翻到第 3 页，且翻页**不发请求**。
  */
 
 /** 视图切换器（Segmented）里的某一项 */
@@ -106,7 +105,7 @@ type Workspace = {
 
 /**
  * 装好受控页面：登录态 + 菜单树 + **会分页的**项目列表 + 三个字典 + 用户列表
- * + 写接口（改的是同一份可变列表）+ AI 服务的假实现。
+ * + 写接口（改的是同一份可变列表）。
  *
  * ⚠️ 列表接口是**按 `page_no` / `page_size` 真分页**的假后端，
  *    而不是固定返回一份 —— 这样「本地分页」那条用例才有意义
@@ -222,19 +221,6 @@ async function setupWorkspace(
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify(okResponse),
-    }),
-  );
-
-  // AI 服务：会话与事件流都要有，否则浮层打不开
-  await page.route('**/ai-api/api/agent/**', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        code: 0,
-        msg: '成功',
-        data: { conversationId: 'c-project-card', title: '新对话' },
-      }),
     }),
   );
 
@@ -370,34 +356,6 @@ test.describe('项目工作台（列表 / 卡片）', () => {
     await expect(page).not.toHaveURL(/\/pm\/project/);
   });
 
-  test('卡片上的机器人：打开 AI 工作台并带上这个项目，且不进详情页', async ({
-    page,
-  }) => {
-    await setupWorkspace(page, { count: 3 });
-
-    await gotoModulePage(page, PROJECT_PAGE_PATH, tableRows(page).first());
-
-    await viewTab(page, '卡片').click();
-    await expect(page).toHaveURL(/\/pm\/project\?view=card$/);
-
-    // 点卡片标题旁的机器人
-    await projectCards(page)
-      .first()
-      .locator('[data-role="ai-discuss-button"]')
-      .click();
-
-    // AI 工作台打开了，上下文是这个项目
-    await expect(page.getByTestId('ai-workspace-panel')).toBeVisible();
-    const bar = page.locator('[data-testid="ai-context-bar"]');
-    await expect(bar).toBeVisible();
-    await expect(bar).toContainText('正在讨论项目');
-    await expect(bar).toContainText('项目 1');
-
-    // ⚠️ **没有**导航到详情页（机器人是标题链接的兄弟，不是嵌在链接里）
-    await expect(page).toHaveURL(/\/pm\/project\?view=card$/);
-    expect(page.url()).not.toContain('/pm/project/');
-  });
-
   test('项目太多（超过 1000 条）时显式提示只取到前 N 条', async ({ page }) => {
     // 后端说 1200 条，但数据集封顶 10 页 ⇒ 只取到 1000 条
     await setupWorkspace(page, { count: 1000, total: 1200 });
@@ -405,7 +363,7 @@ test.describe('项目工作台（列表 / 卡片）', () => {
     await gotoModulePage(page, PROJECT_PAGE_PATH, tableRows(page).first());
 
     // ⚠️ **上限不静默**：页面上有一条提示，文案里带着后端说的总数
-    //    （限定在**主内容区**里数 Alert —— AI 工作台的侧栏里也有自己的 Alert）
+    //    （限定在**主内容区**里数 Alert）
     const alert = mainContent(page).locator('.ant-alert');
     await expect(alert).toBeVisible();
     await expect(alert).toContainText('1200');

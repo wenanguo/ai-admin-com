@@ -412,7 +412,7 @@ test.describe('任务看板页', () => {
     // 后端一共 250 个任务,但看板只拉得回第一页(100 条)
     await setupBoardPage(page, { total: 250 });
 
-    // ⚠️ 计数只算**主内容区**里的：AI 工作台的侧栏里也有自己的 Alert
+    // ⚠️ 计数只算**主内容区**里的
     const alert = mainContent(page).locator('.ant-alert');
     await expect(alert).toHaveCount(1);
     // 提示说的是**实际发生的事**:只拉到前 100 条 + 已取消的不进看板

@@ -21,10 +21,10 @@
  * ⚠️ 取数有上限（10 页 × 100 条 = 1000 条）⇒ 被截断时页面**显式提示**，
  *    不静默（见下面的 ProjectTruncationNotice）。
  */
-import { PlusOutlined, RobotOutlined } from '@ant-design/icons';
+import { PlusOutlined } from '@ant-design/icons';
 import { type ProColumns, ProTable } from '@ant-design/pro-components';
 import { Link, useAccess } from '@umijs/max';
-import { Button, Space } from 'antd';
+import { Button } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import {
@@ -49,7 +49,6 @@ import { listUsers } from '@/services/api/system/user';
 import { filterProjects } from './filterProjects';
 import ProjectModalForm from './ProjectModalForm';
 import { ProjectTruncationNotice } from './ProjectTruncationNotice';
-import { useDiscussProject } from './useDiscussProject';
 import { useProjectDataset } from './useProjectDataset';
 
 /**
@@ -77,8 +76,6 @@ export function ProjectListView(): React.ReactElement {
     reload: dataset.reload,
   });
 
-  /** 「与 AI 讨论」：与卡片视图共用同一份实现（见 ./useDiscussProject） */
-  const discussProject = useDiscussProject();
 
   // 字典选项:表格标签(DictTag 内部也用它)与搜索下拉(valueEnum)共用,
   // useDictOptions 有模块级缓存,这里两个类型只发一次请求
@@ -128,36 +125,13 @@ export function ProjectListView(): React.ReactElement {
       /*
         项目名称是**详情页的入口**:点它进 /pm/project/:id。
         菜单里没有「项目详情」这一项(后端种子只种了列表),详情页从列表进。
-
-        ⚠️ 「与 AI 讨论」以前是**单独一列** ⇒ 表格白白多占一列宽度。
-        ⇒ 改成**项目名称后面的一个小机器人图标**,功能完全一样。
       */
-      render: (_, record) => (
-        <Space size={4}>
-          {record.id == null ? (
-            (record.name ?? '-')
-          ) : (
-            <Link to={`/pm/project/${record.id}`}>{record.name ?? '-'}</Link>
-          )}
-          {/*
-            小机器人：与 AI 讨论。
-
-            ⚠️ 它是项目名称链接的**兄弟**（不是嵌在链接里）⇒
-            点它不会顺手进详情页。
-          */}
-          <Button
-            type="link"
-            size="small"
-            data-role="ai-discuss-button"
-            icon={<RobotOutlined />}
-            title="与 AI 讨论"
-            aria-label="与 AI 讨论"
-            onClick={() => {
-              discussProject(record);
-            }}
-          />
-        </Space>
-      ),
+      render: (_, record) =>
+        record.id == null ? (
+          (record.name ?? '-')
+        ) : (
+          <Link to={`/pm/project/${record.id}`}>{record.name ?? '-'}</Link>
+        ),
     },
     {
       title: '项目编码',
@@ -286,7 +260,6 @@ export function ProjectListView(): React.ReactElement {
         search={{ labelWidth: 80 }}
         pagination={CRUD_PAGINATION}
         // 列多的时候横向滚动,不要把表头挤成竖排的一列字
-        // (内容区被右侧的 AI 工作台占掉一块,列宽被压到最小就会这样)
         scroll={{ x: 'max-content' }}
         // 错误提示由请求层统一弹,这里只需阻止 ProTable 把 rejection 重新抛出
         // (ProComponents v3 在 onRequestError 未定义时会 rethrow,产生未捕获的 promise rejection)

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 请求层的统一错误处理与提示。
  *
  * 提示走 `App.useApp()` 的实例(见 `@/utils/appMessage`):
@@ -10,10 +10,6 @@ import type { RequestConfig } from '@umijs/max';
 import { getIntl, getRequestInstance, history } from '@umijs/max';
 import { createUnauthorizedError, refreshSession } from '@/auth/session';
 import { clearAuth, getAccessToken } from '@/auth/token';
-// ⚠️ 从**叶子模块** `@/services/api/ai/base` import（不是 `.../ai/client`）：
-//    client.ts import 了 `@umijs/max` 的 request（umi 运行时），
-//    而本文件是 umi 运行时的一部分 ⇒ 从 client.ts import 会形成循环依赖。
-import { AI_API_BASE_URL } from '@/services/api/ai/base';
 import { AUTH_FREE_API_PATHS } from '@/services/http';
 import {
   createBizError,
@@ -161,8 +157,7 @@ export const errorConfig: RequestConfig = {
           throw createBizError(body);
         }
 
-        // 成功提示:非 GET 且不是登录/登出/刷新这类机制性接口,
-        // 也不包括 AI 服务(它的每次命令都带 msg,弹一次提示就成噪音了)
+        // 成功提示:非 GET 且不是登录/登出/刷新这类机制性接口
         const method = String(response?.config?.method ?? 'GET').toUpperCase();
         const url = String(response?.config?.url ?? '');
         if (
@@ -171,8 +166,7 @@ export const errorConfig: RequestConfig = {
           method !== 'GET' &&
           !url.includes('login') &&
           !url.includes('logout') &&
-          !url.includes('token/refresh') &&
-          !url.includes(AI_API_BASE_URL)
+          !url.includes('token/refresh')
         ) {
           getMessage().success(body.msg);
         }

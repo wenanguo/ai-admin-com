@@ -1,15 +1,13 @@
 /**
  * **项目卡片视图**（紧凑卡）的测试。
  *
- * 钉死七件事：
+ * 钉死六件事：
  * 1. 卡片渲染出项目名、状态标签、负责人；
- * 2. 点机器人 ⇒ 走**共享**的「与 AI 讨论」（setContext 带上这个项目的上下文），
- *    **没有**导航到详情页（机器人是标题链接的兄弟，不是嵌在链接里）；
- * 3. 筛选框输入 ⇒ 只剩匹配的项目（名称**或**编码命中即可）；
- * 4. 筛不出东西 ⇒ 显示空态（Empty），不是白屏；
- * 5. 取数被截断 ⇒ 显式提示（**文案说真话**：总数 + 已加载数）；
- * 6. 没有权限 ⇒ 新增 / 编辑 / 删除都是禁用的（**只读角色不能删项目**）；
- * 7. 编辑 / 删除那行：看不见也点不到（pointer-events），触屏设备常驻显示。
+ * 2. 筛选框输入 ⇒ 只剩匹配的项目（名称**或**编码命中即可）；
+ * 3. 筛不出东西 ⇒ 显示空态（Empty），不是白屏；
+ * 4. 取数被截断 ⇒ 显式提示（**文案说真话**：总数 + 已加载数）；
+ * 5. 没有权限 ⇒ 新增 / 编辑 / 删除都是禁用的（**只读角色不能删项目**）；
+ * 6. 编辑 / 删除那行：看不见也点不到（pointer-events），触屏设备常驻显示。
  *
  * ⚠️ browser 模式的全局视口是**手机宽**（414×896）⇒ 卡片是 `xs={24}` 一列一行，
  *    断言按窄屏写。
@@ -22,10 +20,7 @@ import { ProjectCardView } from './ProjectCardView';
 
 const mocks = vi.hoisted(() => ({
   hasPermission: vi.fn<(code: string) => boolean>(),
-  setContext: vi.fn(),
-  requestExpand: vi.fn(),
-  requestFocus: vi.fn(),
-  /** 「真的导航了」——用它证明点机器人不会顺手进详情页 */
+  /** 「真的导航了」 */
   navigate: vi.fn(),
   reload: vi.fn(),
   /** 共享数据集（卡片视图与表格视图读的是同一份） */
@@ -87,12 +82,6 @@ vi.mock('@umijs/max', () => ({
     </a>
   ),
   useAccess: () => ({ hasPermission: mocks.hasPermission }),
-  // AI 工作台 ↔ 主工作区的桥（「与 AI 讨论」用它把上下文塞进去）
-  useModel: () => ({
-    setContext: mocks.setContext,
-    requestExpand: mocks.requestExpand,
-    requestFocus: mocks.requestFocus,
-  }),
   request: vi.fn(),
 }));
 
@@ -174,35 +163,6 @@ describe('项目卡片视图', () => {
     expect(container.textContent).toContain('张三');
     // 卡片根元素带 data-project-id（e2e 靠它数卡片、与表格的行数对比）
     expect(card(container, 7)).not.toBeNull();
-  });
-
-  it('点机器人 ⇒ 走共享的「与 AI 讨论」，且不进详情页', async () => {
-    const { container } = await render(<ProjectCardView />);
-
-    const robot = card(container, 7)?.querySelector<HTMLElement>(
-      '[data-role="ai-discuss-button"]',
-    );
-    expect(robot).not.toBeNull();
-    robot?.click();
-
-    // 上下文带上**这个项目**
-    expect(mocks.setContext).toHaveBeenCalledTimes(1);
-    const context = mocks.setContext.mock.calls[0][0];
-    expect(context.kind).toBe('project');
-    expect(context.project?.id).toBe(7);
-    expect(context.project?.name).toBe('AIPM 核心项目');
-
-    // ⚠️ **没有**导航到详情页：机器人是标题链接的兄弟，不是嵌在链接里
-    expect(mocks.navigate).not.toHaveBeenCalled();
-    const link = container.querySelector<HTMLAnchorElement>(
-      'a[href="/pm/project/7"]',
-    );
-    expect(link).not.toBeNull();
-    expect(link?.querySelector('button')).toBeNull();
-
-    // 反证：点项目名（详情页入口）**会**导航 ⇒ 上面那条断言不是空的
-    link?.click();
-    expect(mocks.navigate).toHaveBeenCalledWith('/pm/project/7');
   });
 
   it('筛选框输入 ⇒ 只剩匹配的项目（名称或编码命中即可）', async () => {

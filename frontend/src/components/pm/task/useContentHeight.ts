@@ -149,7 +149,7 @@ export function useContentHeight<T extends HTMLElement>(options?: {
       return undefined;
     }
     measure();
-    // 内容区尺寸变了（窗口缩放、AI 工作台收放）⇒ 重新量
+    // 内容区尺寸变了（窗口缩放、侧栏收放）⇒ 重新量
     const observer = new ResizeObserver(() => measure());
     observer.observe(scrollParent);
     observer.observe(element);

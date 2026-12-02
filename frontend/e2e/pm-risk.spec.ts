@@ -477,7 +477,7 @@ test.describe('风险登记册页', () => {
 
     // 上限**不静默**:页面上有一条提示说清侧载盖了什么
     // (热力图那一条不在 —— 风险没截断)
-    // ⚠️ 计数只算**主内容区**里的：AI 工作台的侧栏里也有自己的 Alert
+    // ⚠️ 计数只算**主内容区**里的
     const alerts = mainContent(page).locator('.ant-alert');
     await expect(alerts).toHaveCount(1);
     await expect(alerts.first()).toContainText('后端一次最多给 100 个');

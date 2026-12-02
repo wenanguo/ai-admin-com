@@ -22,11 +22,8 @@ import {
   OfflineBanner,
   VersionDropdown,
 } from '@/components';
-import { AiWorkspaceShell } from '@/components/ai-workspace/AiWorkspaceShell';
 import type { BackendMenu } from '@/menu/adapter';
 import {
-  AI_ADMIN_MENU_PATH,
-  buildAiAdminMenuItem,
   buildHomeMenuItem,
   buildMenuItems,
   collectPaths,
@@ -112,7 +109,7 @@ export async function getInitialState(): Promise<
  *
  * ⚠️ 为什么不用 ProLayout 自带的浮动齿轮：
  * 那个把手是 `SettingDrawer` 内部渲染的 `position: fixed` 元素，
- * **贴视口右边缘** ⇒ 会被右侧常驻的 AI 工作台面板盖住 ⇒ 用户开不了设置。
+ * **贴视口右边缘** ⇒ 在窄屏上会盖住别的浮层 ⇒ 用户开不了设置。
  * 而且那个抽屉 `closable: false`，**唯一的关闭入口就是那个把手**
  * ⇒ 所以这个按钮必须是**切换**，不能只“开”。
  */
@@ -219,24 +216,7 @@ export const layout: RunTimeLayoutConfig = ({
        *    就会出现两个「首页」⇒ 所以先查一下后端菜单里有没有。
        */
       const hasHome = items.some((item) => item.path === HOME_MENU_PATH);
-      /*
-       * 「AI 管理」也是**前端自有**的菜单项（issue #124）。
-       *
-       * ⚠️ 后端下发的菜单里**没有**它（AiAdmin 是另一个仓 ⇒ 改它要单独提 PR）
-       *    ⇒ 与「首页」一样，前端自己加。
-       *
-       * ⚠️ **只有 admin 加** ⇒ 普通用户的侧边栏里看不到这个入口
-       *    （页面的路由也挂了 `access: 'canAdmin'` ⇒ 两道闸门）。
-       */
-      const canAdmin = Boolean(initialState?.currentUser?.is_superuser);
-      const hasAiAdmin = items.some((item) => item.path === AI_ADMIN_MENU_PATH);
-      const withAiAdmin =
-        canAdmin && !hasAiAdmin
-          ? [...items, buildAiAdminMenuItem(routeIcons)]
-          : items;
-      return hasHome
-        ? withAiAdmin
-        : [buildHomeMenuItem(routeIcons), ...withAiAdmin];
+      return hasHome ? items : [buildHomeMenuItem(routeIcons), ...items];
     },
     actionsRender: () => {
       // `locale: false` opts out of the language switcher. ProLayout's own
@@ -251,8 +231,7 @@ export const layout: RunTimeLayoutConfig = ({
 
           ⚠️ 为什么不用 ProLayout 自带的那个浮动齿轮：
           它是 `SettingDrawer` 内部渲染的一个 `position: fixed` 的把手，
-          **贴视口右边缘**（实测 48×48，x=1872、y=240）⇒ 会被右侧常驻的
-          AI 工作台面板（400px 宽，也是 `position: fixed`）**整个盖住**，
+          **贴视口右边缘**（实测 48×48，x=1872、y=240）⇒ 窄屏上会盖住别的浮层，
           用户就再也开不了「布局与主题」了。
 
           ⇒ 隐藏那个浮动把手（见 `global.less`），改成顶栏里的这个按钮。
@@ -294,8 +273,8 @@ export const layout: RunTimeLayoutConfig = ({
       内容区是 `display: flex` 的**一列**（里面只有主内容那一格）
       ⇒ `footerRender` 渲染出来的东西会变成内容区的另一个 flex 子项，
       被挤到主内容下面去（而不是跟在内容后面）。
-      ⇒ 页脚改由 AI 工作台那个外壳渲染在**主内容那一格里面**
-      （见 `AiWorkspaceShell`）—— 跟着内容一起滚，位置和以前一样。
+      ⇒ 页脚改由 `childrenRender` 渲染在**主内容那一格里面**
+      —— 跟着内容一起滚，位置和以前一样。
     */
     footerRender: () => null,
     onPageChange: () => {
@@ -352,13 +331,34 @@ export const layout: RunTimeLayoutConfig = ({
       return (
         <>
           {/*
-            AI 工作台：右下角一个按钮，点开是**浮在内容之上**的面板。
+            **主内容格**：内容区（`.ant-pro-layout-content`）里唯一的那一格。
 
-            ⚠️ 不是内容区里的固定列（那样它会变成「贴在中间内容上的一块浮板」，
-            还会把主内容挤掉 400px）⇒ 浮层是 `position: fixed`，
-            **不占布局宽度** ⇒ 表格不再被挤窄。
+            ⚠️ 内容区是 `display: flex` 的一列、`overflow: hidden` ⇒
+            **滚动交给这一格**（否则页面会滚 ⇒ 两条滚动条）。
+            ⚠️ 内边距也在这一格 ⇒ 否则主内容会贴着视口边缘。
           */}
-          <AiWorkspaceShell footer={<Footer />}>{children}</AiWorkspaceShell>
+          <div
+            data-testid="app-content"
+            style={{
+              width: '100%',
+              height: '100%',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              padding: '16px 18px',
+            }}
+          >
+            {children}
+            {/*
+              页脚。
+
+              ⚠️ 为什么不用 ProLayout 的 `footerRender`：它渲染出来的东西是
+              **内容区的另一个 flex 子项** ⇒ 在「内容区 = 纵向 flex 列」的结构里，
+              它会被挤到内容下面去。
+              ⇒ 放回主内容那一格，跟着内容一起滚（位置和以前一样：在页面内容下面）。
+            */}
+            <Footer />
+          </div>
           <SettingDrawer
             disableUrlParams
             enableDarkTheme

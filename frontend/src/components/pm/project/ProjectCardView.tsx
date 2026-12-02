@@ -14,19 +14,17 @@
  *
  * ```
  * ┌──────────────────────────────┐
- * │ AIPM 核心项目           🤖    │  名称（进详情页）+ 机器人（与 AI 讨论）
+ * │ AIPM 核心项目                 │  名称（进详情页）
  * │ 规划中 · 高 · 张三 · 2026-12-31 │  状态 · 优先级 · 负责人 · 计划截止（缺失显示 `-`）
  * └──────────────────────────────┘
  * ```
- *
- * ⚠️ **机器人是标题链接的兄弟**（不是嵌在链接里）⇒ 点它不会顺手进详情页。
  *
  * ## 筛选行
  *
  * 卡片没有天然分组（看板按状态分列）⇒ 卡片视图**自带**一个精简筛选行
  * （名称/编码 + 状态 + 优先级），筛的是**同一份数据集**。
  */
-import { PlusOutlined, RobotOutlined } from '@ant-design/icons';
+import { PlusOutlined } from '@ant-design/icons';
 import { Link, useAccess } from '@umijs/max';
 import {
   Button,
@@ -56,7 +54,6 @@ import {
 import { filterProjects } from './filterProjects';
 import ProjectModalForm from './ProjectModalForm';
 import { ProjectTruncationNotice } from './ProjectTruncationNotice';
-import { useDiscussProject } from './useDiscussProject';
 import { useProjectDataset } from './useProjectDataset';
 
 /**
@@ -83,7 +80,7 @@ function matchesKeyword(project: ProjectOut, keyword: string): boolean {
 /**
  * 项目卡片视图。
  *
- * 与表格视图同款：同一份数据集、同一套 CRUD、同一套字典、同一个「与 AI 讨论」实现。
+ * 与表格视图同款：同一份数据集、同一套 CRUD、同一套字典。
  */
 export function ProjectCardView(): React.ReactElement {
   const access = useAccess();
@@ -103,8 +100,6 @@ export function ProjectCardView(): React.ReactElement {
     reload: dataset.reload,
   });
 
-  /** 「与 AI 讨论」：与表格视图共用同一份实现（见 ./useDiscussProject） */
-  const discussProject = useDiscussProject();
 
   // 字典选项：与表格共用同一套字典 ⇒ 标签与筛选项的文案一致
   const { options: statusOptions } = useDictOptions('module_pm_project_status');
@@ -236,23 +231,6 @@ export function ProjectCardView(): React.ReactElement {
                       {project.name ?? '-'}
                     </Link>
                   )
-                }
-                /*
-                  机器人在**卡片头右侧**（与标题链接是兄弟节点,不是嵌在链接里）
-                  ⇒ 点它不会顺手进详情页。
-                */
-                extra={
-                  <Button
-                    type="text"
-                    size="small"
-                    data-role="ai-discuss-button"
-                    icon={<RobotOutlined />}
-                    title="与 AI 讨论"
-                    aria-label="与 AI 讨论"
-                    onClick={() => {
-                      discussProject(project);
-                    }}
-                  />
                 }
               >
                 <div className="flex flex-col gap-2">

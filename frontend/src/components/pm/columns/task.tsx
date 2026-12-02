@@ -23,12 +23,10 @@
  *
  * ⚠️ **操作列不在这里**：它要页面的 `onEdit` / `onDelete` ⇒ 由页面追加。
  */
-import { CommentOutlined } from '@ant-design/icons';
 import type {
   ProColumns,
   ProFieldValueEnumType,
 } from '@ant-design/pro-components';
-import { Button } from 'antd';
 import { DictTag } from '@/components/pm/DictTag';
 import type { TaskOut } from '@/services/api/pm/task';
 import { listUsers } from '@/services/api/system/user';
@@ -53,13 +51,6 @@ export interface TaskColumnsOptions {
   projectNames?: Map<number, string>;
   /** 里程碑 id → 里程碑名（侧载映射，响应里没有 milestone_by） */
   milestoneNames?: Map<number, string>;
-  /**
-   * 「与 AI 讨论」的回调。
-   *
-   * ⚠️ **给了才有那一列**：详情页的项目任务里不重复提供讨论入口
-   *    （讨论对象就是当前项目 ⇒ 没有意义）。
-   */
-  onDiscuss?: (record: TaskOut) => void;
   /**
    * 隐藏「所属项目」列。
    *
@@ -93,38 +84,12 @@ export function taskColumns(
     projectOptions,
     projectNames,
     milestoneNames,
-    onDiscuss,
     hideProject,
   } = options;
 
   const columns: ProColumns<TaskOut>[] = [
     { title: 'ID', dataIndex: 'id', width: 80, search: false },
   ];
-
-  if (onDiscuss) {
-    columns.push({
-      /**
-       * 「与 AI 讨论」入口。
-       *
-       * ⚠️ 放在**操作列前面**、单独一列：讨论**不改数据** ⇒ 不该跟
-       *    「编辑/删除」挤在一起（那两个是有破坏性的）。
-       */
-      title: '与 AI 讨论',
-      dataIndex: 'id',
-      width: 110,
-      search: false,
-      render: (_, record) => (
-        <Button
-          type="link"
-          size="small"
-          icon={<CommentOutlined />}
-          onClick={() => onDiscuss(record)}
-        >
-          讨论
-        </Button>
-      ),
-    });
-  }
 
   columns.push({
     title: '任务标题',

@@ -40,8 +40,6 @@ const MILESTONE_LIST_URL = `**/api/v1${PM_MILESTONE_PREFIX}/list**`;
 const DICT_DATA_URL = '**/api/v1/system/dict/data/info/**';
 /** 列表页「负责人」的远程搜索用(不拦的话会打到真实后端并 401) */
 const USER_LIST_URL = '**/api/v1/system/user/list**';
-/** AI 工作台的会话接口(同样不拦) */
-const AI_API_URL = '**/ai-api/api/**';
 
 /**
  * PM 菜单树里的甘特菜单(type=2)+ 一个按钮权限节点(type=3)。
@@ -266,14 +264,6 @@ async function setupGanttPage(
       }),
     }),
   );
-  await page.route(AI_API_URL, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ code: 0, msg: 'ok', data: [], success: true }),
-    }),
-  );
-
   await gotoModulePage(
     page,
     GANTT_PAGE_PATH,
@@ -360,7 +350,7 @@ test.describe('任务甘特页', () => {
       taskList: listEnvelope(datedTasks, 250),
     });
 
-    // ⚠️ 计数只算**主内容区**里的:AI 工作台的侧栏里也有自己的 Alert
+    // ⚠️ 计数只算**主内容区**里的
     // (窄时间轴的提示是 warning 级的,这里只数 info 级的这两条)
     const alert = mainContent(page).locator('.ant-alert-info');
     await expect(alert).toHaveCount(1);
@@ -677,7 +667,7 @@ test.describe('甘特拖拽写回', () => {
     // 内容区(自己滚的那一层)不该有溢出 ⇒ 页面不滚
     const overflow = await page.evaluate(() => {
       const area = document.querySelector(
-        '[data-testid="ai-workspace-content"]',
+        '[data-testid="app-content"]',
       ) as HTMLElement | null;
       if (!area) return null;
       return area.scrollHeight - area.clientHeight;

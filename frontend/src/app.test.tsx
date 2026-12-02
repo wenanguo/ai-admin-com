@@ -32,7 +32,7 @@ vi.mock('@umijs/max', () => ({
 
 vi.mock('@/auth/session', () => ({
   fetchCurrentUser: (...args: unknown[]) => mockFetchCurrentUser(...args),
-  // ⚠️ AI 事件流在 401 时会调它（`src/services/api/ai/sse.ts`）⇒ 这里要补上，
+  // ⚠️ 共享请求层在 401 时会调它（`src/requestErrorConfig.ts`）⇒ 这里要补上，
   //    否则 ESM 命名导入会直接报错（整个测试文件都加载不了）。
   refreshSession: vi.fn(async () => 'access-1'),
 }));
@@ -56,24 +56,9 @@ vi.mock('@ant-design/pro-components', () => ({
 
 vi.mock('@ant-design/icons', () => ({
   LinkOutlined: () => null,
-  // ⚠️ AI 工作台的布局外壳也用这两个图标（右下角的机器人按钮与面板里的图标）——
-  // 少了任何一个，这个 mock 就会让整个模块导入失败。
-  RobotOutlined: () => null,
   // 顶栏的「设置」按钮（布局与主题）。
   SettingOutlined: () => null,
   CloseOutlined: () => null,
-  // AI 工作台头部左边的「全宽页」按钮。
-  FullscreenOutlined: () => null,
-  // 输入区左下角那两个图标（图片 / 表情）。
-  PictureOutlined: () => null,
-  SmileOutlined: () => null,
-  // 「当前讨论」条上的「结束讨论」按钮。
-  CloseCircleOutlined: () => null,
-  // 宽版对话里「意图卡片」按钮的展开/收起箭头。
-  DownOutlined: () => null,
-  UpOutlined: () => null,
-  // 宽版模型条上那个「为什么只显示当前模型」的 ⓘ。
-  InfoCircleOutlined: () => null,
 }));
 
 vi.mock('./requestErrorConfig', () => ({
