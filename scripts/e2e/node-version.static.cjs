@@ -152,8 +152,8 @@ console.log('① CI workflow 的 Node 版本');
 // ───────────────────────────── ② engines 声明 ─────────────────────────────
 console.log('② package.json / package-lock.json 的 engines');
 {
-  const manifests = ['package.json', 'frontend/package.json', 'backend/ai/package.json', 'dsh/package.json'];
-  const locks = ['package-lock.json', 'frontend/package-lock.json', 'backend/ai/package-lock.json', 'dsh/package-lock.json'];
+  const manifests = ['package.json', 'frontend/package.json', 'dsh/package.json'];
+  const locks = ['package-lock.json', 'frontend/package-lock.json', 'dsh/package-lock.json'];
 
   for (const rel of manifests) {
     const pkg = readJson(rel);
@@ -172,11 +172,7 @@ console.log('② package.json / package-lock.json 的 engines');
 // ───────────────────────────── ③ 镜像基础镜像 ─────────────────────────────
 console.log('③ Dockerfile 的 NODE_VERSION');
 {
-  const dockerfiles = [
-    'backend/ai/Dockerfile',
-    'docker/web/Dockerfile',
-    'backend/ai/examples/reading-notes/Dockerfile',
-  ];
+  const dockerfiles = ['docker/web/Dockerfile', 'dsh/Dockerfile'];
   for (const rel of dockerfiles) {
     const text = read(rel);
     check(
@@ -206,7 +202,7 @@ console.log('⑤ 依赖树不因升 Node 而变');
   if (!baseRef) {
     console.log('  ⚠ 找不到基线分支（git 历史不可用）⇒ 跳过本项（只警告，不失败）');
   } else {
-    const locks = ['package-lock.json', 'frontend/package-lock.json', 'backend/ai/package-lock.json'];
+    const locks = ['package-lock.json', 'frontend/package-lock.json'];
     for (const rel of locks) {
       const baseText = gitShow(baseRef, rel);
       if (baseText === null) {

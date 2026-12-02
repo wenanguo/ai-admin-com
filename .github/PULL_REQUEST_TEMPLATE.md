@@ -20,19 +20,21 @@ Closes #<issue 号>
 
 ```bash
 # 例：
-# cd backend/ai && npx vitest run
-# cd frontend && npx vitest run src/components/ai-workspace
+# npm --prefix frontend run test
+# node scripts/e2e/compose.static.cjs
 ```
 
 - [ ] 我本地跑过上面的命令，结果贴在下面对话里
 
 ## 影响面
 
-<!-- 改到了哪些目录和模块；有没有跨仓（backend/ai 与 frontend 是同一个仓，AiAdmin 是另一个仓）。 -->
+<!-- 改到了哪些目录和模块；有没有跨仓（frontend/ 与 scripts/ 与 docker/ 在同一个仓，AiAdmin 是另一个仓）。 -->
 
 - [ ] 只改了 `frontend/`
-- [ ] 只改了 `backend/ai/`
-- [ ] 两个都改了
+- [ ] 只改了 `scripts/`
+- [ ] 只改了 `docker/`
+- [ ] 只改了 `.github/`
+- [ ] 改了仓根配置（`package.json` / `docker-compose` 等）
 - [ ] 涉及 `AiAdmin`（另一个仓，需要在那边单独提 PR）
 
 ## 高风险

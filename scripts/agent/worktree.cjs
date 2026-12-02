@@ -122,7 +122,7 @@ function listWorktrees() {
 
 /** 把主 checkout 的 node_modules 用 junction 接进工作区。 */
 function linkDependencies(target) {
-  const deps = ['frontend', 'backend/ai'];
+  const deps = ['frontend', 'dsh'];
   for (const dep of deps) {
     const source = path.join(repoRoot, dep, 'node_modules');
     const destination = path.join(target, dep, 'node_modules');
@@ -303,7 +303,7 @@ switch (command) {
     }
 
     // ⚠️ 先删 junction（不然 `git worktree remove` 会把主仓的 node_modules 删掉！）
-    for (const dep of ['frontend', 'backend/ai']) {
+    for (const dep of ['frontend', 'dsh']) {
       const link = path.join(target, dep, 'node_modules');
       if (fs.existsSync(link) && fs.lstatSync(link).isSymbolicLink()) {
         fs.unlinkSync(link);

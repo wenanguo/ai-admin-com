@@ -58,12 +58,10 @@ node_modules
 #    `docs/legacy/ant-design-pro/cheatsheet.en-US.md` / `...zh-CN.md`
 #    （utoopack 的 `*.md` loader）⇒ 排掉它 ⇒ 镜像里构建直接报
 #    "Module not found: Can't resolve '../../../docs/legacy/ant-design-pro/cheatsheet.en-US.md'"。
-# ⚠️ **backend/ 不能整目录排掉**：AI 服务的镜像（`backend/ai/Dockerfile`）要从
-#    这里取 `package.json` / `src` / `prisma` / `.pi`（技能）⇒ 整目录排掉 ⇒
-#    镜像构建直接失败（找不到 package.json）。
-#    只排掉 AI 服务用不到的东西（依赖与产物已由 **/node_modules、**/dist 排掉）。
-backend/ai/spike
-backend/ai/docs
+# ⚠️ **backend/ 现在可以整目录排掉**（v2.0 · issue #238）：AI 服务已删 ⇒
+#    镜像不再从这儿取任何东西 ⇒ 剩下的 `backend/prisma-legacy/`（冻结存档）
+#    也不该进构建上下文。
+backend/
 frontend/cloudflare-worker/
 frontend/e2e/
 frontend/tests/

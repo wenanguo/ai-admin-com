@@ -4,19 +4,19 @@
  * ## 它验什么（= issue #40 的验收标准）
  *
  *   1. `docker compose config` 校验通过
- *   2. `up -d --build` ⇒ web + ai 两个容器都 **healthy**
+ *   2. `up -d --build` ⇒ web 容器 **healthy**
  *   3. `GET /` ⇒ 前端页面（不是 nginx 默认页）
  *   4. `GET /api/v1/ping` ⇒ 到达上游时**路径原样**（证明 nginx **没有 rewrite**）
- *   5. `GET /ai-api/health` ⇒ AI 服务的健康 JSON（证明**前缀被去掉**）
- *   6. `GET /ai-api/api/agent/x/events` ⇒ 能到 AI 服务（不是 404/502）
- *   7. AI 服务端口**只绑 127.0.0.1**；web 端口才是对外入口
+ *   5. web 端口是对外**唯一**入口
+ *
+ * ⚠️ **v2.0（issue #238）**：AI 服务已删 ⇒ 那几条「AI 服务路由」的断言一并作废。
  *
  * ## 用法
  *
  *   node scripts/e2e/compose.cjs
  *
  * 环境变量：
- *   WEB_PORT / AI_PORT  端口（默认 8080 / 3100）
+ *   WEB_PORT           端口（默认 8080）
  *   SKIP_BUILD=1        跳过构建（用已有镜像）
  *
  * ⚠️ **不读 `docker/.env`**：脚本自己写一份**假值** env 文件传给 compose
@@ -30,7 +30,6 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const WEB_PORT = Number(process.env.WEB_PORT || 8080);
-const AI_PORT = Number(process.env.AI_PORT || 3100);
 const BASE = `http://127.0.0.1:${WEB_PORT}`;
 
 /** compose 的两个文件：主编排 + 验收夹具（AiAdmin 桩）。 */
@@ -102,14 +101,9 @@ async function main() {
 		[
 			'# 验收用的假值（真值在 docker/.env；这里**故意不用**它）',
 			'WEB_PORT=8080',
-			'AI_PORT=3100',
 			'AIADMIN_PROXY_TARGET=http://aiadmin-stub:80',
 			'AIADMIN_BASE_URL=https://www.pmdict.cn/api/v1',
 			'AIADMIN_MCP_URL=',
-			'DATABASE_URL=mysql://e2e:e2e@127.0.0.1:3306/e2e',
-			'MINIMAX_CN_API_KEY=e2e-dummy-key',
-			'AI_MODEL=minimax-cn/MiniMax-M3.1-Flash',
-			'ALLOWED_ORIGINS=http://localhost:8080,http://127.0.0.1:8080',
 			'',
 		].join('\n'),
 	);
@@ -135,13 +129,13 @@ async function main() {
 			console.log('  · SKIP_BUILD=1 ⇒ 跳过构建');
 			run('docker', composeArgs(['up', '-d']));
 		} else {
-			console.log('  · 构建两个镜像（要几分钟）…');
+			console.log('  · 构建镜像（要几分钟）…');
 			run('docker', composeArgs(['up', '-d', '--build']));
 		}
 		console.log('  ✓ 容器已起');
 
 		// ─────────────────────── 4. 等 healthy ───────────────────────
-		console.log('\n[3] 等两个容器 healthy');
+		console.log('\n[3] 等容器 healthy');
 		/** 某服务的容器 id。 */
 		const containerId = (service) => run('docker', composeArgs(['ps', '-q', service]));
 		/** 某服务的健康状态。 */
@@ -155,17 +149,14 @@ async function main() {
 		let healthy = false;
 		for (let i = 0; i < 90; i += 1) {
 			const web = healthOf('web');
-			const ai = healthOf('ai');
-			if (web === 'healthy' && ai === 'healthy') {
+			if (web === 'healthy') {
 				healthy = true;
 				break;
 			}
 			await new Promise((r) => setTimeout(r, 2000));
 		}
 		check('web 容器 healthy', healthOf('web') === 'healthy', healthOf('web'));
-		check('ai 容器 healthy', healthOf('ai') === 'healthy', healthOf('ai'));
 		if (!healthy) {
-			console.error(run('docker', composeArgs(['logs', '--tail', '80', 'ai'])));
 			console.error(run('docker', composeArgs(['logs', '--tail', '80', 'web'])));
 			return 1;
 		}
@@ -197,37 +188,9 @@ async function main() {
 			`上游收到：${api.body.trim().slice(0, 120)}`,
 		);
 
-		// 5.4 /ai-api/ **去前缀**
-		const aiHealth = await get('/ai-api/health');
-		check('GET /ai-api/health ⇒ 200', aiHealth.status === 200, `status=${aiHealth.status}`);
-		let aiHealthJson = null;
-		try {
-			aiHealthJson = JSON.parse(aiHealth.body);
-		} catch {
-			/* 留给下面的断言报错 */
-		}
-		check(
-			'GET /ai-api/health ⇒ 是 AI 服务的健康 JSON（前缀已去掉）',
-			Boolean(aiHealthJson) && typeof aiHealthJson.status === 'string',
-			aiHealth.body.slice(0, 160),
-		);
-
-		// 5.5 AI 的事件流路由能到 AI 服务（要 token ⇒ 401 也算「到了」）
-		const sse = await get('/ai-api/api/agent/e2e/events');
-		check(
-			'GET /ai-api/api/agent/:id/events ⇒ 到 AI 服务（不是 404/502）',
-			sse.status !== 404 && sse.status !== 502,
-			`status=${sse.status}`,
-		);
 
 		// ─────────────────────── 6. 端口边界 ───────────────────────
 		console.log('\n[5] 端口边界');
-		const aiPort = tryRun('docker', composeArgs(['port', 'ai', '3100']));
-		check(
-			'AI 服务只绑 127.0.0.1',
-			aiPort.status === 0 && aiPort.stdout.startsWith('127.0.0.1:'),
-			aiPort.stdout || aiPort.stderr,
-		);
 		const webPort = tryRun('docker', composeArgs(['port', 'web', '80']));
 		check(
 			'web（唯一入口）对宿主暴露',

@@ -45,22 +45,16 @@ const compose = read('docker/docker-compose.yaml');
 containsAll(
 	compose,
 	[
-		// 两个服务
+		// 一个服务
 		'\n  web:',
-		'\n  ai:',
 		// 镜像与构建
 		'image: ai-admin-web:latest',
-		'image: ai-admin-ai:latest',
 		'dockerfile: docker/web/Dockerfile',
-		'dockerfile: backend/ai/Dockerfile',
-		// 端口：web 是唯一入口；ai 只绑回环
+		// 端口：web 是唯一入口
 		'"${WEB_PORT:-8080}:80"',
-		'"127.0.0.1:${AI_PORT:-3100}:3100"',
 		// 路由口径
 		'AIADMIN_PROXY_TARGET:',
-		'AI_UPSTREAM: "ai:3100"',
-		// 依赖与网络
-		'condition: service_healthy',
+		// 网络
 		'networks:',
 		'- aiadmin',
 		// 运维三件套
@@ -72,16 +66,8 @@ containsAll(
 		'max-file: "3"',
 		// 健康检查
 		'/healthz',
-		'/health',
 	],
-	'两个服务 + 镜像/构建 + 端口 + 三条路由的变量 + 网络 + 限制/日志/重启/健康检查',
-);
-// ⚠️ AI 服务**不能**暴露到 0.0.0.0 ⇒ 端口必须绑回环
-const aiPortLine = compose.split(/\r?\n/).find((l) => l.includes('${AI_PORT')) || '';
-check(
-	'AI 服务的端口只绑 127.0.0.1',
-	aiPortLine.includes('127.0.0.1:') && !/^\s*-\s*"\$\{AI_PORT/.test(aiPortLine),
-	aiPortLine.trim(),
+	'一个服务 + 镜像/构建 + 端口 + 路由变量 + 网络 + 限制/日志/重启/健康检查',
 );
 // ⚠️ 凭据不许硬编码在编排里（只走环境变量）
 const hardcodedSecret = compose
@@ -91,23 +77,19 @@ const hardcodedSecret = compose
 check('编排里没有硬编码的凭据', hardcodedSecret.length === 0, hardcodedSecret.join(' | '));
 
 // ───────────────────────────── nginx 模板（代理部分）────────────────────────────
-console.log('\ndocker/web/templates/default.conf.template（三条路由）');
+console.log('\ndocker/web/templates/default.conf.template（两条路由）');
 const tpl = read('docker/web/templates/default.conf.template');
 containsAll(
 	tpl,
 	[
 		'location /api/',
-		'location /ai-api/',
 		'location /',
 		'proxy_pass ${AIADMIN_PROXY_TARGET};',
-		'proxy_pass http://${AI_UPSTREAM}/;',
 		'try_files $uri /index.html;',
-		// SSE
+		// 业务接口不缓存
 		'proxy_buffering off;',
-		'proxy_read_timeout  3600s;',
-		'proxy_set_header Connection        "";',
 	],
-	'静态 + /api/（不 rewrite）+ /ai-api/（去前缀）+ SPA fallback + SSE 不缓冲',
+	'静态 + /api/（不 rewrite）+ SPA fallback',
 );
 /**
  * 取出一个 location 块（按缩进配对大括号 ⇒ 不会被 `${...}` 里的括号骗到）。
@@ -135,13 +117,6 @@ check(
 		!/proxy_pass\s+\$\{AIADMIN_PROXY_TARGET\}\s*\//.test(apiProxy),
 	apiProxy.replace(/\s+/g, ' ').slice(0, 200),
 );
-// ⚠️ `/ai-api/` 的 proxy_pass **必须带 `/`** ⇒ nginx 才会把匹配到的前缀替换成 `/`
-const aiApiProxy = locationBlock(tpl, '/ai-api/');
-check(
-	'/ai-api/ 的 proxy_pass 带 /（去前缀）',
-	/proxy_pass\s+http:\/\/\$\{AI_UPSTREAM\}\/;/.test(aiApiProxy),
-	aiApiProxy.replace(/\s+/g, ' ').slice(0, 200),
-);
 // ⚠️ 每个自带 add_header 的 location 都要 include 安全头片段
 const addHeaderCount = (tpl.match(/add_header/g) || []).length;
 const includeCount = (tpl.match(/include\s+\/etc\/nginx\/snippets\/security-headers\.conf;/g) || []).length;
@@ -154,8 +129,8 @@ check(
 const dockerfile = read('docker/web/Dockerfile');
 containsAll(
 	dockerfile,
-	['AIADMIN_PROXY_TARGET=https://www.pmdict.cn', 'AI_UPSTREAM=127.0.0.1:3100'],
-	'两个占位符在镜像里都有 ENV 默认值',
+	['AIADMIN_PROXY_TARGET=https://www.pmdict.cn'],
+	'占位符在镜像里都有 ENV 默认值',
 );
 
 // ───────────────────────────── docker/.env.example ─────────────────────────────
@@ -165,28 +140,18 @@ containsAll(
 	envExample,
 	[
 		'WEB_PORT=',
-		'AI_PORT=',
 		'AIADMIN_PROXY_TARGET=',
 		'AIADMIN_BASE_URL=',
 		'AIADMIN_MCP_URL=',
-		'DATABASE_URL=',
-		'MINIMAX_CN_API_KEY=',
-		'AI_MODEL=',
-		'ALLOWED_ORIGINS=',
 	],
-	'9 个变量齐全',
+	'4 个变量齐全',
 );
-// ⚠️ 不许有真值：key 与口令必须是空的/占位
+// ⚠️ 不许有真值：MCP 地址必须是空的/占位
 const realLooking = envExample
 	.split(/\r?\n/)
 	.filter((l) => /^\s*(MINIMAX_CN_API_KEY|AIADMIN_MCP_URL)\s*=\s*\S+/.test(l))
 	.filter((l) => !/=\s*$/.test(l));
-check('模型 key / MCP 地址都是空占位', realLooking.length === 0, realLooking.join(' | '));
-check(
-	'DATABASE_URL 用占位口令',
-	/DATABASE_URL=mysql:\/\/USER:PASSWORD@HOST:3306\/aipm/.test(envExample),
-	'DATABASE_URL 不是占位形式',
-);
+check('MCP 地址都是空占位', realLooking.length === 0, realLooking.join(' | '));
 
 // ───────────────────────────── docker/.env 不入库 ─────────────────────────────
 console.log('\ndocker/.env（真值文件）');
@@ -220,34 +185,20 @@ containsAll(
 		// 环境变量清单（每个变量干什么 + 示例 + 是不是凭据）
 		'## 3. 环境变量清单',
 		'WEB_PORT',
-		'AI_PORT',
 		'AIADMIN_PROXY_TARGET',
 		'AIADMIN_BASE_URL',
 		'AIADMIN_MCP_URL',
-		'DATABASE_URL',
-		'MINIMAX_CN_API_KEY',
-		'AI_MODEL',
-		'ALLOWED_ORIGINS',
 		// 启动步骤 + 访问地址
 		'## 4. 启动步骤',
 		'cp docker/.env.example docker/.env',
 		'## 5. 常见故障与排查',
-		// 三层分工
+		// 两层分工
 		'前端静态站',
-		'AI 服务',
 		'AiAdmin 后端',
 		// 凭据处理
 		'凭据从哪来',
-		'.ai/auth.json',
-		// 上线前置
-		'上线前置',
-		'migrate deploy',
 		// 已知坑（关键词）
-		'0.0.0.0',
 		'proxy_buffering',
-		'cwd 相对',
-		'/ai-api/',
-		'ENVIRONMENT',
 	],
 	'目录结构 / 环境变量清单 / 启动步骤 / 访问地址 / 常见故障 / 三层分工 / 凭据处理 / 上线前置 / 已知坑',
 );
