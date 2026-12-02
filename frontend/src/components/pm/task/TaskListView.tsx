@@ -45,9 +45,11 @@ import type {
 import { createTask, deleteTasks, updateTask } from '@/services/api/pm/task';
 import { filterTasks } from './filterTasks';
 import TaskModalForm from './TaskModalForm';
+import { TaskToolbar } from './TaskToolbar';
 import { useContentHeight } from './useContentHeight';
 import { useTableBodyHeight } from './useTableBodyHeight';
 import { useTaskDataset } from './useTaskDataset';
+import { useTaskFilters } from './useTaskFilters';
 
 /** 任务列表界面的 props。 */
 export interface TaskListViewProps {
@@ -76,6 +78,13 @@ export function TaskListView({
   projectId,
 }: TaskListViewProps): React.ReactElement {
   const access = useAccess();
+
+  /*
+    **搜索与筛选的状态**（工具栏上的搜索框 + 筛选面板）。
+    ⚠️ 关键词与筛选条件各有「草稿 / 已生效」两段：
+    点「查询」/ 回车才应用关键词，点「确定」才应用筛选条件 ⇒ 见 ./useTaskFilters。
+  */
+  const filters = useTaskFilters();
 
   /*
     **共享任务数据集** —— 与看板/甘特用的是同一份数据。
@@ -279,9 +288,18 @@ export function TaskListView({
           数据集变了（写操作后重新取数、看板拖拽改状态）⇒ ProTable 重跑
           一次本地切片 ⇒ 表格立刻是新的。
           ⚠️ 它不在可搜索字段的白名单里 ⇒ 不会被当成筛选条件（见 filterTasks）。
+
+          ⚠️ **已生效的筛选条件也走这里**（`filters.params`）：
+          ProTable 会把 `params` 合并进 `request` 的入参 ⇒ `requestLocal` 拿到的
+          就是 `title` / `status_code` … ⇒ **筛选语义完全由 filterTasks 决定**
+          ⇒ 与改造前完全一致（不多一套筛选逻辑）。
         */
-        params={{ __v: dataset.dataUpdatedAt }}
-        search={{ labelWidth: 80 }}
+        params={{ ...filters.params, __v: dataset.dataUpdatedAt }}
+        /*
+          ⚠️ **关掉 ProTable 自带的搜索表单**：搜索与筛选都收进工具栏
+          （搜索框 + 「查询」+ 「筛选」面板）⇒ 不要那一整块表单。
+        */
+        search={false}
         pagination={CRUD_PAGINATION}
         /*
           ⚠️ **载入期间不显示「暂无数据」**（issue #66）：
@@ -315,7 +333,24 @@ export function TaskListView({
           /*
             ⚠️ 看板/甘特的入口**不在这里了** —— 它们现在是**同一个页面**的
             另外两种视图（顶上的 Segmented 切）。
+
+            搜索框 + 「查询」+ 「筛选」都收在这里（见 ./TaskToolbar）。
           */
+          <TaskToolbar
+            key="toolbar"
+            keyword={filters.keyword}
+            onKeywordChange={filters.setKeyword}
+            onQuery={filters.query}
+            onClearKeyword={filters.clearKeyword}
+            draft={filters.draft}
+            onDraftChange={filters.setDraft}
+            onApplyFilters={filters.apply}
+            onResetFilters={filters.reset}
+            statusValueEnum={statusValueEnum}
+            priorityValueEnum={priorityValueEnum}
+            typeValueEnum={typeValueEnum}
+            projectOptions={projectOptions}
+          />,
           <Button
             key="create"
             type="primary"
