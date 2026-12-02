@@ -1,5 +1,13 @@
 # AI 部分架构
 
+> 🚫 **已归档（2026-12-01 · issue #238 · v2.0「去掉 AI 产品线」）**
+>
+> 本文件描述的 `backend/ai/`（AI 服务）与前端的 AI 工作台**都已删除** ⇒ ⇒
+> **本文只能当历史账看，不能当现行依据**（里面说的「当前实现」指的是 2026-12-01 之前）。
+> - 归档去向：原 `docs/ai-architecture.md` ⇒ 本文件（归档区说明见 [`../../archive/README.md`](../../archive/README.md)）。
+> - 成果与代码在 **tag `ai-legacy-v1.5`** + 分支 **`archive/ai-legacy-v1.5`** 里（随时可取）。
+> - 仓里**仍然保留**的 AI 相关资产：`.pi/skills/**`（提示词）· `scripts/agent/dsh-plugin/`（派活器的 dsh 插件）· `dsh/`（独立项目）。
+
 > 覆盖三个仓：`ai-admin-com`（本仓库，前端）、`backend/ai`（本仓库内的 AI 服务，Express）、
 > `AiAdmin`（FastAPI 后端，**不在本仓**）。
 > 相关设计文档：`docs/archive/aipm/docs/01-architecture.md`、`03-api-contract.md`、`05-agent-runtime.md`
