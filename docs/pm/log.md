@@ -1483,3 +1483,26 @@
   （AI 相关测试**可以**删；**其余任何测试不许删**）+ 明确「不许动」的 3 项（共享库表 / 根 `dsh/` 独立项目 / 非 AI 测试）。
 - **⚠️ 两处「不许丢」**：`backend/ai/.pi/skills/**`（4 份 SKILL.md）⇒ **挪到仓根 `.pi/`**（AGENTS.md 要求保留）
   · `backend/ai/prisma/`（7 张表的 schema + 迁移历史）⇒ **挪到 `backend/prisma-legacy/`** 冻结存档。
+
+### 2026-12-02 · **v2.0 去掉 AI 产品线 完成**（PR #240 已合并 · `19061c0f`）⇒ **−76 489 行**
+
+- **PR #240**（**高风险 ⇒ PM 亲审 diff 后手动合并**，未走自动合并）：**402 文件 / +639 / −76 489 行**。
+- **PM 的独立验收**（不采信自述）：
+  - **悬空引用扫描**：`backend/ai` / `ai-api` / `/api/agent` / `ai-workspace` ⇒ **四个模式各 0 处** ✔
+  - **前端**：`tsc` ✔ · `biome`（0 error）✔ · **468 测试 / 53 文件全过** ✔ · **构建通过** ✔（主仓真 node_modules 复验）
+  - **被删的测试文件逐个过目** ⇒ **全是 AI 产品线的**（后端 AI 服务自己的 + 前端 AI 面 + PM 的 AI 桥接）⇒ **没误删非 AI 的测试** ✔
+  - **`docs/pm/log.md` 一个字没动** ✔（最硬那条规矩）
+  - **共享库的 7 张 AI 表**：prisma 存档搬到 `backend/prisma-legacy/`（含 README）⇒ **表没动** ✔
+  - **技能资产**：4 份 `SKILL.md` 搬到**仓根 `.pi/skills/`** ✔（AGENTS.md 要求保留）
+  - **根 `dsh/` 独立项目**：**没动** ✔
+  - **root `package.json`**：8 个 `ai` 脚本全清 ✔ · 描述改成「frontend（Umi 前端）」✔
+- **⚠️ 一个超范围但正确的判断（agent 自行决定，PM 认可）**：
+  `backend/ai/dsh-plugin`（我们自己的 dsh 插件）**没有删**，而是搬到 `scripts/agent/dsh-plugin/` 并**削到只剩派活工具需要的部分**
+  ⇒ 理由：**PM 派活器自己要用它**（`dsh-dispatch.cjs` 会把插件装进 dsh）⇒ 删了派活就废了
+  ⇒ ⇒ 而**AI 产品线**的命令桥 / MCP / 闸门逻辑**已从插件里删掉** ⇒ **产品线是真的没了**，留下的只是开发工具链。
+- **⚠️ 本地构建的坑（PM 复核时踩到）**：在 **worktree** 里跑 `npm run build` 报 **1069 个 `Module not found: '@ant-design/icons'`**
+  ⇒ ⇒ **不是代码问题**：worktree 的 `frontend/node_modules` 是**指向主仓的 junction** ⇒ utoopack 的解析根跑偏了
+  ⇒ ⇒ **CI（真 `npm ci`，无 junction）的 build 全过** ⇒ ⇒ **以 CI 为准**；本地要在 worktree 里构建得先装真依赖。
+- **收尾**：本地 `backend/ai/` 残留（`.env` / `.ai/auth.json` / `.dsh-home` / `.scratch` / node_modules junction）已清
+  ⇒ 派活不受影响（密钥走 **`dsh/.env`** ⇒ 派活器的候选是 `.env` 与 `dsh/.env`）✔
+  ⇒ milestone #20 已归档 · #238 已关闭。
