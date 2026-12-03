@@ -13,7 +13,7 @@ ai-admin-com/
 │   └── package.json
 │
 └── backend/
-    └── prisma-legacy/        AI 服务的 Prisma schema（**冻结存档** · 不接任何命令）
+    └── prisma-legacy/        已删 AI 服务的 Prisma schema（**冻结存档** · 不接任何命令）
 ```
 
 ---
