@@ -1671,3 +1671,33 @@
      等了 16 分钟 ⇒ **0 个 run**；cron UTC 03:17 过了 61 分钟也没触发）
      ⇒ ⇒ **照抄既有套路**（`frontend-flaky-nightly`）：独立 workflow（`workflow_dispatch` 可靠 + 保留 `schedule` 备用）
      + `ci.yml` 里**只在 push→main 时** dispatch 它 ⇒ ⇒ **PR 路径零影响**
+
+### 2026-12-03 · **v2.3 收工**（milestone #23 · issue #261 · PR #263 `af7d935`）
+
+- **落了什么**：一条**真 pnpm** 的端到端验收脚本 `scripts/e2e/dsh-profile-real-pnpm.cjs`
+  （首次安装 · 路径搬家自愈 · 幂等）+ 独立 workflow（`workflow_dispatch` + 保留 `schedule`）
+  + `ci.yml` 里**只在 push→main 时** dispatch 它的那一个 job。
+
+- **PM 的独立验收**（不采信自述）：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | 本地真跑 `npm run e2e:dsh-profile`（**真 pnpm**） | ✅ **25 项全过**（首次安装 · 路径搬家自愈 · 幂等） |
+  | **main 兜底链路**端到端 | ✅ `workflow_dispatch` 跑出 **success** ⇒ 链路真通 |
+  | `node --test scripts/agent/dsh-dispatch.test.cjs` | ✅ **23/23** |
+
+- **⭐ 又逮到一个真 bug**（**这才是这条 issue 的真正价值** —— 假 pnpm 测不出来）：
+  **真 pnpm 11.22 写的 lockfile 里，`version:` 字段长这样**：
+  ```
+  file:D:/…/dsh-plugin(@deepseek-ai/dsh-http-proxy@0.2.2-rc.5)(…)
+  ```
+  ⇒ ⇒ 括号里是 **peer 依赖的版本修饰**，**不是路径的一部分**
+  ⇒ ⇒ #255 的判据「lockfile 里有指向已不存在目录的 `file:` 依赖」会**把这串当路径**
+  ⇒ ⇒ 路径「不存在」⇒ ⇒ **误判成旧痕迹** ⇒ ⇒ 每次 `ensureDispatchProfile()` 都判定「要清痕迹」
+  ⇒ ⇒ 清 lockfile + **重装插件** ⇒ ⇒ **「内容没变就不重装」（issue #158）对真 pnpm 永远是假的**
+  ⇒ ⇒ 代价：每次派活都要**联网**装 18 个 rc 包（慢）；**离线机器上直接失败**。
+  ⇒ ⇒ **假 pnpm 根本不写 lockfile ⇒ 单测永远测不出来** ⇒ ⇒ 只有真 pnpm 端到端能逮到
+  ⇒ ⇒ 修法：`stripPeerSuffix()`（抓到的 `file:` 目标先去掉 `(…)` 后缀再判存在性）。
+
+- **⚠️ 一条方法论**（PM 自省）：我 2026-12-03 那次**手工**验收只验了「自愈」场景，
+  **没验「幂等 / 不重装」** ⇒ ⇒ 所以**没发现这个 bug** ⇒ ⇒ 被开发 agent 的脚本逮到了
+  ⇒ ⇒ **教训**：验收**也要覆盖负面路径**（「不该发生的时候确实没发生」比「该发生的时候发生了」更容易漏）。
