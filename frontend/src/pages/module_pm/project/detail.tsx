@@ -144,6 +144,14 @@ const ProjectDetail: React.FC = () => {
           {project?.code ? <span>编码 {project.code}</span> : null}
         </Space>
       }
+      /*
+        ⚠️ **只把 body 的**上**padding 收窄**（24 → 12）：
+        子标签（概览/里程碑/任务/风险/成员）那一排的**上方**空白全靠它
+        （实测：Tabs 自己 margin-top = 0 ⇒ 空白 100% 来自 Card body 的 padding-top）。
+        24px 时标签栏离标题栏明显偏远 ⇒ 收到 12px。
+        ⚠️ 左右与下方的 padding 不动（仍是 24px）⇒ 只动「上面」这一处。
+      */
+      styles={{ body: { paddingTop: 12 } }}
       extra={
         <Space size="small">
           {project?.status_code ? (
