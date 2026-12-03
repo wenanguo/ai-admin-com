@@ -280,6 +280,16 @@ node scripts/agent/dispatch.cjs --collect 101             # 收集结果（PM �
 | `shell: true` 会让 cmd **重新解析参数** | 中文/括号/星号被拆坏 ⇒ **进程活着但日志空白** | **不用 shell** |
 | **pi 的 print 模式只在会话结束时输出** | 中途日志是空的 | **中途看进度靠 git**（`--status` 现在会显示工作区改动 + 最近提交） |
 
+### ⚠️ 必过检查只有 5 个（别被矩阵分片的红吓到）
+
+**branch protection 实查（2026-12-03）**：必过 context = `body-check` · `tsc` · `lint` · `e2e` · `build`
+
+| 坑 | 现象 | 处理 |
+| -- | ---- | ---- |
+| **`build` 有两个来源** | 必过那个 `build` 来自 **`coverage.yml`（ubuntu 单平台）**；`ci.yml` 的矩阵分片 context **带后缀**（`build (24, macOS-latest)` 等）⇒ **不是必过项** | 判「能不能合」只看**那 5 个 context** ⇒ 矩阵分片红了**不卡合并** |
+| **macOS runner 拥堵** | `build (24, macOS-latest)` 排队 15 分钟后可能被 **cancelled** ⇒ 看起来像「刚改坏了」 | 量化：近 20 次 `ci.yml` run **20/20 success** ⇒ 偶发（约 5%）⇒ **非必过** ⇒ 真要合就 `gh run rerun <run-id> --failed` |
+| **非必过的红也会误导人** | 老坑复发 ⇒ 容易把「早就坏了没人管」当成「刚弄坏的」 | **先查历史 run，再下结论**（别凭一次 run 就开单） |
+
 ### 授权边界（人 2026-11-17 确认）
 
 | 情形 | 谁拍板 |
