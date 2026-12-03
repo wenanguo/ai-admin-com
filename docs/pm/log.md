@@ -1632,7 +1632,19 @@
   | `node --test scripts/agent/dsh-dispatch.test.cjs` | ✅ **22/22** |
   | `node scripts/e2e/dispatch-dsh.static.cjs` | ✅ 绿（另加了 2 条守卫：报错不许退回「需要 pnpm」· 必须清旧 lockfile） |
 
-- **⚠️ 顺带抓到的另一件事**（**不在 #255 范围 ⇒ 没夹带** ⇒ 记下来等排期）：
-  `ci.yml` 的 `build` 是 **3 平台矩阵**（ubuntu / windows / **macOS**）⇒ macOS runner 排队 15 分钟后被
-  **cancelled** ⇒ **整个 `build` 必过检查变红** ⇒ 本次靠**重跑该 job**才过（PR #256 卡过一次）。
-  ⇒ 这是「CI flaky」系列的老坑复发 ⇒ **值得单开一条**（把 macOS 排出必过矩阵，或给它 `continue-on-error`）。
+- **⚠️ 顺带撞到的一件事**（**不在 #255 范围 ⇒ 没夹带** ⇒ **而且我第一版的结论是错的 ⇒ 这里留个更正**）：
+  `ci.yml` 的 `build` 是 **3 平台矩阵**（ubuntu / windows / **macOS**）⇒ PR #256 那次 macOS runner 排队 15 分钟后被
+  **cancelled** ⇒ **我当时判定「整个 `build` 必过检查变红 ⇒ 卡 PR」⇒ 并为它单开了候选**。
+
+  ⇒ ⚠️ **更正（2026-12-03 当天查证）**：**macOS 分片根本不是必过项** ——
+  branch protection 的必过 context 实查是 `body-check · tsc · lint · e2e · build`，
+  而那个 `build` 来自 **`coverage.yml` 的单平台 job（ubuntu）**；
+  `ci.yml` 的矩阵分片 context **带后缀**（`build (24, macOS-latest)`）⇒ **不在必过名单里**。
+  ⇒ ⇒ 回查 PR #256：macOS 被 cancelled 时，**5 个必过检查早就全绿** ⇒ **那个 PR 本来就能合**
+  ⇒ ⇒ 「重跑 job」只是保险，**不是被卡**。
+  ⇒ ⇒ **量化也不支持开单**：近 20 次 `ci.yml` run 的 macOS 分片 **20/20 success** ⇒ 偶发（约 5%）⇒ 真实代价只是
+  「浪费一次重跑 + 一个误导性的红」⇒ **够不上派一条 issue**。
+  ⇒ ⇒ **教训（同款踩两次）**：仓里早就有一条 ——「**非必过的红也会误导人 ⇒ 先查历史 run，再下结论**」
+  （2026-12-02 记的）⇒ ⇒ **我自己今天又犯了一遍**（没查 branch protection 就断言「必过变红」）
+  ⇒ ⇒ 已把「必过检查只有 5 个」的口径写进 `docs/pm/README.md`（§派活坑位）⇒ ⇒ 以后别再被矩阵分片的红吓到。
+  ⇒ ⇒ 顺带说明：**macOS 分片的覆盖度没丢**（它仍在跑）⇒ ⇒ 只是不再拿它当「卡 PR 的东西」看。
