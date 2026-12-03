@@ -58,6 +58,28 @@ const DSH_PLUGIN_PACKAGE = '@ai-admin/dsh-plugin';
  */
 const PLUGIN_STATE_FILE = '.ai-admin-plugin.json';
 
+/**
+ * profile 里 pnpm 的**锁文件**（issue #255）。
+ *
+ * ⚠️ **为什么它是自愈的关键**：插件从 `backend/ai/dsh-plugin/` 搬到
+ *    `scripts/agent/dsh-plugin/` 之后，旧 profile 的 lockfile 里**还记着**
+ *    指向**已不存在目录**的 `file:` 依赖 ⇒ pnpm 解析 lockfile 时会去扫那个目录
+ *    ⇒ **ENOENT** ⇒ 派活直接卡死（实测：issue #246 派活失败的真因）。
+ *    ⇒ 搬家后要**清掉它**（见 `healStalePluginTraces`）。
+ */
+const PROFILE_LOCK_FILE = 'pnpm-lock.yaml';
+
+/**
+ * pnpm 的**虚拟仓库**（`.pnpm`）与它在里面的「当前 lockfile」。
+ *
+ * ⚠️ **实测（2026-12-03 · 真 pnpm 11.22）**：真正报 ENOENT 的**不是**工作区的
+ *    `pnpm-lock.yaml`，而是 `node_modules/.pnpm/lock.yaml`（pnpm 的「当前 lockfile」）
+ *    ⇒ 它记着旧路径 ⇒ pnpm 解析它就去 scandir 那个**已不存在**的目录。
+ *    ⇒ 只删工作区的 lockfile **不够** ⇒ 这个也得删。
+ */
+const PROFILE_VIRTUAL_STORE = path.join('node_modules', '.pnpm');
+const PROFILE_CURRENT_LOCK_FILE = path.join(PROFILE_VIRTUAL_STORE, 'lock.yaml');
+
 /** 算指纹时**不看**的目录（依赖 / 版本库 ⇒ 与「插件源码变没变」无关）。 */
 const FINGERPRINT_IGNORED_DIRS = new Set([
   'node_modules',
@@ -428,7 +450,195 @@ function writePluginState(profileDir, state) {
 }
 
 /**
- * 保证派活的 profile 存在且装了我们的插件（**幂等 + 插件一改就重装**）。
+ * 取输出的**第一行非空行**（⇒ 报错时只给最有信息量的一行）。
+ *
+ * @param {string|undefined} text 输出。
+ * @returns {string} 首行（没有 ⇒ 空串）。
+ */
+function firstLine(text) {
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+  return '';
+}
+
+/**
+ * **pnpm 在不在**（⇒ 报错时能分清「没装 pnpm」与「pnpm 跑了但失败」）。
+ *
+ * ⚠️ **为什么要单独探一次**（issue #255 · F2）：
+ *    旧实现只包了一句「需要 pnpm」⇒ **pnpm 跑了但失败也这么说**
+ *    ⇒ 真因（插件搬过家 ⇒ 旧目录不存在 ⇒ ENOENT）被埋掉，看不出到底哪儿坏了。
+ *
+ * @returns {{ok: boolean, reason: string}} 探测结果（`reason` = 人能读的说明）。
+ */
+function probePnpm() {
+  const probe = spawnSync('pnpm --version', { encoding: 'utf8', shell: true });
+  if (probe.error) {
+    return {
+      ok: false,
+      reason: `${probe.error.code ?? probe.error.name}：${probe.error.message}`,
+    };
+  }
+  if (probe.status !== 0) {
+    return {
+      ok: false,
+      reason: firstLine(probe.stderr) || firstLine(probe.stdout) || '（pnpm 没有输出）',
+    };
+  }
+  return { ok: true, reason: firstLine(probe.stdout) || '（版本号读不到）' };
+}
+
+/**
+ * lockfile 里有没有**指向已不存在目录**的 `file:` 依赖（⇒ pnpm 解析它就 ENOENT）。
+ *
+ * ⚠️ **两处都要看**：工作区的 `pnpm-lock.yaml` **与** 虚拟仓库里的「当前 lockfile」
+ *    （`node_modules/.pnpm/lock.yaml`）⇒ **真 pnpm 两处都会读**
+ *    （实测：真正报 ENOENT 的是后者）。
+ *
+ * @param {string} profileDir profile 目录。
+ * @returns {boolean} 有 ⇒ true。
+ */
+function lockFileHasMissingDir(profileDir) {
+  for (const lockPath of [
+    path.join(profileDir, PROFILE_LOCK_FILE),
+    path.join(profileDir, PROFILE_CURRENT_LOCK_FILE),
+  ]) {
+    if (!fs.existsSync(lockPath)) {
+      continue;
+    }
+    let text = '';
+    try {
+      text = fs.readFileSync(lockPath, 'utf8');
+    } catch {
+      continue;
+    }
+    for (const match of text.matchAll(/file:([^\s'"]+)/g)) {
+      const target = match[1];
+      if (target.length === 0) {
+        continue;
+      }
+      const absolute = path.isAbsolute(target) ? target : path.resolve(profileDir, target);
+      if (!fs.existsSync(absolute)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * profile 里**旧痕迹**的体检（⇒ 判断插件是不是搬过家）。
+ *
+ * ⚠️ **两类旧痕迹**（issue #255 · F1）：
+ *  1. `package.json` 的 `dependencies['@ai-admin/dsh-plugin']` 指向**旧路径**
+ *     （AI 产品线删除时插件从 `backend/ai/dsh-plugin/` 搬到了 `scripts/agent/dsh-plugin/`）；
+ *  2. **两处** lockfile（工作区的 `pnpm-lock.yaml` + 虚拟仓库里的「当前 lockfile」）
+ *     里记着**指向已不存在目录**的 `file:` 依赖
+ *     ⇒ pnpm 解析它时就 ENOENT（**实测卡死派活的现场**）。
+ *
+ * @param {string} profileDir profile 目录。
+ * @param {object} manifest profile 的 package.json。
+ * @param {string} wanted 当前期望的 spec。
+ * @returns {{installedSpec: string|undefined, moved: boolean, lockStale: boolean, stale: boolean}} 体检结果。
+ */
+function inspectPluginTraces(profileDir, manifest, wanted) {
+  const installedSpec = manifest.dependencies?.[DSH_PLUGIN_PACKAGE];
+  const moved = typeof installedSpec === 'string' && installedSpec !== wanted;
+  const lockStale = lockFileHasMissingDir(profileDir);
+  return { installedSpec, moved, lockStale, stale: moved || lockStale };
+}
+
+/**
+ * **自愈**：把插件**搬过家**留下的旧痕迹清掉（⇒ 然后再装新路径的插件）。
+ *
+ * ## 清什么
+ *
+ * | 清什么 | 为什么 |
+ * | ------ | ------ |
+ * | `package.json` 里的旧依赖 | 它指向**已不存在**的旧目录 |
+ * | `pnpm-lock.yaml`（工作区） | pnpm 解析它时会去扫那个旧目录 ⇒ **ENOENT** |
+ * | `node_modules/.pnpm/lock.yaml`（**当前 lockfile**） | ⚠️ **真正报 ENOENT 的就是它**（实测 · 真 pnpm 11.22） |
+ * | `node_modules/.pnpm/@ai-admin+dsh-plugin@*` | 虚拟仓库里旧路径的那份拷贝（名字里编码着旧路径） |
+ * | `node_modules/@ai-admin/dsh-plugin` | 旧路径的那份拷贝（⇒ 指向虚拟仓库的链接） |
+ * | `.ai-admin-plugin.json` | 旧指纹 / 旧 spec 的状态（⇒ 免得以为装好了） |
+ *
+ * ⚠️ **只清我们自己的痕迹** ⇒ dsh 自己管的其它文件一律不动。
+ *
+ * @param {string} profileDir profile 目录。
+ * @param {object} manifest profile 的 package.json（**就地改**）。
+ * @param {string} manifestPath package.json 的路径。
+ */
+function healStalePluginTraces(profileDir, manifest, manifestPath) {
+  if (manifest.dependencies && manifest.dependencies[DSH_PLUGIN_PACKAGE] !== undefined) {
+    delete manifest.dependencies[DSH_PLUGIN_PACKAGE];
+    fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  }
+  fs.rmSync(
+    path.join(profileDir, 'node_modules', ...DSH_PLUGIN_PACKAGE.split('/')),
+    { recursive: true, force: true },
+  );
+  // ⚠️ **虚拟仓库里的「当前 lockfile」**（**真正报 ENOENT 的那个文件**）。
+  fs.rmSync(path.join(profileDir, PROFILE_CURRENT_LOCK_FILE), { force: true });
+  removeVirtualStoreCopies(profileDir);
+  fs.rmSync(path.join(profileDir, PROFILE_LOCK_FILE), { force: true });
+  fs.rmSync(path.join(profileDir, PLUGIN_STATE_FILE), { force: true });
+}
+
+/**
+ * 清掉虚拟仓库里**我们插件的旧拷贝**（目录名里编码着旧的 spec）。
+ *
+ * @param {string} profileDir profile 目录。
+ */
+function removeVirtualStoreCopies(profileDir) {
+  const storeDir = path.join(profileDir, PROFILE_VIRTUAL_STORE);
+  if (!fs.existsSync(storeDir)) {
+    return;
+  }
+  const prefix = `${DSH_PLUGIN_PACKAGE.replace('/', '+')}@`;
+  for (const entry of fs.readdirSync(storeDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.startsWith(prefix)) {
+      continue;
+    }
+    fs.rmSync(path.join(storeDir, entry.name), { recursive: true, force: true });
+  }
+}
+
+/**
+ * pnpm **跑了但失败**时的报错（issue #255 · F2 ⇒ 带上真因）。
+ *
+ * ⚠️ **不许**再只包一句「需要 pnpm」⇒ 那是**误导**（pnpm 其实在跑）。
+ *
+ * @param {object} input 入参。
+ * @param {object} input.added `spawnSync` 的结果。
+ * @param {string} input.profileDir profile 目录。
+ * @param {string} input.wanted 期望的 spec。
+ * @param {string|undefined} input.installedSpec profile 里已装的旧 spec。
+ * @param {boolean} input.moved 插件是不是搬过家。
+ * @returns {string} 报错文案。
+ */
+function pnpmFailureMessage({ added, profileDir, wanted, installedSpec, moved }) {
+  const stderrFirst =
+    firstLine(added.stderr) ||
+    firstLine(added.stdout) ||
+    (added.error ? String(added.error.message) : '（pnpm 没有输出）');
+  return (
+    `把 ${DSH_PLUGIN_PACKAGE} 装进 dsh profile 失败：**pnpm 跑了但没成功**（不是「没装 pnpm」）。\n` +
+    `  · pnpm 报错首行：${stderrFirst}\n` +
+    `  · 期望的 spec：${wanted}\n` +
+    `  · profile 里已装的 spec：${installedSpec ?? '（无）'}\n` +
+    (moved
+      ? '  · ⚠️ **插件搬过家**（旧的 spec 指向已不存在的目录）⇒ 已清掉旧痕迹再试过。\n'
+      : '') +
+    `  · profile 目录：${profileDir}\n` +
+    '  · 还是不行就删掉整个 profile 目录重来（那个目录只是缓存 ⇒ 删了会重建）。'
+  );
+}
+
+/**
+ * 保证派活的 profile 存在且装了我们的插件（**幂等 + 插件一改就重装 + 搬过家能自愈**）。
  *
  * ⚠️ **要 pnpm**（dsh 生态自己的包管理器）⇒ 没有就报错说清怎么办
  *    （**不静默降级** —— 少了插件 ⇒ 没有 provider ⇒ 派不了活）。
@@ -437,6 +647,10 @@ function writePluginState(profileDir, state) {
  *    ⇒ 路径永远不变 ⇒ **拷贝永远不刷新** ⇒ 改了插件等于没改
  *    （实测：把 `DSH_AI_*` 改名成 `AI_DSH_*` ⇒ dsh 报 `NO_ADAPTER` ⇒ 派活瘫）。
  *    ⇒ 现在按**内容**判：指纹变了就重装；没变就**跳过**（pnpm 装东西要联网、要时间）。
+ *
+ * ⚠️ **插件搬过家 ⇒ 自愈**（issue #255 · F1）：旧 profile 里的依赖/lockfile
+ *    指着**已不存在**的旧目录 ⇒ pnpm 解析它就 ENOENT ⇒ 派活卡死
+ *    ⇒ 现在先把旧痕迹清掉，再装新路径的插件。
  *
  * @param {object} config 派活配置。
  * @param {object} [options] 选项。
@@ -472,7 +686,10 @@ function ensureDispatchProfile(config, options = {}) {
     'node_modules',
     ...DSH_PLUGIN_PACKAGE.split('/'),
   );
+  // ⚠️ **旧痕迹体检**（issue #255）：插件搬过家 ⇒ manifest/lockfile 指着旧目录。
+  const traces = inspectPluginTraces(profileDir, manifest, wanted);
   const upToDate =
+    !traces.stale &&
     state !== undefined &&
     state.fingerprint === fingerprint &&
     state.spec === wanted &&
@@ -484,6 +701,21 @@ function ensureDispatchProfile(config, options = {}) {
   if (options.dryRun === true) {
     return profileDir;
   }
+  // ⚠️ **先探 pnpm 在不在**（issue #255 · F2）⇒ 报错时能分清两种失败。
+  //    ⚠️ **探不到就别动旧痕迹**（⇒ 免得「没 pnpm」时把还能用的现场也清了）。
+  const pnpm = probePnpm();
+  if (!pnpm.ok) {
+    throw new Error(
+      `把 ${DSH_PLUGIN_PACKAGE} 装进 dsh profile 失败：**pnpm 不可用**` +
+        `（派活要用 pnpm 把插件装进 profile ⇒ 先装上 pnpm：https://pnpm.io/installation）\n` +
+        `  · 探测结果：${pnpm.reason}\n` +
+        `  · profile 目录：${profileDir}`,
+    );
+  }
+  // ⚠️ **自愈**（issue #255 · F1）：清掉旧痕迹 ⇒ 再装新路径的插件。
+  if (traces.stale) {
+    healStalePluginTraces(profileDir, manifest, manifestPath);
+  }
   // ⚠️ Windows 上 `.cmd` 只能经 shell 起（Node 的安全限制）⇒ 用一条命令串 + 引号。
   const added = spawnSync(
     `pnpm add "${DSH_PLUGIN_PACKAGE}@${wanted}"`,
@@ -491,9 +723,13 @@ function ensureDispatchProfile(config, options = {}) {
   );
   if (added.status !== 0) {
     throw new Error(
-      `把 ${DSH_PLUGIN_PACKAGE} 装进 dsh profile 失败（需要 pnpm）：${
-        added.stderr || added.stdout || '（没有输出）'
-      }`,
+      pnpmFailureMessage({
+        added,
+        profileDir,
+        wanted,
+        installedSpec: traces.installedSpec,
+        moved: traces.moved,
+      }),
     );
   }
   writePluginState(profileDir, {

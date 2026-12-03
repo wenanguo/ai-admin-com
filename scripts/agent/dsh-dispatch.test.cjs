@@ -180,15 +180,77 @@ test('resolveApiKey：什么都没有 ⇒ 空串（**不猜**）', () => {
  * `NO_ADAPTER: no adapter registered for provider "minimax"` ⇒ 派活瘫。
  * ------------------------------------------------------------------ */
 
-/** 假 pnpm 的源码（**模仿 pnpm 的 `file:` 拷贝** ⇒ 不联网、不装真依赖）。 */
+/**
+ * 假 pnpm 的源码（**模仿 pnpm 的 `file:` 拷贝** ⇒ 不联网、不装真依赖）。
+ *
+ * ⚠️ **还模仿了真 pnpm 的一个关键行为**（issue #255）：
+ *    `package.json` / `pnpm-lock.yaml` 里若记着**指向已不存在目录**的 `file:` 依赖
+ *    ⇒ 真 pnpm 解析它就去 scandir 那个目录 ⇒ **ENOENT** ⇒ 派活卡死
+ *    ⇒ 假 pnpm 也照做（否则测不出「自愈」到底生效没有）。
+ */
 const FAKE_PNPM = `
 const fs = require('node:fs');
 const path = require('node:path');
 const args = process.argv.slice(2);
+
+/**
+ * 找一条**指向已不存在目录**的 file: 依赖（**跟真 pnpm 一样会 ENOENT**）。
+ */
+function findStaleFileDep(skipSpec) {
+  const specs = new Set();
+  const manifestPath = path.join(process.cwd(), 'package.json');
+  try {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    for (const value of Object.values(manifest.dependencies || {})) {
+      if (typeof value === 'string' && value.startsWith('file:')) specs.add(value);
+    }
+  } catch {}
+  // ⚠️ **三处**都记着 file: 依赖（**真 pnpm 三处都会读**）：
+  //    工作区的 lockfile · **虚拟仓库里的「当前 lockfile」**（真正报 ENOENT 的那个）· 清单。
+  for (const lockPath of [
+    path.join(process.cwd(), 'pnpm-lock.yaml'),
+    path.join(process.cwd(), 'node_modules', '.pnpm', 'lock.yaml'),
+  ]) {
+    try {
+      const text = fs.readFileSync(lockPath, 'utf8');
+      const re = /file:([^\\s'"\\n]+)/g;
+      let match;
+      while ((match = re.exec(text)) !== null) specs.add('file:' + match[1]);
+    } catch {}
+  }
+  for (const candidate of specs) {
+    if (candidate === skipSpec) continue;
+    const target = candidate.slice('file:'.length);
+    if (!target) continue;
+    if (!fs.existsSync(target)) return target;
+  }
+  return '';
+}
+
+// ⚠️ **--version**：真 pnpm 有这个子命令（派活器拿它探测 pnpm 在不在）⇒ 这里要答得上。
+if (args.includes('--version')) {
+  process.stdout.write('9.0.0\\n');
+  process.exit(0);
+}
+
+// ⚠️ **模拟失败**（测「pnpm 跑了但失败」那条报错路径 ⇒ issue #255 · F2）。
+if (process.env.FAKE_PNPM_FAIL) {
+  process.stderr.write(process.env.FAKE_PNPM_FAIL + '\\n');
+  process.exit(1);
+}
+
 const arg = args.find((a) => a.includes('@file:')) || '';
 const at = arg.indexOf('@file:');
 const spec = at >= 0 ? arg.slice(at + 1) : '';
 const source = spec.startsWith('file:') ? spec.slice('file:'.length) : '';
+
+// ⚠️ **真 pnpm 的行为**：先解析 lockfile ⇒ 旧 file: 依赖指向已不存在目录 ⇒ ENOENT。
+const stale = findStaleFileDep(spec);
+if (stale) {
+  process.stderr.write("ENOENT: no such file or directory, scandir '" + stale + "'\\n");
+  process.exit(1);
+}
+
 const target = path.join(process.cwd(), 'node_modules', '@ai-admin', 'dsh-plugin');
 fs.rmSync(target, { recursive: true, force: true });
 fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -267,6 +329,30 @@ function withFakePnpm(run) {
       process.env.PATH = originalPath;
     }
     delete process.env.FAKE_PNPM_LOG;
+    delete process.env.FAKE_PNPM_FAIL;
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/**
+ * 在**没有 pnpm** 的环境里跑一段验收（⇒ PATH 里只有临时目录 ⇒ 找不到 pnpm）。
+ *
+ * ⚠️ **为什么要有它**（issue #255 · F2）：旧实现把「pnpm 跑了但失败」也包成
+ *    「失败（需要 pnpm）」⇒ **误导** ⇒ 真因看不见。
+ */
+function withNoPnpm(run) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-no-pnpm-'));
+  const originalPath = process.env.PATH;
+  try {
+    fs.mkdirSync(path.join(work, 'bin'), { recursive: true });
+    process.env.PATH = path.join(work, 'bin');
+    run(work);
+  } finally {
+    if (originalPath === undefined) {
+      delete process.env.PATH;
+    } else {
+      process.env.PATH = originalPath;
+    }
     fs.rmSync(work, { recursive: true, force: true });
   }
 }
@@ -339,6 +425,170 @@ test('ensureDispatchProfile：profile 里的拷贝**被人删了** ⇒ 重新装
 
     assert.strictEqual(pnpmCalls(work).length, 2);
     assert.ok(fs.readFileSync(copiedFile(config), 'utf8').includes('v1'));
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * issue #255：插件**搬过家**后，残留的旧 profile 能**自愈**（不再卡死派活）。
+ *
+ * 实测（issue #246 派活失败的真因）：AI 产品线删除时插件从
+ * `backend/ai/dsh-plugin/` 搬到了 `scripts/agent/dsh-plugin/`
+ * ⇒ 旧 profile 的 `package.json` 与 `pnpm-lock.yaml` 里**还记着**
+ * 指向**已不存在目录**的 `file:` 依赖
+ * ⇒ pnpm 解析 lockfile 时就 scandir 那个目录 ⇒ **ENOENT** ⇒ 派活直接卡死。
+ * ------------------------------------------------------------------ */
+
+/**
+ * 造一个「AI 时代留下的旧 profile」（**依赖与 lockfile 都指着旧目录**）。
+ *
+ * ⚠️ **三处旧痕迹**都造出来（**真 pnpm 三处都会读**）：
+ *  1. `package.json` 的旧依赖；
+ *  2. 工作区的 `pnpm-lock.yaml`；
+ *  3. **虚拟仓库里的「当前 lockfile」**（`node_modules/.pnpm/lock.yaml`）
+ *     ⇒ ⚠️ **真正报 ENOENT 的就是它**（实测 · 真 pnpm 11.22）。
+ *
+ * @param {object} config 派活配置。
+ * @param {string} oldSpec 旧 spec（指向**已不存在**的目录）。
+ * @returns {string} profile 目录。
+ */
+function makeStaleProfile(config, oldSpec) {
+  const profileDir = path.join(config.dshHome, 'profiles', config.profile);
+  fs.mkdirSync(profileDir, { recursive: true });
+  const manifest = profileManifest(config.profile);
+  manifest.dependencies = { '@ai-admin/dsh-plugin': oldSpec };
+  fs.writeFileSync(
+    path.join(profileDir, 'package.json'),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+    'utf8',
+  );
+  const lockText =
+    `lockfileVersion: '9.0'\n` +
+    `importers:\n` +
+    `  .:\n` +
+    `    dependencies:\n` +
+    `      '@ai-admin/dsh-plugin':\n` +
+    `        specifier: ${oldSpec}\n` +
+    `        version: ${oldSpec}\n`;
+  fs.writeFileSync(path.join(profileDir, 'pnpm-lock.yaml'), lockText, 'utf8');
+  // ⚠️ **虚拟仓库**（`.pnpm`）里的「当前 lockfile」+ 旧插件的那份拷贝。
+  const storeDir = path.join(profileDir, 'node_modules', '.pnpm');
+  fs.mkdirSync(storeDir, { recursive: true });
+  fs.writeFileSync(path.join(storeDir, 'lock.yaml'), lockText, 'utf8');
+  const staleCopy = path.join(
+    storeDir,
+    '@ai-admin+dsh-plugin@file+..+..+..+backend+ai+dsh-plugin',
+  );
+  fs.mkdirSync(staleCopy, { recursive: true });
+  fs.writeFileSync(path.join(staleCopy, 'stale.txt'), '旧拷贝\n', 'utf8');
+  return profileDir;
+}
+
+test('ensureDispatchProfile：插件**搬过家** ⇒ 旧 profile 能自愈（不再卡死派活）', () => {
+  withFakePnpm((work) => {
+    const pluginDir = makePlugin(
+      path.join(work, 'scripts', 'agent', 'dsh-plugin'),
+      "export const v = 'new-home';\n",
+    );
+    const config = dispatchConfigIn(work, pluginDir);
+    // ⚠️ **旧路径已经没了**（插件搬过家）⇒ 只留 profile 里的痕迹。
+    const oldSpec = `file:${path.join(work, 'backend', 'ai', 'dsh-plugin').replace(/\\/g, '/')}`;
+    const profileDir = makeStaleProfile(config, oldSpec);
+
+    // ⚠️ **旧实现在这儿抛 ENOENT**（⇒ 派活直接失败 ⇒ 「失败（需要 pnpm）」）。
+    ensureDispatchProfile(config);
+
+    // ✅ 装上的是**新路径**的插件。
+    assert.ok(fs.readFileSync(copiedFile(config), 'utf8').includes('new-home'));
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'),
+    );
+    assert.strictEqual(
+      manifest.dependencies['@ai-admin/dsh-plugin'],
+      `file:${pluginDir.replace(/\\/g, '/')}`,
+    );
+    // ✅ **旧痕迹没了**（lockfile 不再记着那个旧目录 ⇒ pnpm 不会再 scandir 它）。
+    assert.ok(!JSON.stringify(manifest).includes('backend/ai/dsh-plugin'));
+    const lockPath = path.join(profileDir, 'pnpm-lock.yaml');
+    if (fs.existsSync(lockPath)) {
+      assert.ok(!fs.readFileSync(lockPath, 'utf8').includes('backend/ai/dsh-plugin'));
+    }
+    // ⚠️ **虚拟仓库里的「当前 lockfile」**（**真正报 ENOENT 的那个文件**）也清了。
+    assert.ok(!fs.existsSync(path.join(profileDir, 'node_modules', '.pnpm', 'lock.yaml')));
+    // ⚠️ **虚拟仓库里旧插件的那份拷贝**也清了（目录名里编码着旧路径）。
+    const storeDir = path.join(profileDir, 'node_modules', '.pnpm');
+    const stale = fs
+      .readdirSync(storeDir, { withFileTypes: true })
+      .filter((entry) => entry.name.startsWith('@ai-admin+dsh-plugin@'));
+    assert.deepStrictEqual(stale, []);
+  });
+});
+
+test('ensureDispatchProfile：只剩**虚拟仓库的 lockfile** 是旧的 ⇒ 照样自愈', () => {
+  withFakePnpm((work) => {
+    const pluginDir = makePlugin(path.join(work, 'plugin'), "export const v = 'v1';\n");
+    const config = dispatchConfigIn(work, pluginDir);
+    const profileDir = path.join(config.dshHome, 'profiles', 'dispatch');
+    const wanted = `file:${pluginDir.replace(/\\/g, '/')}`;
+    // ⚠️ **清单已经是新路径**（⇒ 靠清单判「搬过家」会漏）⇒ 只有虚拟仓库的 lockfile 是旧的。
+    const oldSpec = `file:${path.join(work, 'backend', 'ai', 'dsh-plugin').replace(/\\/g, '/')}`;
+    makeStaleProfile(config, wanted);
+    fs.writeFileSync(
+      path.join(profileDir, 'node_modules', '.pnpm', 'lock.yaml'),
+      `lockfileVersion: '9.0'\n  specifier: ${oldSpec}\n`,
+      'utf8',
+    );
+
+    ensureDispatchProfile(config);
+
+    // ✅ 不再卡死（虚拟仓库的旧 lockfile 被清了 ⇒ pnpm 不会再去扫那个旧目录）。
+    assert.ok(!fs.existsSync(path.join(profileDir, 'node_modules', '.pnpm', 'lock.yaml')));
+    assert.ok(fs.readFileSync(copiedFile(config), 'utf8').includes('v1'));
+  });
+});
+
+test('ensureDispatchProfile：pnpm **不可用** ⇒ 报错说清「要装 pnpm」（别再误导）', () => {
+  withNoPnpm((work) => {
+    const pluginDir = makePlugin(path.join(work, 'plugin'), "export const v = 'v1';\n");
+    const config = dispatchConfigIn(work, pluginDir);
+
+    assert.throws(
+      () => ensureDispatchProfile(config),
+      (error) => {
+        assert.match(error.message, /pnpm 不可用/);
+        assert.match(error.message, /pnpm\.io/);
+        // ⚠️ **不许**再出现那句误导人的「失败（需要 pnpm）」（issue #255 的老毛病）。
+        assert.doesNotMatch(error.message, /失败（需要 pnpm）/);
+        return true;
+      },
+    );
+  });
+});
+
+test('ensureDispatchProfile：pnpm **跑了但失败** ⇒ 报错带 stderr 首行 + 期望 spec + 旧 spec', () => {
+  withFakePnpm((work) => {
+    const pluginDir = makePlugin(path.join(work, 'plugin'), "export const v = 'v1';\n");
+    const config = dispatchConfigIn(work, pluginDir);
+    // ⚠️ **旧 profile 的依赖指向另一个目录**（插件搬过家 ⇒ 要清旧痕迹 ⇒ 报错里要带旧 spec）。
+    const oldSpec = `file:${path.join(work, 'old-plugin').replace(/\\/g, '/')}`;
+    makePlugin(path.join(work, 'old-plugin'), "export const v = 'old';\n");
+    makeStaleProfile(config, oldSpec);
+    process.env.FAKE_PNPM_FAIL = 'ERR_PNPM_SIMULATED 模拟失败';
+
+    assert.throws(
+      () => ensureDispatchProfile(config),
+      (error) => {
+        // ⚠️ **stderr 首行**（真因）
+        assert.match(error.message, /ERR_PNPM_SIMULATED 模拟失败/);
+        // ⚠️ **期望的 spec** + **profile 里已装的旧 spec**（都要在报错里）
+        assert.ok(error.message.includes(`file:${pluginDir.replace(/\\/g, '/')}`));
+        assert.ok(error.message.includes(oldSpec));
+        // ⚠️ **要指出「路径搬家」**（不然还是不知道该干嘛）
+        assert.match(error.message, /搬过家/);
+        // ⚠️ **不许**再包成那句误导人的「失败（需要 pnpm）」
+        assert.doesNotMatch(error.message, /失败（需要 pnpm）/);
+        return true;
+      },
+    );
   });
 });
 
