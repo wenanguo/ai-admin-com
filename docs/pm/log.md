@@ -1595,3 +1595,22 @@
     ⇒ ⇒ 删掉残留 profile 后派活即正常（源码路径本身是对的）。
     ⇒ **暴露的隐患**：`ensureDispatchProfile` 只在 manifest **不存在**时才重建 ⇒ ⇒
     插件搬过家之后，旧 profile 会一直指向老路径 ⇒ ⇒ **值得单开一条**（PM 工具链的债）。
+
+### 2026-12-03 · **v2.2 开单**（milestone #22 · issue #255）
+
+- **人 2026-12-03 拍板「批」** ⇒ 建单：
+  | # | 需求 | 规模 | 风险 |
+  | -- | ---- | ---- | ---- |
+  | #255 | 派活器：插件路径搬家后，残留的 dsh profile 能自愈（F1 自愈 · F2 报错分两种 · F3 回归测试） | 小 | 低 |
+  - milestone **#22 `v2.2 · 工具链小修`**（due 2026-12-10）· 标签 `agent-task` + `ready`
+
+- **这条 issue 的来历**（不是凭空想的）：v2.1 派 #246 时**当场踩到**的 bug ——
+  插件从 `backend/ai/dsh-plugin/` 搬到 `scripts/agent/dsh-plugin/` 后，
+  AI 时代建的 profile 里 `package.json` 的 dependency 与 `pnpm-lock.yaml` **仍记着旧路径**
+  ⇒ `pnpm add` 先解析 lockfile ⇒ **ENOENT 旧目录** ⇒ 报错却被包成「需要 pnpm」（**误导**）
+  ⇒ 当时手删 profile 绕过 ⇒ **不修则下次搬插件还会踩**。
+
+- **⚠️ 这条 issue 特别在意的两点**（写进验收）：
+  1. **自愈**要能扛住「路径搬家」而不只是「内容变了」（后者 #158 已经做了）
+  2. **报错要分两种**：pnpm **不可用** vs pnpm **跑了但失败** ⇒ 后者必须带
+     **stderr 首行 + 期望 spec + 旧 spec** ⇒ 不然下次还是「看不出真因」
