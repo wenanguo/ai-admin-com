@@ -22,6 +22,7 @@
     "e2e:node-version:static": "node scripts/e2e/node-version.static.cjs",
     "e2e:task-list-toolbar:static": "node scripts/e2e/task-list-toolbar.static.cjs",
     "e2e:readme-ai-service:static": "node scripts/e2e/readme-ai-service.static.cjs",
+    "e2e:dsh-profile": "node scripts/e2e/dsh-profile-real-pnpm.cjs",
     "biome": "npm --prefix frontend run biome",
     "tsc": "npm --prefix frontend run tsc",
     "prepare": "npm --prefix frontend run prepare"
