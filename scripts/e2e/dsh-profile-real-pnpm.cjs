@@ -362,6 +362,22 @@ function makeMovedAwayScene(config, oldDir) {
 function scenarioSelfHeal() {
   section('场景 ② 路径搬家自愈（插件搬过家 ⇒ 旧 profile 残留 ⇒ 真 pnpm 下自愈）');
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-profile-heal-'));
+  try {
+    return runSelfHeal(work);
+  } catch (error) {
+    // ⚠️ **崩了也要把临时目录清掉**（⇒ 不在临时目录里留垃圾）。
+    fs.rmSync(work, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/**
+ * 场景 ② 的正文（**独立成函数** ⇒ 崩了能清临时目录）。
+ *
+ * @param {string} work 临时目录。
+ * @returns {{config: object, work: string}} 场景 ③ 要用的配置与临时目录。
+ */
+function runSelfHeal(work) {
   const oldDir = path.join(work, OLD_PLUGIN_REL);
   const oldSpec = `file:${oldDir.replace(/\\/g, '/')}`;
   const newSpec = `file:${PLUGIN_DIR.replace(/\\/g, '/')}`;
