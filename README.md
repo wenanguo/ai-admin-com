@@ -1,6 +1,6 @@
 # ai-admin-com
 
-> AiAdmin 的 **monorepo**：前端（Umi + React 19 + antd 6） + AI 服务（Express + pi SDK）。
+> AiAdmin 的 **monorepo**：前端（Umi + React 19 + antd 6）。
 >
 > **AiAdmin 后端（FastAPI）不在这个仓里** —— 它是独立项目，通过 HTTP / MCP 与这里的服务对话。
 
@@ -13,12 +13,7 @@ ai-admin-com/
 │   └── package.json
 │
 └── backend/
-    └── ai/                   AI 服务（Express + @earendil-works/pi-coding-agent）
-        ├── src/agent/         ★ 智能体内核（pi 会话、MCP、闸门、技能）
-        ├── src/routes/        HTTP 层（Express）
-        ├── .pi/skills/        ★ 技能（业务同学写 markdown 就能加 AI 能力）
-        ├── prisma/            ai_* 元数据表
-        └── package.json
+    └── prisma-legacy/        AI 服务的 Prisma schema（**冻结存档** · 不接任何命令）
 ```
 
 ---
