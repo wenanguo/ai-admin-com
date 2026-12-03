@@ -492,11 +492,35 @@ function probePnpm() {
 }
 
 /**
+ * 把 pnpm 写在 `file:` 路径后面的「peer 依赖后缀」去掉。
+ *
+ * ⚠️ **为什么必须去掉**（实测 2026-12-04 · **真 pnpm 11.22** · issue #261）：
+ *    pnpm 的 lockfile 里，`version:` 字段长这样：
+ *    `file:D:/…/dsh-plugin(@deepseek-ai/dsh-http-proxy@0.2.2-rc.5)(…)`
+ *    ⇒ 括号里是**版本修饰**（peer 依赖），**不是路径的一部分**
+ *    ⇒ 不去掉 ⇒ 这个路径「不存在」⇒ **误判成旧痕迹**
+ *    ⇒ ⇒ 每次 `ensureDispatchProfile()` 都判定「有旧痕迹」⇒ 清 lockfile + 重装
+ *    ⇒ ⇒ 「内容没变就不重装」（issue #158）**对真 pnpm 永远是假的**
+ *    ⇒ ⇒ 单测里的假 pnpm 不写 lockfile ⇒ **测不出来**（⇒ 真 pnpm 端到端验收才逮到）。
+ *
+ * @param {string} target lockfile 里抓到的 `file:` 目标。
+ * @returns {string} 去掉后缀后的路径。
+ */
+function stripPeerSuffix(target) {
+  const at = target.indexOf('(');
+  return at >= 0 ? target.slice(0, at) : target;
+}
+
+/**
  * lockfile 里有没有**指向已不存在目录**的 `file:` 依赖（⇒ pnpm 解析它就 ENOENT）。
  *
  * ⚠️ **两处都要看**：工作区的 `pnpm-lock.yaml` **与** 虚拟仓库里的「当前 lockfile」
  *    （`node_modules/.pnpm/lock.yaml`）⇒ **真 pnpm 两处都会读**
  *    （实测：真正报 ENOENT 的是后者）。
+ *
+ * ⚠️ **抓到的路径要先去掉 peer 依赖后缀**（见 `stripPeerSuffix`）
+ *    ⇒ 否则真 pnpm 写出来的 lockfile 会被**误判**成「有旧痕迹」
+ *    ⇒ ⇒ 每次派活都重装插件（要联网、要时间；离线机器上还会直接失败）。
  *
  * @param {string} profileDir profile 目录。
  * @returns {boolean} 有 ⇒ true。
@@ -516,7 +540,7 @@ function lockFileHasMissingDir(profileDir) {
       continue;
     }
     for (const match of text.matchAll(/file:([^\s'"]+)/g)) {
-      const target = match[1];
+      const target = stripPeerSuffix(match[1]);
       if (target.length === 0) {
         continue;
       }
