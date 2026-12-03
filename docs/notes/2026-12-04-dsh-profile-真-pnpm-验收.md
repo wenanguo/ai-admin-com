@@ -4,30 +4,35 @@
 
 ## 目标
 
-- **关联**：issue **#261** · PR **#263**
+- **关联**：issue **#261** · PR **#263**（已合并 · squash · merge commit `af7d935`）
 - **一句话**：#255 给 `ensureDispatchProfile()` 加的「插件路径搬家 ⇒ 自愈」**只靠单测里的假 pnpm**验证
   ⇒ ⇒ 把 PM 那次**一次性**的真 pnpm 手工验证变成**入库的、可重复的**验收脚本
   （首次安装 · 路径搬家自愈 · 幂等）⇒ **顺带逮到一个真 bug**（见「决策记录」第 1 条）。
 
 ## 状态
 
-**进行中** —— PR #263 已提（CI 绿后合并）。
+**已完成** —— PR #263 已合并（squash · merge commit `af7d935`）· issue #261 已自动关闭
+· PR 的 CI 20 项全绿 · **合并当次 main 的 push 就把独立 workflow dispatch 出去了**（run 47227651598）
+⇒ **那条真 pnpm 验收在 CI 上 25 项全过**（runner 上是 pnpm 11.22.0）。
 
 ## 已完成
 
-| 提交 | 做了什么 |
+| 提交（PR #263 内） | 做了什么 |
 | ---- | -------- |
 | `335e97f` | **修 bug**：`lib/dsh-dispatch.cjs` 的 `lockFileHasMissingDir()` ⇒ 抓到的 `file:` 目标**先去掉 peer 依赖后缀**再判存在性（`stripPeerSuffix()`）⇒ 补一条回归单测（**既有测试一条没删**） |
 | `04c8185` | **新脚本** `scripts/e2e/dsh-profile-real-pnpm.cjs`（三个场景 + 负控制）⇒ 根 `package.json` 加 `e2e:dsh-profile` |
-| （待提交） | **CI 落点**：独立 workflow `.github/workflows/dsh-profile-real-pnpm.yml` + `ci.yml` 里**新增** 1 个 job（只在 push→main 时 dispatch） |
-| （待提交） | **文档**：`scripts/e2e/README.md` 补这条脚本的说明 |
+| `e7af49c` | **CI 落点**：独立 workflow `.github/workflows/dsh-profile-real-pnpm.yml` + `ci.yml` 里**新增** 1 个 job（只在 push→main 时 dispatch） |
+| `261ed08` | **文档**：`scripts/e2e/README.md` 补这条脚本的说明 + 本交接文档 |
+| `1b74066` | 场景 ② 崩了也要清掉临时目录 |
 
 **下一步（具体到文件与命令）**：
 
 ```
-1. ⏭ PR #263 的 CI 绿 ⇒ 合并（squash）⇒ issue #261 自动关闭
-2. ⏭ 合并后 main 上那个 dispatch job 会**失败一次**（workflow 还不存在于 main）
-   ⇒ **下一轮 main push 就正常** ⇒ 不当 bug
+1. ✅ PR #263 已合并（squash · merge commit af7d935）· issue #261 已自动关闭 · 远端分支已删
+2. ✅ 合并当次 main 的 push ⇒ `ci.yml` 那个 job **成功 dispatch** 出独立 workflow
+   （run 47227651598 ⇒ 真 pnpm 验收 25 项全过）
+   ⇒ ⚠️ **注意**：issue 里担心的「首次合入 dispatch 会失败一次」**没有发生**
+   ⇒ 原因：workflow 文件与这次合并**在同一个 push 里**进了 main ⇒ dispatch 时它已经存在
 3. ⏭ 队列里若还有 ready 的活 ⇒ 按 `.pi/prompts/dev.md` §⑨ 领下一条
 ```
 
@@ -41,6 +46,7 @@
 | **真 pnpm 的 lockfile 里 `file:` 路径带「peer 依赖后缀」⇒ 不算「旧痕迹」**（本单修的真 bug） | pnpm 的 `version:` 字段是 `file:<路径>(@peer@ver)(…)` ⇒ 括号里是**版本修饰**不是路径 ⇒ 整串当路径去 `existsSync` ⇒ 「不存在」⇒ **每次都误判成有旧痕迹** ⇒ 每次派活都清 lockfile + 重装 ⇒ 「内容没变就不重装」（issue #158）**对真 pnpm 永远是假的** | 不修 ⇒ 派活每次都重装插件（要联网、要时间）⇒ 离线机器上派活直接失败；且 issue #158 的优化形同虚设 |
 | **这条验收**不做成必过检查**（只挂 main 兜底） | 插件依赖是 **rc 包** ⇒ 真 pnpm 要联网 ⇒ 网络波动 = flaky；rc 包还可能从 registry 消失 ⇒ 某天突然红 ⇒ 而那跟代码对错无关 ⇒ 必过 ⇒ 大家开始 skip 掉它 | 变成必过 ⇒ 一次网络抖动就卡住所有 PR ⇒ 大家把它 skip 掉 ⇒ 白做 |
 | **不靠 `schedule`，靠 main 的 CI 去 dispatch**（照抄 `frontend-flaky-nightly`） | 本仓**实测**（2026-12-01）`schedule` **不发车**（探针每 5 分钟 ⇒ 等 16 分钟 ⇒ 0 个 run；cron 过了 61 分钟也没触发）⇒ `schedule` 保留但**不能指望它** | 只写 `schedule` ⇒ 那条验收**实际上从来没跑过** ⇒ 又是「靠记忆的验收」 |
+| **「首次合入 dispatch 会失败一次」这个预期**没发生 | workflow 文件与这次合并**在同一个 push 里**进了 main ⇒ dispatch 时它已经存在 ⇒ **一次就发车成功** | 无（⇒ 说明「dispatch 失败」的真正条件是「workflow 还没进 main」，不是「刚合入」） |
 | **脚本把 pnpm 版本打进输出** | pnpm 版本变化 ⇒ 行为变化 ⇒ 出问题时一眼看出是哪一版 | 不知道是哪版 pnpm ⇒ 复现不了 |
 | **断言依赖个数时**从清单里读**（不写死 18） | issue 正文说「18 个 `@deepseek-ai/*` 依赖」，而 `dsh-plugin/package.json` 里实际是 **17 个** ⇒ 写死个数就会有一边永远对不上 | 写死 ⇒ 清单一改脚本就红 ⇒ 大家去改脚本 ⇒ 断言失去意义 |
 | **改 `lib/dsh-dispatch.cjs`（issue 的文件清单之外）** | 场景 ③ 的验收标准就是「**不重装**」⇒ 不修这个 bug，**这条验收永远红** ⇒ 交付物本身不成立 ⇒ ⇒ 这不是「顺手改」，是**本单必须** ⇒ 已在 PR 正文里单列一节说明 | 不修 ⇒ 要么脚本红着交付，要么把断言放松成假绿 ⇒ 两个都不行 |
@@ -77,7 +83,10 @@ node scripts/e2e/node-version.static.cjs
 - ⚠️ **新增的 job 不 checkout** ⇒ 必须覆盖 workflow 级的 `working-directory: frontend`
   （否则 bash 的工作目录不存在 ⇒ 报「No such file or directory」）⇒ 与 `frontend-flaky-nightly` 同一个坑。
 - ⚠️ **`gh workflow run` 必须带 `-R`**（不 checkout ⇒ `gh` 判断不出是哪个仓 ⇒ exit 1）。
-- ⚠️ **首次合入时** main 上那个 dispatch 会失败一次（workflow 还不存在于 main）⇒ 下一轮 push 就正常。
+- ⚠️ **合并当次就 dispatch 成功了**（run 47227651598）⇒ 「刚合入时 dispatch 会失败一次」**没发生**
+  ⇒ 真正的原因是「workflow 还不存在于 main」⇒ 而它与这次合并**在同一个 push 里**进了 main。
+- ⚠️ **CI 上那条验收跑的是真 pnpm 11.22.0**（workflow 里 `npm i -g pnpm@11.22.0` 钉死）
+  ⇒ 与本机验收同一版 ⇒ 出问题好复现。
 - ⚠️ **pnpm 在 Windows 上只能经 shell 起**（`.cmd` + `PATHEXT`）⇒ 脚本与派活器的做法一致。
 - ⚠️ **真 pnpm 的 lockfile 里 `file:` 路径有两处**：`specifier:`（绝对）与 `version:`（**带 peer 后缀**）
   ⇒ 解析时**必须**去后缀 ⇒ 否则「有旧痕迹」的判据永远是假的。
