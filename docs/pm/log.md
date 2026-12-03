@@ -1614,3 +1614,25 @@
   1. **自愈**要能扛住「路径搬家」而不只是「内容变了」（后者 #158 已经做了）
   2. **报错要分两种**：pnpm **不可用** vs pnpm **跑了但失败** ⇒ 后者必须带
      **stderr 首行 + 期望 spec + 旧 spec** ⇒ 不然下次还是「看不出真因」
+
+### 2026-12-03 · **v2.2 收工**（milestone #22 · issue #255 · PR #257 `2617ee3b`）
+
+- **一条小改动**：派活器 `ensureDispatchProfile()` 现在**能自愈「插件搬过家」的残留 profile**。
+  | 编号 | 内容 | 落地 |
+  | ---- | ---- | ---- |
+  | F1 | 旧痕迹体检（manifest 旧 spec ≠ 当前 spec ⇒ 搬过家；lockfile 里有指向已不存在目录的 file: 依赖）⇒ 清掉旧依赖 / 旧 lockfile / 旧拷贝 / 旧状态 ⇒ 再装新路径的插件 | `healStalePluginTraces` + `inspectPluginTraces` |
+  | F2 | 报错**分两种**：pnpm **不可用**（带探测结果）vs pnpm **跑了但没成功**（带 **stderr 首行 + 期望 spec + 已装的旧 spec** + 「已清旧痕迹再试过」提示） | `probePnpm` + `pnpmFailureMessage` |
+  | F3 | 回归测试**三条**（假 pnpm 升级成**会 ENOENT**，模仿真 pnpm 解析旧 lockfile 的行为 ⇒ 否则测不出自愈有没有生效） | `scripts/agent/dsh-dispatch.test.cjs`（+200 行） |
+
+- **PM 的独立验收**（不采信自述，**真 pnpm 实跑**）：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | 造「AI 时代残留」旧 profile（manifest 旧 spec + 旧 lockfile 条目）⇒ 调真 `ensureDispatchProfile` | ✅ **自愈成功**：spec 换成 `file:…/scripts/agent/dsh-plugin` · 拷贝就位 · lockfile 重建 |
+  | 假 pnpm「能跑但失败」⇒ 看报错 | ✅ 明说「**pnpm 跑了但没成功**（不是「没装 pnpm」）」+ 带 stderr 首行 + 期望 spec + 旧 spec ⇒ **不再误报「失败（需要 pnpm）」** |
+  | `node --test scripts/agent/dsh-dispatch.test.cjs` | ✅ **22/22** |
+  | `node scripts/e2e/dispatch-dsh.static.cjs` | ✅ 绿（另加了 2 条守卫：报错不许退回「需要 pnpm」· 必须清旧 lockfile） |
+
+- **⚠️ 顺带抓到的另一件事**（**不在 #255 范围 ⇒ 没夹带** ⇒ 记下来等排期）：
+  `ci.yml` 的 `build` 是 **3 平台矩阵**（ubuntu / windows / **macOS**）⇒ macOS runner 排队 15 分钟后被
+  **cancelled** ⇒ **整个 `build` 必过检查变红** ⇒ 本次靠**重跑该 job**才过（PR #256 卡过一次）。
+  ⇒ 这是「CI flaky」系列的老坑复发 ⇒ **值得单开一条**（把 macOS 排出必过矩阵，或给它 `continue-on-error`）。
