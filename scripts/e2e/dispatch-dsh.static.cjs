@@ -182,6 +182,29 @@ if (fs.existsSync(skillsDir)) {
   }
 }
 
+/* ⑧ **派活器的自愈与报错**不许退回去（issue #255）。 */
+
+const dshLibPath = path.join(repoRoot, 'scripts', 'agent', 'lib', 'dsh-dispatch.cjs');
+if (fs.existsSync(dshLibPath)) {
+  const libSource = read(dshLibPath);
+  // ⚠️ **旧实现只包了一句「失败（需要 pnpm）」** ⇒ pnpm **跑了但失败**也这么说
+  //    ⇒ 真因（插件搬过家 ⇒ 旧目录不存在 ⇒ ENOENT）被埋掉 ⇒ 报错看不出该干嘛。
+  if (libSource.includes('失败（需要 pnpm）')) {
+    report(
+      'scripts/agent/lib/dsh-dispatch.cjs',
+      '又把「pnpm 跑了但失败」包成「失败（需要 pnpm）」了（issue #255 ⇒ 真因被埋掉）',
+    );
+  }
+  // ⚠️ **自愈**：插件搬过家 ⇒ 旧 lockfile 里记着指向已不存在目录的 file: 依赖
+  //    ⇒ pnpm 解析它就 ENOENT ⇒ 派活卡死 ⇒ 必须清掉它。
+  if (!libSource.includes('pnpm-lock.yaml')) {
+    report(
+      'scripts/agent/lib/dsh-dispatch.cjs',
+      '没有清旧 lockfile ⇒ 插件搬过家就会 ENOENT 卡死派活（issue #255）',
+    );
+  }
+}
+
 /* -------------------------------------------------------------- 打印 */
 
 if (violations.length === 0) {
