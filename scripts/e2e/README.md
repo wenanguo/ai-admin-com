@@ -20,6 +20,7 @@
 | `task-list-toolbar.static.cjs` | **静态断言**任务列表的搜索与筛选工具栏（issue #246）：查询表单不许回来 · 条件经 `params` 进 `request` · 面板五个字段 · 「重置」立即生效 · **`filterTasks.ts` 一行未改**（语义护栏） ⇒ **不需要浏览器** |
 | `readme-ai-service.static.cjs` | **静态断言**README 顶部（issue #248）：简介与目录树**不许**再写已删除的 AI 服务（`backend/ai/`）· 「已在 v2.0 删除」的说明**不许被一起删掉** · `AGENTS.md` 的历史段保持现状 ⇒ **不需要浏览器** |
 | `workflow-schema.static.cjs` | **静态断言**workflow 结构（issue #218）：job 级不许有 `paths` 键（GitHub 的 schema 里没这个键 ⇒ 整份文件校验失败 ⇒ 0 个 job ⇒ 必过检查全没有状态） |
+| `dsh-profile-real-pnpm.cjs` | **真 pnpm** 验收派活插件装进 dsh profile（issue #261）：首次安装 · 路径搬家自愈 · 幂等 ⇒ **要联网 + 要装 pnpm** |
 
 ## 用法
 
@@ -178,6 +179,32 @@ AI 服务（`backend/ai/`，Express + pi SDK）已在 v2.0 删除（issue #238 �
 | ③ | README 里两处「已在 v2.0 删除」的说明**还在**（有效信息 ⇒ 不许被一起删掉） |
 | ④ | `AGENTS.md` 的 AI 段**保持现状**（标着「只留作历史背景」） |
 | ⑤ | 事实侧：仓里**真的**没有 `backend/ai/` 目录（文档不许比现实更超前） |
+
+## 派活插件的真 pnpm 端到端验收（issue #261）
+
+```bash
+node scripts/e2e/dsh-profile-real-pnpm.cjs     # 或：npm run e2e:dsh-profile
+```
+
+⚠️ **要装 pnpm**（没装 ⇒ 脚本给可读提示并退出 1，**不吐 stack trace**）· **要联网**
+（真 pnpm 要装插件的那 17 个 `@deepseek-ai/*` 依赖）· 本机实测 pnpm 11.22.0 全绿 25 项。
+
+它是 #255 那条「插件路径搬家 ⇒ 自愈」的**唯一**用**真 pnpm** 跑的验收
+（单测里用的是**假 pnpm** ⇒ pnpm 一升级、单测照样全绿 ⇒ 派活照样卡死）。
+
+它钉住三件事：
+
+| # | 场景 | 断言 |
+| - | ---- | ---- |
+| ① | **首次安装**（空的 profile 目录） | 插件拷贝在位（**内容指纹**与仓里真插件一致）**且** 它的 **17 个依赖逐个断言真的装上了** |
+| ② | **路径搬家自愈** | **真 pnpm** 先装旧路径 ⇒ 插件搬走 ⇒ ①**负控制**：真 pnpm 在旧现场里**真的 ENOENT**（⇒ 复现 #255）② 自愈成功：spec 换新路径 · 拷贝在位 · **lockfile 被重建** |
+| ③ | **幂等**（紧接着再调一次） | **不重装**：fingerprint / `installedAt` / 目录内容 / 目录 mtime **都没变** |
+
+⚠️ **每次用临时目录** ⇒ 可重复跑、不污染真 profile。
+
+CI：`.github/workflows/dsh-profile-real-pnpm.yml`（独立 workflow）⇒ **由 `ci.yml` 里那个
+「只在 push→main 时 dispatch」的 job 触发** ⇒ **PR 路径零影响**。
+⚠️ **它不是必过检查**（rc 包 + 联网 ⇒ flaky；rc 包可能从 registry 消失 ⇒ 与代码对错无关）。
 
 ## 环境变量
 

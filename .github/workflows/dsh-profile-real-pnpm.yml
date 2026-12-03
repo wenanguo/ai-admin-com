@@ -1,0 +1,64 @@
+# 派活插件 · 真 pnpm 端到端验收 —— issue #261
+#
+# ## 它是什么
+#
+# `scripts/e2e/dsh-profile-real-pnpm.cjs`：**用真 pnpm** 验三件事
+# （首次安装 · 路径搬家自愈 · 幂等）。
+#
+# #255 给派活器加了「插件路径搬家 ⇒ 自愈」，但**它的回归测试全靠单测里的假 pnpm**
+# ⇒ 假 pnpm 是我们自己写的模仿 ⇒ pnpm 一升级，单测照样全绿 ⇒ 派活照样卡死。
+# ⇒ 这个 workflow 是**唯一**用真 pnpm 跑那条路径的地方。
+#
+# ## ⚠️ 为什么它**不是**必过检查
+#
+# 插件的依赖是 **rc 包**（`0.2.2-rc.5`）⇒ 真 pnpm 要**联网**装它们
+# ⇒ **网络波动 ⇒ flaky**；rc 包还可能从 registry 消失 ⇒ 某天突然红
+# ⇒ 而那跟代码对错无关 ⇒ ⇒ **绝不能**做成必过检查（也不进 branch protection）。
+#
+# ## ⚠️ 为什么**不能只靠 `schedule`**
+#
+# 本仓**实测**（2026-12-01）：`schedule` 触发器**不发车**
+# （探针 workflow 每 5 分钟一次，等了 16 分钟 ⇒ **0 个 run**；cron UTC 03:17 过了 61 分钟也没触发）。
+# ⇒ ⇒ 照抄既有套路（`flaky-frontend.yml`）：`schedule` **保留**（平台侧恢复了就能自动工作），
+#    **真正在跑的是 `ci.yml` 里那个「只在 push→main 时 dispatch」的 job**
+#    （⇒ 覆盖频率 = main 的 push 频率，比「每晚」更密 ⇒ **PR 路径零影响**）。
+#
+# ⚠️ **首次合入时** main 上那个 dispatch 会失败一次（这个 workflow 还不存在于 main）
+#    ⇒ **下一轮 main push 就正常** ⇒ 不当 bug。
+
+name: 派活插件（真 pnpm 端到端验收）
+
+on:
+  workflow_dispatch:
+  schedule:
+    # ⚠️ UTC 04:23 ⇒ 避开整点的排队高峰（与 `flaky-frontend.yml` 同一个理由）。
+    # ⚠️ **本仓实测 `schedule` 不发车** ⇒ 真正在跑的是 `ci.yml` 的 main 兜底那条。
+    - cron: "23 4 * * *"
+
+jobs:
+  real-pnpm:
+    name: 真 pnpm 验收（安装 · 搬家自愈 · 幂等）
+    runs-on: ubuntu-latest
+    # ⚠️ 真 pnpm 要联网装 rc 包 ⇒ 给足时间（估 1~3 分钟；网络差时更久）。
+    timeout-minutes: 30
+    defaults:
+      run:
+        # ⚠️ **必须覆盖 workflow 级的默认目录**：这个 workflow 的默认是仓库根
+        #    （`ci.yml` 那个 workflow 级默认是 `frontend/` ⇒ 别抄错）。
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # ⚠️ **显式准备 pnpm**（别指望 runner 自带的版本）：
+      #    ① 版本**钉死**在 11.22.0（= 本机验收时用的那一版 ⇒ 行为一致 ⇒ 出问题好复现）；
+      #    ② pnpm 11 的供应链策略（`minimumReleaseAge`）对**刚发布的 rc 包**会拦
+      #       ⇒ 脚本自己写的 `pnpm-workspace.yaml`（`minimumReleaseAge: 0`）来放开它。
+      - name: 准备 pnpm
+        run: |
+          npm i -g pnpm@11.22.0
+          pnpm --version
+      # ⚠️ **这一步要联网**（真 pnpm 装 17 个 `@deepseek-ai/*` 依赖）⇒ 红了先看是不是网络/registry。
+      - name: 跑真 pnpm 端到端验收
+        run: node scripts/e2e/dsh-profile-real-pnpm.cjs

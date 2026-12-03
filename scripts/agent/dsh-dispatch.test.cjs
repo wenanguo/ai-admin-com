@@ -592,6 +592,39 @@ test('ensureDispatchProfile：pnpm **跑了但失败** ⇒ 报错带 stderr 首�
   });
 });
 
+test('ensureDispatchProfile：lockfile 里的 `file:` 路径**带 peer 依赖后缀** ⇒ 不算「旧痕迹」', () => {
+  // ⚠️ **真 pnpm 写出来的 lockfile 就是这样**（实测 2026-12-04 · 真 pnpm 11.22 · issue #261）：
+  //    `version: file:D:/…/dsh-plugin(@deepseek-ai/dsh-http-proxy@0.2.2-rc.5)(…)`
+  //    ⇒ 括号里是**版本修饰**，不是路径的一部分
+  //    ⇒ 不去掉它 ⇒ 路径「不存在」⇒ **误判成旧痕迹** ⇒ 每次都清 lockfile + 重装
+  //    ⇒ ⇒ 「内容没变就不重装」（issue #158）**对真 pnpm 永远是假的**。
+  withFakePnpm((work) => {
+    const pluginDir = makePlugin(path.join(work, 'plugin'), "export const v = 'v1';\n");
+    const config = dispatchConfigIn(work, pluginDir);
+
+    ensureDispatchProfile(config);
+    // ⚠️ **照真 pnpm 的样子**写一份 lockfile（带 peer 依赖后缀 ⇒ 路径其实**存在**）。
+    const lockText =
+      `lockfileVersion: '9.0'\n` +
+      `importers:\n` +
+      `  .:\n` +
+      `    dependencies:\n` +
+      `      '@ai-admin/dsh-plugin':\n` +
+      `        specifier: file:${pluginDir.replace(/\\/g, '/')}\n` +
+      `        version: file:${pluginDir.replace(/\\/g, '/')}(@deepseek-ai/dsh-http-proxy@0.2.2-rc.5)(@deepseek-ai/dsh-llm@0.2.2-rc.5)\n`;
+    fs.writeFileSync(
+      path.join(config.dshHome, 'profiles', 'dispatch', 'pnpm-lock.yaml'),
+      lockText,
+      'utf8',
+    );
+
+    ensureDispatchProfile(config);
+
+    // ✅ **没有重装**（pnpm 只被叫了一次 ⇒ 第二轮直接跳过）。
+    assert.strictEqual(pnpmCalls(work).length, 1);
+  });
+});
+
 test('pluginFingerprint：固定 fixture ⇒ 固定的值（**与服务侧算出同一个**）', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-fingerprint-'));
   try {
