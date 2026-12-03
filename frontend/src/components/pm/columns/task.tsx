@@ -29,7 +29,7 @@ import type {
 } from '@ant-design/pro-components';
 import { DictTag } from '@/components/pm/DictTag';
 import type { TaskOut } from '@/services/api/pm/task';
-import { listUsers } from '@/services/api/system/user';
+import { loadAssigneeOptions } from './assigneeOptions';
 
 /** 下拉选项(label 给人看，value 是实体 id) */
 export interface ColumnOption {
@@ -160,25 +160,9 @@ export function taskColumns(
         搜索项:负责人是用户,候选来自 listUsers,按姓名远程搜。
         ⚠️ 这个接口在后端要 module_system:user:query 权限;
         没有这个权限时只有这一项搜索用不了,列表本身不受影响。
+        (候选的加载与筛选面板共用 ⇒ 见 ./assigneeOptions)
       */
-      request: async ({ keyWords }: { keyWords?: string }) => {
-        const keyword = keyWords?.trim();
-        const res = await listUsers({
-          page_no: 1,
-          page_size: 100,
-          ...(keyword ? { name: keyword } : {}),
-        });
-        return (res?.data?.items ?? []).flatMap((user) =>
-          user.id == null
-            ? []
-            : [
-                {
-                  label: user.name ?? user.username ?? String(user.id),
-                  value: user.id,
-                },
-              ],
-        );
-      },
+      request: loadAssigneeOptions,
       // 表格里读后端随行返回的 assignee_by 冗余字段,不用再查用户表
       render: (_, record) => record.assignee_by?.name ?? '-',
     },

@@ -23,6 +23,10 @@ jobs:
         working-directory: .
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # ⚠️ fetch-depth: 0 ⇒ 拿得到基线分支（origin/main）⇒ 下面那条
+          #    「filterTasks.ts 一行未改」的比对才有效（浅克隆时它只警告并跳过）。
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -33,6 +37,9 @@ jobs:
       # ⚠️ **v2.0（issue #238）**：派活器的 dsh 插件挪到了 `scripts/agent/dsh-plugin/`
       #    ⇒ 这条守卫（pi 拔干净 / provider 归位 / 开发资产在位）跟着它走 ⇒ 放进本 job。
       - run: node scripts/e2e/dispatch-dsh.static.cjs
+      # ⚠️ **issue #246**：任务列表的搜索与筛选收进工具栏 ⇒ 钉住「不许回退」——
+      #    查询表单不许回来 · 条件经 params 进 request · filterTasks.ts 一行未改。
+      - run: node scripts/e2e/task-list-toolbar.static.cjs
 
   # Node 版本基线（issue #128）—— **静态断言**：
   #   CI 的 Node 版本 / 三个 package.json 的 engines / 三个 Dockerfile 的 NODE_VERSION /

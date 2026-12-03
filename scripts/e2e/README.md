@@ -17,6 +17,7 @@
 | `deploy.cjs` | **端到端部署验收**（起 compose ⇒ 容器 healthy ⇒ 前端 HTML / `/api/` 通 ⇒ 清干净）⇒ 需要 docker |
 | `dispatch-dsh.static.cjs` | **静态断言**派活器（issue #123 · #168）：依赖树里没有 pi · 源码里没有 pi · 派活器不 spawn pi · **provider 归位给 dsh** · 开发资产（`.pi/prompts/**` + `.pi/skills/**`）在位 ⇒ **不联网 / 不需要依赖 / 不需要模型凭据** |
 | `node-version.static.cjs` | **静态断言**Node 版本基线（issue #128）：CI 的 Node 版本 / 各 `package.json` 的 engines / Dockerfile 的 `NODE_VERSION` / 文档里的版本说法 —— 四处不许漂移 |
+| `task-list-toolbar.static.cjs` | **静态断言**任务列表的搜索与筛选工具栏（issue #246）：查询表单不许回来 · 条件经 `params` 进 `request` · 面板五个字段 · 「重置」立即生效 · **`filterTasks.ts` 一行未改**（语义护栏） ⇒ **不需要浏览器** |
 | `workflow-schema.static.cjs` | **静态断言**workflow 结构（issue #218）：job 级不许有 `paths` 键（GitHub 的 schema 里没这个键 ⇒ 整份文件校验失败 ⇒ 0 个 job ⇒ 必过检查全没有状态） |
 
 ## 用法
@@ -136,6 +137,26 @@ node scripts/e2e/workflow-schema.static.cjs
 ```
 
 CI 的 `workflow-schema` job 每次都跑。⚠️ **纯文本扫描** ⇒ 不用装任何东西。
+
+## 任务列表的搜索与筛选工具栏（issue #246）
+
+```bash
+node scripts/e2e/task-list-toolbar.static.cjs     # 或：npm run e2e:task-list-toolbar:static
+```
+
+⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
+它钉住「这次改造不许回退」的几件事：
+
+| # | 断言 |
+| - | ---- |
+| ① | **查询表单不许回来**（`search={false}`）· 条件经 `params` 进 `request` · 本地切片仍走 `filterTasks` |
+| ② | 工具栏三个控件（搜索框 / 查询 / 筛选面板）· 搜索框有「×」· 回车即查询 |
+| ③ | 筛选面板五个字段 + 「重置」/「确定」· 处理人远程搜索失败 ⇒ 空候选（不崩） |
+| ④ | 「重置」与「×」都是**立即生效**（草稿与已生效一起清） |
+| ⑤ | 负责人候选：列与面板**共用** `assigneeOptions` |
+| ⑥ | **语义护栏**：`filterTasks.ts` 与基线分支逐字相同（筛选语义没动） |
+
+浏览器里的真验收在 `frontend/e2e/pm-task.spec.ts`（playwright ⇒ CI 的 `e2e` job 跑）。
 
 ## 环境变量
 

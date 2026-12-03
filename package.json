@@ -20,6 +20,7 @@
     "e2e:deploy": "node scripts/e2e/deploy.cjs",
     "e2e:deploy-script": "node scripts/e2e/deploy-script.cjs",
     "e2e:node-version:static": "node scripts/e2e/node-version.static.cjs",
+    "e2e:task-list-toolbar:static": "node scripts/e2e/task-list-toolbar.static.cjs",
     "biome": "npm --prefix frontend run biome",
     "tsc": "npm --prefix frontend run tsc",
     "prepare": "npm --prefix frontend run prepare"
