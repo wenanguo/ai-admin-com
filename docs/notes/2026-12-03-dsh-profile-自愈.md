@@ -4,31 +4,32 @@
 
 ## 目标
 
-- **关联**：issue **#255** · PR 见「状态」
+- **关联**：issue **#255** · PR **#257**（已合并 · merge commit `2617ee3`）
 - **一句话**：插件**搬过家**（`backend/ai/dsh-plugin/` → `scripts/agent/dsh-plugin/`）后，
   旧 profile 里残留的「指向已不存在目录」的依赖与 lockfile 会让 pnpm **ENOENT** ⇒ 派活卡死；
   ⇒ 现在**自愈**（清旧痕迹再装新路径），且**报错分两种**（pnpm 不可用 / pnpm 跑了但失败）。
 
 ## 状态
 
-**代码已做完 · 测试全绿 · PR 待开**（本单**不碰** `docs/pm/log.md`）。
+**已完成** —— PR #257 已合并（squash · CI 19 项全绿）· issue #255 已自动关闭 · 分支已删。
 
 ## 已完成
 
-| 提交 | 做了什么 |
+| 提交（PR #257 内） | 做了什么 |
 | ---- | -------- |
 | `7981c35` | **F1 自愈**：`lib/dsh-dispatch.cjs` 加 `inspectPluginTraces()` + `healStalePluginTraces()` ⇒ manifest 的旧依赖 ≠ 当前 `file:<pluginPath>`（或 lockfile 里指向已不存在目录）⇒ 清掉旧依赖 / 旧 lockfile / 旧拷贝 / 旧状态 ⇒ 再 `pnpm add` 新路径 |
 | | **F2 报错分两种**：`probePnpm()` 先探 `pnpm --version` ⇒ ① 不可用 ⇒ 报「pnpm 不可用 + 怎么装」；② 跑了但失败 ⇒ 报 **stderr 首行 + 期望的 spec + profile 里已装的旧 spec + 「插件搬过家」**（旧实现只包一句「需要 pnpm」⇒ 真因被埋） |
 | | **F3 回归测试**：`dsh-dispatch.test.cjs` 补三条（搬过家能自愈 / pnpm 不可用 / pnpm 跑了但失败）⇒ 假 pnpm 现在**模仿真 pnpm**：lockfile 或 manifest 里记着已不存在目录的 `file:` 依赖就 ENOENT |
 | | **静态守卫**：`scripts/e2e/dispatch-dsh.static.cjs` 加第 ⑧ 条 ⇒ 钉住「不许再包成『需要 pnpm』」+「必须清旧 lockfile」 |
-| （后续提交） | **真机复现后补的**：`node_modules/.pnpm/lock.yaml`（pnpm 的「**当前 lockfile**」）才是**真正报 ENOENT 的那个文件** ⇒ 自愈要连它一起清（见「决策记录」第 5 条） |
+| `aa550c4` | **真机复现后补的**：`node_modules/.pnpm/lock.yaml`（pnpm 的「**当前 lockfile**」）才是**真正报 ENOENT 的那个文件** ⇒ 自愈要连它一起清（见「决策记录」第 5 条） |
+| `d75eb55` | 「旧痕迹」体检也看虚拟仓库里的当前 lockfile（清单已是新路径、只有它旧的时候也能自愈）⇒ 补第四条例 |
 
 **下一步（具体到文件与命令）**：
 
 ```
-1. 提 PR（base=main，head=agent/pm-dev-255）⇒ 正文带 Closes #255
-2. CI 绿 ⇒ node scripts/agent/merge-pr.cjs <PR号> --yes
-3. 合并后：issue 随 Closes 自动关闭；删分支（本地 + 远端）
+1. ✅ PR #257 已合并（squash · merge commit 2617ee3）· issue #255 已自动关闭
+2. ✅ 分支已删（远端 + 本地）
+3. ⏭ 队列已空（ready 0 条）⇒ 等 PM 放行新活
 ```
 
 ## 决策记录（★ 最值钱的部分）
@@ -48,7 +49,7 @@
 ## 怎么验
 
 ```bash
-# ① 派活器的单测（含三条新回归用例）
+# ① 派活器的单测（含四条新回归用例）
 node --test scripts/agent/dsh-dispatch.test.cjs
 
 # ② agent 脚本全套
@@ -76,3 +77,7 @@ node scripts/e2e/dispatch-dsh.static.cjs
   换来的是「报错能分清两种失败」，值得。
 - ⚠️ **别把 `probePnpm()` 挪到「upToDate 判定之后」** ⇒ 判定之前是故意的：
   探不到 pnpm 时**不动旧痕迹**（免得把还能用的现场也清了）。
+- ⚠️ **`dsh/scripts/lib/profile.mjs` 里有同一份逻辑的副本**（`installPlugin()`）
+  ⇒ 它也还是那句「需要 pnpm」，也没有自愈
+  ⇒ 但 issue #255 明说「**不许动 `dsh/` 独立项目**」⇒ **本单没碰**
+  ⇒ **留给 PM 拍板**（已写进 PR #257 的「范围外的发现」）。
