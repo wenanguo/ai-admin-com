@@ -1053,7 +1053,11 @@ test.describe('任务列表的搜索与筛选工具栏', () => {
     await expect(tableRows(page).first()).toContainText('输出需求规格说明书');
 
     // 点「×」⇒ **立刻**恢复全部（不只是清空输入框）
-    await page.getByRole('button', { name: 'Clear' }).click();
+    // ⚠️ **用 class 定位，不用 aria-label**：antd 的清除按钮的 aria-label
+    //    跟着界面语言走（en-US 是「Clear」，本仓的 zh-CN 是「清除」）
+    //    ⇒ 写死文案会在 CI（中文界面）上永远等不到那个按钮。
+    //    `.ant-input-clear-icon` 是 antd 的稳定类名（没值时它带 `-hidden`）。
+    await page.locator('.ant-input-clear-icon').first().click();
 
     await expect(tableRows(page)).toHaveCount(2);
     await expect(input).toHaveValue('');
