@@ -54,4 +54,25 @@ describe('项目详情页 · 子标签上方的空白', () => {
 
     expect(gap).toBeLessThanOrEqual(12);
   });
+
+  /**
+   * 只动「上面」这一处 ⇒ 左右与下方的 padding 必须是原来的 24px。
+   * （防止以后有人为了「更紧凑」把整块 padding 一起改了 ⇒ 整页视觉跑偏）
+   */
+  it('左右与下方的留白保持 24px（只有上面收窄）', async () => {
+    mocks.getProjectDetail.mockResolvedValue({
+      data: { id: 1, name: '项目一', code: 'P-001' },
+    });
+
+    const { container } = await render(<ProjectDetail />);
+
+    const body = container.querySelector<HTMLElement>('.ant-card-body');
+    expect(body).toBeTruthy();
+
+    const style = getComputedStyle(body!);
+    expect(style.paddingTop).toBe('12px');
+    expect(style.paddingLeft).toBe('24px');
+    expect(style.paddingRight).toBe('24px');
+    expect(style.paddingBottom).toBe('24px');
+  });
 });
