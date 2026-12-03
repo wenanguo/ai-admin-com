@@ -523,6 +523,29 @@ test('ensureDispatchProfile：插件**搬过家** ⇒ 旧 profile 能自愈（�
   });
 });
 
+test('ensureDispatchProfile：只剩**虚拟仓库的 lockfile** 是旧的 ⇒ 照样自愈', () => {
+  withFakePnpm((work) => {
+    const pluginDir = makePlugin(path.join(work, 'plugin'), "export const v = 'v1';\n");
+    const config = dispatchConfigIn(work, pluginDir);
+    const profileDir = path.join(config.dshHome, 'profiles', 'dispatch');
+    const wanted = `file:${pluginDir.replace(/\\/g, '/')}`;
+    // ⚠️ **清单已经是新路径**（⇒ 靠清单判「搬过家」会漏）⇒ 只有虚拟仓库的 lockfile 是旧的。
+    const oldSpec = `file:${path.join(work, 'backend', 'ai', 'dsh-plugin').replace(/\\/g, '/')}`;
+    makeStaleProfile(config, wanted);
+    fs.writeFileSync(
+      path.join(profileDir, 'node_modules', '.pnpm', 'lock.yaml'),
+      `lockfileVersion: '9.0'\n  specifier: ${oldSpec}\n`,
+      'utf8',
+    );
+
+    ensureDispatchProfile(config);
+
+    // ✅ 不再卡死（虚拟仓库的旧 lockfile 被清了 ⇒ pnpm 不会再去扫那个旧目录）。
+    assert.ok(!fs.existsSync(path.join(profileDir, 'node_modules', '.pnpm', 'lock.yaml')));
+    assert.ok(fs.readFileSync(copiedFile(config), 'utf8').includes('v1'));
+  });
+});
+
 test('ensureDispatchProfile：pnpm **不可用** ⇒ 报错说清「要装 pnpm」（别再误导）', () => {
   withNoPnpm((work) => {
     const pluginDir = makePlugin(path.join(work, 'plugin'), "export const v = 'v1';\n");

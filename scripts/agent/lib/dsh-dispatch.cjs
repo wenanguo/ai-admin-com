@@ -494,28 +494,36 @@ function probePnpm() {
 /**
  * lockfile 里有没有**指向已不存在目录**的 `file:` 依赖（⇒ pnpm 解析它就 ENOENT）。
  *
+ * ⚠️ **两处都要看**：工作区的 `pnpm-lock.yaml` **与** 虚拟仓库里的「当前 lockfile」
+ *    （`node_modules/.pnpm/lock.yaml`）⇒ **真 pnpm 两处都会读**
+ *    （实测：真正报 ENOENT 的是后者）。
+ *
  * @param {string} profileDir profile 目录。
  * @returns {boolean} 有 ⇒ true。
  */
 function lockFileHasMissingDir(profileDir) {
-  const lockPath = path.join(profileDir, PROFILE_LOCK_FILE);
-  if (!fs.existsSync(lockPath)) {
-    return false;
-  }
-  let text = '';
-  try {
-    text = fs.readFileSync(lockPath, 'utf8');
-  } catch {
-    return false;
-  }
-  for (const match of text.matchAll(/file:([^\s'"]+)/g)) {
-    const target = match[1];
-    if (target.length === 0) {
+  for (const lockPath of [
+    path.join(profileDir, PROFILE_LOCK_FILE),
+    path.join(profileDir, PROFILE_CURRENT_LOCK_FILE),
+  ]) {
+    if (!fs.existsSync(lockPath)) {
       continue;
     }
-    const absolute = path.isAbsolute(target) ? target : path.resolve(profileDir, target);
-    if (!fs.existsSync(absolute)) {
-      return true;
+    let text = '';
+    try {
+      text = fs.readFileSync(lockPath, 'utf8');
+    } catch {
+      continue;
+    }
+    for (const match of text.matchAll(/file:([^\s'"]+)/g)) {
+      const target = match[1];
+      if (target.length === 0) {
+        continue;
+      }
+      const absolute = path.isAbsolute(target) ? target : path.resolve(profileDir, target);
+      if (!fs.existsSync(absolute)) {
+        return true;
+      }
     }
   }
   return false;
@@ -527,8 +535,9 @@ function lockFileHasMissingDir(profileDir) {
  * ⚠️ **两类旧痕迹**（issue #255 · F1）：
  *  1. `package.json` 的 `dependencies['@ai-admin/dsh-plugin']` 指向**旧路径**
  *     （AI 产品线删除时插件从 `backend/ai/dsh-plugin/` 搬到了 `scripts/agent/dsh-plugin/`）；
- *  2. `pnpm-lock.yaml` 里记着**指向已不存在目录**的 `file:` 依赖
- *     ⇒ pnpm 解析 lockfile 时就 ENOENT（**实测卡死派活的现场**）。
+ *  2. **两处** lockfile（工作区的 `pnpm-lock.yaml` + 虚拟仓库里的「当前 lockfile」）
+ *     里记着**指向已不存在目录**的 `file:` 依赖
+ *     ⇒ pnpm 解析它时就 ENOENT（**实测卡死派活的现场**）。
  *
  * @param {string} profileDir profile 目录。
  * @param {object} manifest profile 的 package.json。
