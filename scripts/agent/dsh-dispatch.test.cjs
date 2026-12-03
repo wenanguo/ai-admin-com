@@ -205,13 +205,19 @@ function findStaleFileDep(skipSpec) {
       if (typeof value === 'string' && value.startsWith('file:')) specs.add(value);
     }
   } catch {}
-  const lockPath = path.join(process.cwd(), 'pnpm-lock.yaml');
-  try {
-    const text = fs.readFileSync(lockPath, 'utf8');
-    const re = /file:([^\\s'"\\n]+)/g;
-    let match;
-    while ((match = re.exec(text)) !== null) specs.add('file:' + match[1]);
-  } catch {}
+  // ⚠️ **三处**都记着 file: 依赖（**真 pnpm 三处都会读**）：
+  //    工作区的 lockfile · **虚拟仓库里的「当前 lockfile」**（真正报 ENOENT 的那个）· 清单。
+  for (const lockPath of [
+    path.join(process.cwd(), 'pnpm-lock.yaml'),
+    path.join(process.cwd(), 'node_modules', '.pnpm', 'lock.yaml'),
+  ]) {
+    try {
+      const text = fs.readFileSync(lockPath, 'utf8');
+      const re = /file:([^\\s'"\\n]+)/g;
+      let match;
+      while ((match = re.exec(text)) !== null) specs.add('file:' + match[1]);
+    } catch {}
+  }
   for (const candidate of specs) {
     if (candidate === skipSpec) continue;
     const target = candidate.slice('file:'.length);
@@ -435,6 +441,12 @@ test('ensureDispatchProfile：profile 里的拷贝**被人删了** ⇒ 重新装
 /**
  * 造一个「AI 时代留下的旧 profile」（**依赖与 lockfile 都指着旧目录**）。
  *
+ * ⚠️ **三处旧痕迹**都造出来（**真 pnpm 三处都会读**）：
+ *  1. `package.json` 的旧依赖；
+ *  2. 工作区的 `pnpm-lock.yaml`；
+ *  3. **虚拟仓库里的「当前 lockfile」**（`node_modules/.pnpm/lock.yaml`）
+ *     ⇒ ⚠️ **真正报 ENOENT 的就是它**（实测 · 真 pnpm 11.22）。
+ *
  * @param {object} config 派活配置。
  * @param {string} oldSpec 旧 spec（指向**已不存在**的目录）。
  * @returns {string} profile 目录。
@@ -449,17 +461,25 @@ function makeStaleProfile(config, oldSpec) {
     `${JSON.stringify(manifest, null, 2)}\n`,
     'utf8',
   );
-  fs.writeFileSync(
-    path.join(profileDir, 'pnpm-lock.yaml'),
+  const lockText =
     `lockfileVersion: '9.0'\n` +
-      `importers:\n` +
-      `  .:\n` +
-      `    dependencies:\n` +
-      `      '@ai-admin/dsh-plugin':\n` +
-      `        specifier: ${oldSpec}\n` +
-      `        version: ${oldSpec}\n`,
-    'utf8',
+    `importers:\n` +
+    `  .:\n` +
+    `    dependencies:\n` +
+    `      '@ai-admin/dsh-plugin':\n` +
+    `        specifier: ${oldSpec}\n` +
+    `        version: ${oldSpec}\n`;
+  fs.writeFileSync(path.join(profileDir, 'pnpm-lock.yaml'), lockText, 'utf8');
+  // ⚠️ **虚拟仓库**（`.pnpm`）里的「当前 lockfile」+ 旧插件的那份拷贝。
+  const storeDir = path.join(profileDir, 'node_modules', '.pnpm');
+  fs.mkdirSync(storeDir, { recursive: true });
+  fs.writeFileSync(path.join(storeDir, 'lock.yaml'), lockText, 'utf8');
+  const staleCopy = path.join(
+    storeDir,
+    '@ai-admin+dsh-plugin@file+..+..+..+backend+ai+dsh-plugin',
   );
+  fs.mkdirSync(staleCopy, { recursive: true });
+  fs.writeFileSync(path.join(staleCopy, 'stale.txt'), '旧拷贝\n', 'utf8');
   return profileDir;
 }
 
@@ -492,6 +512,14 @@ test('ensureDispatchProfile：插件**搬过家** ⇒ 旧 profile 能自愈（�
     if (fs.existsSync(lockPath)) {
       assert.ok(!fs.readFileSync(lockPath, 'utf8').includes('backend/ai/dsh-plugin'));
     }
+    // ⚠️ **虚拟仓库里的「当前 lockfile」**（**真正报 ENOENT 的那个文件**）也清了。
+    assert.ok(!fs.existsSync(path.join(profileDir, 'node_modules', '.pnpm', 'lock.yaml')));
+    // ⚠️ **虚拟仓库里旧插件的那份拷贝**也清了（目录名里编码着旧路径）。
+    const storeDir = path.join(profileDir, 'node_modules', '.pnpm');
+    const stale = fs
+      .readdirSync(storeDir, { withFileTypes: true })
+      .filter((entry) => entry.name.startsWith('@ai-admin+dsh-plugin@'));
+    assert.deepStrictEqual(stale, []);
   });
 });
 

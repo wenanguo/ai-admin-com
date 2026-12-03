@@ -69,6 +69,17 @@ const PLUGIN_STATE_FILE = '.ai-admin-plugin.json';
  */
 const PROFILE_LOCK_FILE = 'pnpm-lock.yaml';
 
+/**
+ * pnpm 的**虚拟仓库**（`.pnpm`）与它在里面的「当前 lockfile」。
+ *
+ * ⚠️ **实测（2026-12-03 · 真 pnpm 11.22）**：真正报 ENOENT 的**不是**工作区的
+ *    `pnpm-lock.yaml`，而是 `node_modules/.pnpm/lock.yaml`（pnpm 的「当前 lockfile」）
+ *    ⇒ 它记着旧路径 ⇒ pnpm 解析它就去 scandir 那个**已不存在**的目录。
+ *    ⇒ 只删工作区的 lockfile **不够** ⇒ 这个也得删。
+ */
+const PROFILE_VIRTUAL_STORE = path.join('node_modules', '.pnpm');
+const PROFILE_CURRENT_LOCK_FILE = path.join(PROFILE_VIRTUAL_STORE, 'lock.yaml');
+
 /** 算指纹时**不看**的目录（依赖 / 版本库 ⇒ 与「插件源码变没变」无关）。 */
 const FINGERPRINT_IGNORED_DIRS = new Set([
   'node_modules',
@@ -539,8 +550,10 @@ function inspectPluginTraces(profileDir, manifest, wanted) {
  * | 清什么 | 为什么 |
  * | ------ | ------ |
  * | `package.json` 里的旧依赖 | 它指向**已不存在**的旧目录 |
- * | `pnpm-lock.yaml` | pnpm 解析它时会去扫那个旧目录 ⇒ **ENOENT**（卡死派活的现场） |
- * | `node_modules/@ai-admin/dsh-plugin` | 旧路径的那份拷贝 |
+ * | `pnpm-lock.yaml`（工作区） | pnpm 解析它时会去扫那个旧目录 ⇒ **ENOENT** |
+ * | `node_modules/.pnpm/lock.yaml`（**当前 lockfile**） | ⚠️ **真正报 ENOENT 的就是它**（实测 · 真 pnpm 11.22） |
+ * | `node_modules/.pnpm/@ai-admin+dsh-plugin@*` | 虚拟仓库里旧路径的那份拷贝（名字里编码着旧路径） |
+ * | `node_modules/@ai-admin/dsh-plugin` | 旧路径的那份拷贝（⇒ 指向虚拟仓库的链接） |
  * | `.ai-admin-plugin.json` | 旧指纹 / 旧 spec 的状态（⇒ 免得以为装好了） |
  *
  * ⚠️ **只清我们自己的痕迹** ⇒ dsh 自己管的其它文件一律不动。
@@ -558,8 +571,30 @@ function healStalePluginTraces(profileDir, manifest, manifestPath) {
     path.join(profileDir, 'node_modules', ...DSH_PLUGIN_PACKAGE.split('/')),
     { recursive: true, force: true },
   );
+  // ⚠️ **虚拟仓库里的「当前 lockfile」**（**真正报 ENOENT 的那个文件**）。
+  fs.rmSync(path.join(profileDir, PROFILE_CURRENT_LOCK_FILE), { force: true });
+  removeVirtualStoreCopies(profileDir);
   fs.rmSync(path.join(profileDir, PROFILE_LOCK_FILE), { force: true });
   fs.rmSync(path.join(profileDir, PLUGIN_STATE_FILE), { force: true });
+}
+
+/**
+ * 清掉虚拟仓库里**我们插件的旧拷贝**（目录名里编码着旧的 spec）。
+ *
+ * @param {string} profileDir profile 目录。
+ */
+function removeVirtualStoreCopies(profileDir) {
+  const storeDir = path.join(profileDir, PROFILE_VIRTUAL_STORE);
+  if (!fs.existsSync(storeDir)) {
+    return;
+  }
+  const prefix = `${DSH_PLUGIN_PACKAGE.replace('/', '+')}@`;
+  for (const entry of fs.readdirSync(storeDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.startsWith(prefix)) {
+      continue;
+    }
+    fs.rmSync(path.join(storeDir, entry.name), { recursive: true, force: true });
+  }
 }
 
 /**
