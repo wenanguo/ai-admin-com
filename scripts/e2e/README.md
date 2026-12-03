@@ -18,6 +18,7 @@
 | `dispatch-dsh.static.cjs` | **静态断言**派活器（issue #123 · #168）：依赖树里没有 pi · 源码里没有 pi · 派活器不 spawn pi · **provider 归位给 dsh** · 开发资产（`.pi/prompts/**` + `.pi/skills/**`）在位 ⇒ **不联网 / 不需要依赖 / 不需要模型凭据** |
 | `node-version.static.cjs` | **静态断言**Node 版本基线（issue #128）：CI 的 Node 版本 / 各 `package.json` 的 engines / Dockerfile 的 `NODE_VERSION` / 文档里的版本说法 —— 四处不许漂移 |
 | `task-list-toolbar.static.cjs` | **静态断言**任务列表的搜索与筛选工具栏（issue #246）：查询表单不许回来 · 条件经 `params` 进 `request` · 面板五个字段 · 「重置」立即生效 · **`filterTasks.ts` 一行未改**（语义护栏） ⇒ **不需要浏览器** |
+| `readme-ai-service.static.cjs` | **静态断言**README 顶部（issue #248）：简介与目录树**不许**再写已删除的 AI 服务（`backend/ai/`）· 「已在 v2.0 删除」的说明**不许被一起删掉** · `AGENTS.md` 的历史段保持现状 ⇒ **不需要浏览器** |
 | `workflow-schema.static.cjs` | **静态断言**workflow 结构（issue #218）：job 级不许有 `paths` 键（GitHub 的 schema 里没这个键 ⇒ 整份文件校验失败 ⇒ 0 个 job ⇒ 必过检查全没有状态） |
 
 ## 用法
@@ -157,6 +158,26 @@ node scripts/e2e/task-list-toolbar.static.cjs     # 或：npm run e2e:task-list-
 | ⑥ | **语义护栏**：`filterTasks.ts` 与基线分支逐字相同（筛选语义没动） |
 
 浏览器里的真验收在 `frontend/e2e/pm-task.spec.ts`（playwright ⇒ CI 的 `e2e` job 跑）。
+
+## README 顶部的 AI 服务描述（issue #248）
+
+```bash
+node scripts/e2e/readme-ai-service.static.cjs     # 或：npm run e2e:readme-ai-service:static
+```
+
+⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
+AI 服务（`backend/ai/`，Express + pi SDK）已在 v2.0 删除（issue #238 · PR #240）
+⇒ 但 README 的**顶部**（简介 + 目录树）还照着旧样子写 ⇒ 新人读第一眼会以为仓里还有它。
+
+它钉住：
+
+| # | 断言 |
+| - | ---- |
+| ① | 顶部简介**不再**出现「AI 服务（Express + pi SDK）」 |
+| ② | 目录树里**不再有** `backend/ai/`（`backend/` 只剩 `prisma-legacy/`） |
+| ③ | README 里两处「已在 v2.0 删除」的说明**还在**（有效信息 ⇒ 不许被一起删掉） |
+| ④ | `AGENTS.md` 的 AI 段**保持现状**（标着「只留作历史背景」） |
+| ⑤ | 事实侧：仓里**真的**没有 `backend/ai/` 目录（文档不许比现实更超前） |
 
 ## 环境变量
 
