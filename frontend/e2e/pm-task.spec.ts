@@ -967,3 +967,135 @@ test.describe('任务管理页', () => {
     expect(body).not.toHaveProperty('created_via_code');
   });
 });
+
+/**
+ * 任务列表的**搜索与筛选工具栏**（issue #246）。
+ *
+ * 搜索与筛选从 ProTable 自带的查询表单收进了表格上方的**一行**工具栏：
+ * `[🔍 搜索框] [查询] [筛选]` ⇒ 点「筛选」弹出一列字段的面板。
+ *
+ * 钉死四件事：
+ * 1. 表格上方**只有一行**工具栏（搜索框 + 查询 + 筛选），
+ *    ProTable 自带的查询表单（`.ant-pro-query-filter`）**不存在**；
+ * 2. 搜索框输入标题关键词 ⇒ 点「查询」⇒ 表格按标题过滤；
+ *    点搜索框的「×」⇒ **立刻**恢复全部（不只是清空输入框）；
+ * 3. 点「筛选」⇒ 面板里五个字段（状态/优先级/任务类型/所属项目/处理人）⇒
+ *    选一个状态 ⇒ 点「确定」⇒ 表格按该状态过滤；
+ * 4. 面板里的「重置」**立即**生效（草稿与已生效一起清）⇒ 不用再点「确定」。
+ *
+ * ⚠️ 筛选语义仍由 `filterTasks` 决定（条件经 ProTable 的 `params` 传进 `request`）
+ * ⇒ 这里断言的是**行数与内容**，不是另起一套筛选逻辑。
+ */
+
+/** 在筛选面板的某个下拉里选一个候选（面板在 portal 里，用 data-testid 定位字段）。 */
+async function pickFilterOption(
+  page: Page,
+  fieldTestId: string,
+  optionText: string,
+): Promise<void> {
+  // 上一个下拉可能还在关闭动画里（仍 display:block）⇒ 先等它关完
+  await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
+  await page
+    .locator(`[data-testid="${fieldTestId}"] input[role="combobox"]`)
+    .click();
+  const escaped = optionText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await page
+    .locator('.ant-select-dropdown:visible .ant-select-item-option')
+    .filter({ hasText: new RegExp(`^\\s*${escaped}\\s*$`) })
+    .first()
+    .click();
+}
+
+test.describe('任务列表的搜索与筛选工具栏', () => {
+  test('表格上方只有一行工具栏：搜索框 + 查询 + 筛选；查询表单不见了', async ({
+    page,
+  }) => {
+    await setupTaskPage(page);
+
+    await gotoModulePage(
+      page,
+      TASK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('任务管理'),
+    );
+
+    // 三个控件各**只有一个**（ProTable 自带的查询表单要是还在，
+    // 页面上就会有两个搜索框、两个「查询」按钮）
+    await expect(page.getByTestId('task-search-input')).toHaveCount(1);
+    await expect(page.getByTestId('task-query-button')).toHaveCount(1);
+    await expect(page.getByTestId('task-filter-button')).toHaveCount(1);
+    await expect(page.getByTestId('task-search-input')).toBeVisible();
+    await expect(page.getByTestId('task-query-button')).toBeVisible();
+    await expect(page.getByTestId('task-filter-button')).toBeVisible();
+
+    // ⚠️ ProTable 自带的那一整块查询表单**不存在**
+    await expect(page.locator('.ant-pro-query-filter')).toHaveCount(0);
+  });
+
+  test('输入标题关键词点「查询」按标题过滤；点「×」立刻恢复全部', async ({
+    page,
+  }) => {
+    await setupTaskPage(page);
+
+    await gotoModulePage(
+      page,
+      TASK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('任务管理'),
+    );
+
+    await expect(tableRows(page)).toHaveCount(2);
+
+    const input = page.getByTestId('task-search-input');
+    await input.fill('输出');
+    await page.getByTestId('task-query-button').click();
+
+    // 只剩标题命中的那一行
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('输出需求规格说明书');
+
+    // 点「×」⇒ **立刻**恢复全部（不只是清空输入框）
+    await page.getByRole('button', { name: 'Clear' }).click();
+
+    await expect(tableRows(page)).toHaveCount(2);
+    await expect(input).toHaveValue('');
+  });
+
+  test('筛选面板五个字段；选状态点「确定」按状态过滤；「重置」立即生效', async ({
+    page,
+  }) => {
+    await setupTaskPage(page);
+
+    await gotoModulePage(
+      page,
+      TASK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('任务管理'),
+    );
+
+    await expect(tableRows(page)).toHaveCount(2);
+
+    await page.getByTestId('task-filter-button').click();
+
+    // 五个筛选项都在
+    for (const field of [
+      'filter-status',
+      'filter-priority',
+      'filter-type',
+      'filter-project',
+      'filter-assignee',
+    ]) {
+      await expect(page.getByTestId(field)).toBeVisible();
+    }
+
+    // 选一个状态 ⇒ 点「确定」⇒ 表格按该状态过滤
+    await pickFilterOption(page, 'filter-status', '进行中');
+    await page.getByTestId('filter-apply').click();
+
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('输出需求规格说明书');
+
+    // 「重置」**立即**生效（不用再点「确定」）
+    await page.getByTestId('task-filter-button').click();
+    await page.getByTestId('filter-reset').click();
+
+    await expect(tableRows(page)).toHaveCount(2);
+  });
+});
