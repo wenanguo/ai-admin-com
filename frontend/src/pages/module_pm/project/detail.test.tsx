@@ -42,10 +42,10 @@ describe('项目详情页 · 子标签上方的空白', () => {
       data: { id: 1, name: '项目一', code: 'P-001' },
     });
 
-    await render(<ProjectDetail />);
+    const { container } = await render(<ProjectDetail />);
 
-    const body = document.querySelector('.ant-card-body');
-    const nav = document.querySelector('.ant-tabs-nav');
+    const body = container.querySelector<HTMLElement>('.ant-card-body');
+    const nav = container.querySelector<HTMLElement>('.ant-tabs-nav');
     expect(body).toBeTruthy();
     expect(nav).toBeTruthy();
 
