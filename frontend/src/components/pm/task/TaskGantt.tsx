@@ -36,6 +36,9 @@ import { rowIdToTaskId, useGanttTasks } from './useGanttTasks';
  * 入口在任务列表页的工具栏按钮(见 src/pages/module_pm/task/index.tsx),
  * 本页顶部给一条回列表的路(与看板页同款)。
  *
+ * **白底与标题都来自 `ProCard`**（issue #277）——
+ * 列表视图的白底是 ProTable 内部那个 `ProCard` ⇒ 同一个组件 ⇒ 同款同源。
+ *
  * 四条纪律:
  * 1. **不静默丢**:
  *    - 「后端总数 > 本次取回的条数」⇒ 提示「共 N 条,已显示前 M 条」(分页口径);

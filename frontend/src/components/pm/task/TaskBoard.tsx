@@ -27,6 +27,9 @@ import { useContentHeight } from './useContentHeight';
  * 六列(待规划/待办/进行中/阻塞/评审/已完成),**已取消的任务不进看板** ——
  * 取消掉的任务已经退出工作流,取消操作走列表页的编辑弹窗。
  *
+ * **白底与标题都来自 `ProCard`**（issue #277）——
+ * 列表视图的白底是 ProTable 内部那个 `ProCard` ⇒ 同一个组件 ⇒ 同款同源。
+ *
  * 拖拽用**浏览器原生的 HTML5 拖放**(draggable / dragstart / dragover / drop):
  * 项目里没有装拖拽库,原生拖放够用,也不必为一个页面引一个依赖。
  * 拖拽**只改 status_code 一个维度**,写的是整对象 PUT,写失败卡片回原列 ——
