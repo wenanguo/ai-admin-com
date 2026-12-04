@@ -685,4 +685,43 @@ test.describe('甘特拖拽写回', () => {
     });
     expect(chartHeight).toBeGreaterThan(300);
   });
+
+  /**
+   * **白底卡片**（issue #277）。
+   *
+   * 甘特视图以前是「裸 div」⇒ 页面灰底直接透出来（与列表视图不一致）。
+   * ⇒ 现在用 `ProCard` 包一层（与列表视图**同一个组件** ⇒ 同款同源）。
+   *
+   * 钉死两件事：
+   * 1. 甘特有一张 `ProCard`（白底不透明 ⇒ 不是灰底透出来）；
+   * 2. **甘特图在卡里**（卡的内边距没把图表挤到卡外面去）⇒ 图表照旧铺开。
+   */
+  test('白底卡片：甘特图在卡里正常铺开', async ({ page }) => {
+    await setupGanttPage(page);
+
+    const card = page.getByTestId('task-view-card');
+    await expect(card).toBeVisible();
+    await expect(card).toHaveClass(/ant-pro-card/);
+
+    // 白底不透明（透明 = 灰底透出来 = 没有白底）
+    const background = await card.evaluate(
+      (element) => window.getComputedStyle(element).backgroundColor,
+    );
+    expect(background).not.toBe('transparent');
+    expect(background).not.toBe('rgba(0, 0, 0, 0)');
+
+    // 图表在**卡里面**（不是跑到卡外面去了）
+    const chartInsideCard = await page.evaluate(() => {
+      const cardElement = document.querySelector(
+        '[data-testid="task-view-card"]',
+      );
+      const chartElement = document.querySelector(
+        '[data-testid="pm-gantt-box"]',
+      );
+      return Boolean(
+        cardElement && chartElement && cardElement.contains(chartElement),
+      );
+    });
+    expect(chartInsideCard).toBe(true);
+  });
 });

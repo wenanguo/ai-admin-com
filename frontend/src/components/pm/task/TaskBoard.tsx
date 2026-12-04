@@ -1,3 +1,4 @@
+import { ProCard } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
 import {
   Alert,
@@ -25,6 +26,9 @@ import { useContentHeight } from './useContentHeight';
  *
  * 六列(待规划/待办/进行中/阻塞/评审/已完成),**已取消的任务不进看板** ——
  * 取消掉的任务已经退出工作流,取消操作走列表页的编辑弹窗。
+ *
+ * **白底与标题都来自 `ProCard`**（issue #277）——
+ * 列表视图的白底是 ProTable 内部那个 `ProCard` ⇒ 同一个组件 ⇒ 同款同源。
  *
  * 拖拽用**浏览器原生的 HTML5 拖放**(draggable / dragstart / dragover / drop):
  * 项目里没有装拖拽库,原生拖放够用,也不必为一个页面引一个依赖。
@@ -180,22 +184,45 @@ export function TaskBoard({ projectId }: TaskBoardProps): React.ReactElement {
   };
 
   return (
-    <div
+    <ProCard
+      /*
+        ⚠️ **白底与标题都来自 `ProCard`**（issue #277）——
+        列表视图的白底是 **ProTable 内部那个 `ProCard`**
+        ⇒ ⇒ 看板用**同一个组件**包一层 ⇒ 圆角 / 内边距 / 底色**完全同款**
+        ⇒ ⇒ **不手写 `bg-white` / `rounded` 去「模仿」白底**（那是长得像，不是同款）。
+
+        ⚠️ **`variant="borderless"`**：列表视图那张卡也是 borderless
+        （ProTable 的 `cardBordered` 没设 ⇒ `variant` 走 borderless 分支）
+        ⇒ ⇒ 两边**边框一致**（都没有边框，只有白底 + 圆角）。
+
+        ⚠️ **标题走 `ProCard` 的 `title`**（issue #277 的决策点 ①）：
+        标题与白底**同一个组件提供** ⇒ 一处来源 ⇒ 三个视图都有「任务管理」。
+      */
       ref={boardRef}
-      className="flex flex-col gap-4"
+      variant="borderless"
+      data-testid="task-view-card"
+      title={
+        <span data-testid="task-view-title">任务管理</span>
+      }
       style={{ height: boardHeight }}
+      styles={{
+        body: {
+          /*
+            ⚠️ **body 吃掉卡片剩下的高度**（卡片高度写死 ⇒ body 必须自己撑满）：
+            - `flex: 1` ⇒ body 占满「卡片高度 − 标题栏高度」；
+            - `minHeight: 0` ⇒ 允许 body **缩到比内容小**（否则列区会把卡片撑破，
+              页面就会多出一条外层滚动条）。
+            - `display: flex` + `flexDirection: column` ⇒ 看板列区（`flex-1`）
+              能像以前那样「吃满剩余高度、自己在列内滚」。
+          */
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+          flex: 1,
+          minHeight: 0,
+        },
+      }}
     >
-      {/*
-        ⚠️ **标题在这里**（issue #272）：看板**不过 ProTable** ⇒ 没有 `headerTitle`
-        ⇒ 自己写一行「任务管理」，跟列表视图（ProTable 的 `headerTitle`）同一个位置
-        ⇒ **三个视图都有标题**，切过去标题不会消失。
-      */}
-      <span
-        className="text-base font-semibold"
-        data-testid="task-view-title"
-      >
-        任务管理
-      </span>
       {truncated ? (
         <Alert
           type="info"
@@ -253,6 +280,6 @@ export function TaskBoard({ projectId }: TaskBoardProps): React.ReactElement {
           ))}
         </Row>
       )}
-    </div>
+    </ProCard>
   );
 }

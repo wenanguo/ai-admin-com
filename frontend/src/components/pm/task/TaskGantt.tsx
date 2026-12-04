@@ -1,4 +1,5 @@
 import { PlusOutlined } from '@ant-design/icons';
+import { ProCard } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
 import { Alert, App, Button, Empty, Popover, Segmented, Select, Spin, Typography } from 'antd';
 import type React from 'react';
@@ -34,6 +35,9 @@ import { rowIdToTaskId, useGanttTasks } from './useGanttTasks';
  * 甘特**没有菜单入口**:后端的菜单种子只种了列表页,甘特是子页面 ——
  * 入口在任务列表页的工具栏按钮(见 src/pages/module_pm/task/index.tsx),
  * 本页顶部给一条回列表的路(与看板页同款)。
+ *
+ * **白底与标题都来自 `ProCard`**（issue #277）——
+ * 列表视图的白底是 ProTable 内部那个 `ProCard` ⇒ 同一个组件 ⇒ 同款同源。
  *
  * 四条纪律:
  * 1. **不静默丢**:
@@ -277,22 +281,45 @@ export function TaskGantt({ projectId }: TaskGanttProps): React.ReactElement {
   const narrow = timelineWidth > 0 && timelineWidth < NARROW_TIMELINE_WIDTH;
 
   return (
-    <div
+    <ProCard
+      /*
+        ⚠️ **白底与标题都来自 `ProCard`**（issue #277）——
+        列表视图的白底是 **ProTable 内部那个 `ProCard`**
+        ⇒ ⇒ 甘特用**同一个组件**包一层 ⇒ 圆角 / 内边距 / 底色**完全同款**
+        ⇒ ⇒ **不手写 `bg-white` / `rounded` 去「模仿」白底**（那是长得像，不是同款）。
+
+        ⚠️ **`variant="borderless"`**：列表视图那张卡也是 borderless
+        （ProTable 的 `cardBordered` 没设 ⇒ `variant` 走 borderless 分支）
+        ⇒ ⇒ 两边**边框一致**（都没有边框，只有白底 + 圆角）。
+
+        ⚠️ **标题走 `ProCard` 的 `title`**（issue #277 的决策点 ①）：
+        标题与白底**同一个组件提供** ⇒ 一处来源 ⇒ 三个视图都有「任务管理」。
+      */
       ref={pageRef}
-      className="flex flex-col gap-4"
+      variant="borderless"
+      data-testid="task-view-card"
+      title={
+        <span data-testid="task-view-title">任务管理</span>
+      }
       style={{ height: pageHeight }}
+      styles={{
+        body: {
+          /*
+            ⚠️ **body 吃掉卡片剩下的高度**（卡片高度写死 ⇒ body 必须自己撑满）：
+            - `flex: 1` ⇒ body 占满「卡片高度 − 标题栏高度」；
+            - `minHeight: 0` ⇒ 允许 body **缩到比内容小**
+              （否则甘特图区会把卡片撑破 ⇒ 页面多出一条外层滚动条）；
+            - `display: flex` + `flexDirection: column` ⇒ 甘特图区（`flex-1`）
+              能像以前那样「吃满剩余高度」，图表自己按量到的高度铺开。
+          */
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+          flex: 1,
+          minHeight: 0,
+        },
+      }}
     >
-      {/*
-        ⚠️ **标题在这里**（issue #272）：甘特**不过 ProTable** ⇒ 没有 `headerTitle`
-        ⇒ 自己写一行「任务管理」，跟列表视图（ProTable 的 `headerTitle`）同一个位置
-        ⇒ **三个视图都有标题**，切过去标题不会消失。
-      */}
-      <span
-        className="text-base font-semibold"
-        data-testid="task-view-title"
-      >
-        任务管理
-      </span>
       {truncated ? (
         <Alert
           type="info"
@@ -433,6 +460,6 @@ export function TaskGantt({ projectId }: TaskGanttProps): React.ReactElement {
         projectOptions={projectOptions}
         optionsLoading={optionsLoading}
       />
-    </div>
+    </ProCard>
   );
 }

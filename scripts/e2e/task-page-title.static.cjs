@@ -20,6 +20,20 @@
  * 这四条都是**结构性的**（改回去不会有编译错误，只会有体验回退）⇒ 靠肉眼看不出来
  * ⇒ 用一个脚本钉死。
  *
+ * ## issue #277 追加的：白底与标题**同一个组件**
+ *
+ * 看板 / 甘特的白底改成用 **`ProCard`**（列表视图的白底就是 ProTable 内部那个
+ * `ProCard` ⇒ 同一个组件 ⇒ 同款同源）⇒ 于是：
+ *
+ * 5. **看板 / 甘特的根容器必须是 `<ProCard>`**（下面 **⑥ 组**在钉）
+ *    ⇒ 白底不是手写的 `bg-white`（那是「长得像」，不是「同款」）；
+ * 6. **看板 / 甘特的标题必须走 `ProCard` 的 `title`**（下面 **③ 组**在钉）
+ *    ⇒ 标题与白底**同一个组件提供**（一处来源 ⇒ 位置与列表视图一致）。
+ *
+ * ⚠️ #277 改了实现（手写的 `text-base font-semibold` 那个 span → `ProCard` 的 `title`）
+ *    ⇒ 第 ③ 组里那条「样式是 text-base font-semibold」的断言**同步改了**
+ *    （改成「标题走 ProCard 的 title」）—— **改断言，不许删断言**。
+ *
  * 用法：
  *   node scripts/e2e/task-page-title.static.cjs
  *
@@ -182,10 +196,16 @@ for (const [label, file] of [
     source.includes('data-testid="task-view-title"'),
     '少了这个 testid ⇒ playwright 的用例定位不到',
   );
+  /*
+    ⚠️ **这条断言在 #277 同步改过**（改断言，不许删断言）：
+    以前标题是手写的 `<span className="text-base font-semibold">`
+    ⇒ 现在标题走 **`ProCard` 的 `title`** ⇒ 与白底**同一个组件提供**（一处来源）
+    ⇒ 断言从「样式类名」改成「标题是不是 ProCard 的 title」。
+  */
   check(
-    `${label}：标题的样式是 text-base font-semibold`,
-    source.includes('text-base font-semibold'),
-    '标题样式跟工作台上原来那个不一致',
+    `${label}：标题走 ProCard 的 title（标题与白底同一个组件提供 ⇒ 一处来源）`,
+    /title=\{[\s\S]{0,400}?task-view-title/.test(source),
+    '标题不是 ProCard 的 title ⇒ 标题与白底两个来源 ⇒ 位置跟列表视图不一致',
   );
 }
 
@@ -221,6 +241,30 @@ console.log('⑤ 入口：独立任务页与项目详情页的「任务」页签
     `${FILES.projectDetail}：「任务」页签渲染 <TaskWorkspace`,
     read(FILES.projectDetail).includes('<TaskWorkspace'),
     '项目详情页的任务页签没挂工作台 ⇒ 它的标题行为会跟独立页不一致',
+  );
+}
+
+// ───────────────────── ⑥ 白底：与列表视图同款同源（issue #277）─────────────────────
+console.log('⑥ 看板 / 甘特：白底来自 ProCard（与列表视图同款同源）');
+for (const [label, file] of [
+  ['TaskBoard', FILES.board],
+  ['TaskGantt', FILES.gantt],
+]) {
+  const source = stripComments(read(file));
+  check(
+    `${label}：根容器是 <ProCard>（白底/圆角/内边距与列表视图同一张卡）`,
+    source.includes('<ProCard'),
+    '没用 ProCard ⇒ 白底不是「同款」，只是长得像',
+  );
+  check(
+    `${label}：没有手写 bg-white 去模仿白底`,
+    !source.includes('bg-white'),
+    '手写 bg-white 是「长得像」不是「同款」⇒ 圆角/内边距会跟列表视图不一致',
+  );
+  check(
+    `${label}：卡片有 data-testid="task-view-card"（e2e 靠它定位那张白卡）`,
+    source.includes('data-testid="task-view-card"'),
+    '少了这个 testid ⇒ playwright 定位不到看板/甘特的白卡',
   );
 }
 
