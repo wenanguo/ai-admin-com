@@ -1,14 +1,9 @@
-import {
-  AppstoreOutlined,
-  BarChartOutlined,
-  UnorderedListOutlined,
-} from '@ant-design/icons';
 import { useSearchParams } from '@umijs/max';
-import { Segmented } from 'antd';
 import type React from 'react';
 import { TaskBoard } from './TaskBoard';
 import { TaskGantt } from './TaskGantt';
 import { TaskListView } from './TaskListView';
+import type { TaskView } from './TaskViewSwitcher';
 
 /**
  * **任务工作台** —— 列表 / 看板 / 甘特三种展现形式，一个页面。
@@ -28,21 +23,14 @@ import { TaskListView } from './TaskListView';
  * （见 config/routes.ts）⇒ 老链接不失效。
  */
 
-/** 三种展现形式 */
-export type TaskView = 'list' | 'board' | 'gantt';
+/** 三种展现形式（类型跟着切换器走 ⇒ 一处来源） */
+export type { TaskView };
 
 /** 解析 URL 上的 `view` 参数（认不出来 ⇒ 列表） */
 export function parseTaskView(raw: string | null): TaskView {
   if (raw === 'board' || raw === 'gantt' || raw === 'list') return raw;
   return 'list';
 }
-
-/** Segmented 的选项 */
-const VIEW_OPTIONS = [
-  { label: '列表', value: 'list', icon: <UnorderedListOutlined /> },
-  { label: '看板', value: 'board', icon: <AppstoreOutlined /> },
-  { label: '甘特', value: 'gantt', icon: <BarChartOutlined /> },
-];
 
 /** 工作台的 props */
 export interface TaskWorkspaceProps {
@@ -56,7 +44,13 @@ export interface TaskWorkspaceProps {
 }
 
 /**
- * 任务工作台：顶部 Segmented 切三种视图，下面是当前那个视图。
+ * 任务工作台：下面是当前那个视图。
+ *
+ * ⚠️ **切换器不在这里了**（issue #282）——
+ *    人要的是「切换器跟查询/新增**同一行**、放最右边」
+ *    ⇒ 列表视图：落在 ProTable 的**工具栏行末尾**；
+ *      看板 / 甘特：落在各自 `ProCard` 的 **`extra`**（标题行右侧）
+ *    ⇒ 工作台只管「现在是哪个视图」与「切视图」这两件事。
  *
  * ⚠️ 只挂载**当前**视图（甘特图渲染贵，三个一起挂没必要）；
  *    数据是共享的 ⇒ 切过去不用重新取数。
@@ -70,7 +64,7 @@ export function TaskWorkspace({
   const view = parseTaskView(searchParams.get('view'));
 
   /** 切视图：只改 URL，不动数据 ⇒ 不会触发任何请求 */
-  const changeView = (next: string | number) => {
+  const changeView = (next: TaskView) => {
     const params = new URLSearchParams(searchParams);
     params.set('view', String(next));
     // ⚠️ `replace`：切视图不该往浏览器历史里塞一堆垃圾
@@ -85,14 +79,32 @@ export function TaskWorkspace({
         ⇒ 列表视图 = ProTable 的 `headerTitle`；
           看板 / 甘特不过 ProTable ⇒ 各自视图里写同一个标题（见 TaskBoard / TaskGantt）。
         ⇒ 这里再写一遍就是同一个标题出现两次。
-      */}
-      <div className="flex items-center justify-end">
-        <Segmented value={view} onChange={changeView} options={VIEW_OPTIONS} />
-      </div>
 
-      {view === 'list' ? <TaskListView projectId={projectId} /> : null}
-      {view === 'board' ? <TaskBoard projectId={projectId} /> : null}
-      {view === 'gantt' ? <TaskGantt projectId={projectId} /> : null}
+        ⚠️ **这里也不写切换器**（issue #282）：
+        切换器挪进了**各个视图**（列表 = 工具栏行末尾；看板/甘特 = 卡片标题行右侧）
+        ⇒ 三个视图都能切 ⇒ 切过去**回得来**。
+      */}
+      {view === 'list' ? (
+        <TaskListView
+          projectId={projectId}
+          view={view}
+          onViewChange={changeView}
+        />
+      ) : null}
+      {view === 'board' ? (
+        <TaskBoard
+          projectId={projectId}
+          view={view}
+          onViewChange={changeView}
+        />
+      ) : null}
+      {view === 'gantt' ? (
+        <TaskGantt
+          projectId={projectId}
+          view={view}
+          onViewChange={changeView}
+        />
+      ) : null}
     </div>
   );
 }

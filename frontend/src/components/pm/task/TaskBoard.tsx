@@ -1,20 +1,13 @@
 import { ProCard } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import {
-  Alert,
-  Avatar,
-  Card,
-  Col,
-  Empty,
-  Row,
-  Spin,
-  theme,
-} from 'antd';
+import { Alert, Avatar, Card, Col, Empty, Row, Spin, theme } from 'antd';
 import dayjs from 'dayjs';
 import type React from 'react';
 import { useState } from 'react';
 import { DictTag } from '@/components/pm/DictTag';
 import type { TaskOut } from '@/services/api/pm/task';
+import type { TaskView } from './TaskViewSwitcher';
+import { TaskViewSwitcher } from './TaskViewSwitcher';
 import { type BoardStatus, useBoardColumns } from './useBoardColumns';
 import { useContentHeight } from './useContentHeight';
 
@@ -119,6 +112,14 @@ function TaskCard({
 export interface TaskBoardProps {
   /** 限定到某个项目（项目详情页的任务页签用） */
   projectId?: number;
+  /**
+   * 当前是哪个视图（列表 / 看板 / 甘特）。
+   *
+   * ⚠️ **切换器住在看板的卡片标题行右侧**（issue #282）⇒ 它得知道当前视图。
+   */
+  view: TaskView;
+  /** 切视图（只改 URL ⇒ 不重新取数） */
+  onViewChange(next: TaskView): void;
 }
 
 /**
@@ -126,7 +127,11 @@ export interface TaskBoardProps {
  *
  * @param props.projectId 限定项目；不传就是全部
  */
-export function TaskBoard({ projectId }: TaskBoardProps): React.ReactElement {
+export function TaskBoard({
+  projectId,
+  view,
+  onViewChange,
+}: TaskBoardProps): React.ReactElement {
   const access = useAccess();
   const { columns, loading, total, truncated, moveTask } = useBoardColumns({
     projectId,
@@ -201,9 +206,18 @@ export function TaskBoard({ projectId }: TaskBoardProps): React.ReactElement {
       ref={boardRef}
       variant="borderless"
       data-testid="task-view-card"
-      title={
-        <span data-testid="task-view-title">任务管理</span>
-      }
+      title={<span data-testid="task-view-title">任务管理</span>}
+      /*
+        ⚠️ **视图切换器在卡片的标题行右侧**（issue #282）：
+        切换器从工作台挪下来后，**每个视图都得有一个**
+        ⇒ 看板/甘特不过 ProTable ⇒ 没有工具栏行 ⇒ 落在 `ProCard` 的
+        **`extra`**（= 标题行右侧 ⇒ 同一行、靠右）
+        ⇒ 否则切到看板/甘特就**回不来**了。
+
+        ⚠️ `ProCard` **原生支持 `extra`**（`card/typing.d.ts` 的 `extra?: React.ReactNode`）
+        ⇒ 不用自己画一行。
+      */
+      extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
       style={{ height: boardHeight }}
       styles={{
         body: {

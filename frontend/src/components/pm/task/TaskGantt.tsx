@@ -1,7 +1,17 @@
 import { PlusOutlined } from '@ant-design/icons';
 import { ProCard } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { Alert, App, Button, Empty, Popover, Segmented, Select, Spin, Typography } from 'antd';
+import {
+  Alert,
+  App,
+  Button,
+  Empty,
+  Popover,
+  Segmented,
+  Select,
+  Spin,
+  Typography,
+} from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCrudTable } from '@/components/CrudTable';
@@ -23,6 +33,8 @@ import type {
   TaskUpdateParams,
 } from '@/services/api/pm/task';
 import { createTask, deleteTasks, updateTask } from '@/services/api/pm/task';
+import type { TaskView } from './TaskViewSwitcher';
+import { TaskViewSwitcher } from './TaskViewSwitcher';
 import { useContentHeight } from './useContentHeight';
 import { rowIdToTaskId, useGanttTasks } from './useGanttTasks';
 
@@ -75,6 +87,14 @@ const MIN_PAGE_HEIGHT = 420;
 export interface TaskGanttProps {
   /** 限定到某个项目（项目详情页的任务页签用） */
   projectId?: number;
+  /**
+   * 当前是哪个视图（列表 / 看板 / 甘特）。
+   *
+   * ⚠️ **切换器住在甘特的卡片标题行右侧**（issue #282）⇒ 它得知道当前视图。
+   */
+  view: TaskView;
+  /** 切视图（只改 URL ⇒ 不重新取数） */
+  onViewChange(next: TaskView): void;
 }
 
 /**
@@ -82,7 +102,11 @@ export interface TaskGanttProps {
  *
  * @param props.projectId 限定项目；不传就是全部
  */
-export function TaskGantt({ projectId }: TaskGanttProps): React.ReactElement {
+export function TaskGantt({
+  projectId,
+  view,
+  onViewChange,
+}: TaskGanttProps): React.ReactElement {
   const access = useAccess();
   /** 二次确认弹窗(用 App 的实例,主题才跟着) */
   const { modal } = App.useApp();
@@ -298,9 +322,18 @@ export function TaskGantt({ projectId }: TaskGanttProps): React.ReactElement {
       ref={pageRef}
       variant="borderless"
       data-testid="task-view-card"
-      title={
-        <span data-testid="task-view-title">任务管理</span>
-      }
+      title={<span data-testid="task-view-title">任务管理</span>}
+      /*
+        ⚠️ **视图切换器在卡片的标题行右侧**（issue #282）：
+        切换器从工作台挪下来后，**每个视图都得有一个**
+        ⇒ 甘特不过 ProTable ⇒ 没有工具栏行 ⇒ 落在 `ProCard` 的
+        **`extra`**（= 标题行右侧 ⇒ 同一行、靠右）
+        ⇒ 否则切到看板/甘特就**回不来**了。
+
+        ⚠️ **注意与卡片里那个「日/周/月」的 `Segmented` 区分**：
+        那是**缩放级别**（另一个东西），别混。
+      */
+      extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
       style={{ height: pageHeight }}
       styles={{
         body: {

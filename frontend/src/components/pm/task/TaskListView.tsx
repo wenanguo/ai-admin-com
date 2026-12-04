@@ -18,9 +18,13 @@
  * ## 别的页面想用这个界面
  *
  * ```tsx
- * <TaskListView />                        // 全部项目
- * <TaskListView projectId={projectId} />   // 只看某个项目
+ * <TaskListView view="list" onViewChange={changeView} />          // 全部项目
+ * <TaskListView projectId={projectId} view="list" onViewChange={…} />  // 只看某个项目
  * ```
+ *
+ * ⚠️ `view` / `onViewChange` **必传**（issue #282）：
+ *    切换器（列表/看板/甘特）**住在列表视图的工具栏行里**
+ *    ⇒ 它得知道当前是哪个视图、点了要切到哪去。
  */
 import { PlusOutlined } from '@ant-design/icons';
 import { type ProColumns, ProTable } from '@ant-design/pro-components';
@@ -46,6 +50,8 @@ import { createTask, deleteTasks, updateTask } from '@/services/api/pm/task';
 import { filterTasks } from './filterTasks';
 import TaskModalForm from './TaskModalForm';
 import { TaskToolbar } from './TaskToolbar';
+import type { TaskView } from './TaskViewSwitcher';
+import { TaskViewSwitcher } from './TaskViewSwitcher';
 import { useContentHeight } from './useContentHeight';
 import { useTableBodyHeight } from './useTableBodyHeight';
 import { useTaskDataset } from './useTaskDataset';
@@ -60,6 +66,15 @@ export interface TaskListViewProps {
    *    （项目详情页的「任务」页签）。
    */
   projectId?: number;
+  /**
+   * 当前是哪个视图（列表 / 看板 / 甘特）。
+   *
+   * ⚠️ **切换器搬进工具栏行了**（issue #282）⇒ 列表视图自带切换器
+   *    ⇒ 它得知道当前是哪个视图（否则选中的那一项不对）。
+   */
+  view: TaskView;
+  /** 切视图（只改 URL ⇒ 不重新取数） */
+  onViewChange(next: TaskView): void;
 }
 
 /**
@@ -76,6 +91,8 @@ export interface TaskListViewProps {
  */
 export function TaskListView({
   projectId,
+  view,
+  onViewChange,
 }: TaskListViewProps): React.ReactElement {
   const access = useAccess();
 
@@ -339,7 +356,7 @@ export function TaskListView({
         toolBarRender={() => [
           /*
             ⚠️ 看板/甘特的入口**不在这里了** —— 它们现在是**同一个页面**的
-            另外两种视图（顶上的 Segmented 切）。
+            另外两种视图（各自的视图里各有切换器，见 TaskBoard / TaskGantt）。
 
             搜索框 + 「查询」+ 「筛选」都收在这里（见 ./TaskToolbar）。
           */
@@ -367,6 +384,21 @@ export function TaskListView({
           >
             新增
           </Button>,
+          /*
+            ⚠️ **视图切换器在这里**（issue #282）：
+            人要的是「切换器跟查询/新增**同一行**、放最右边」
+            ⇒ 它是 `toolBarRender` 的**最后一个** ⇒ 渲染在齿轮（列设置）左边
+            ⇒ 视觉上就是那一行的**最右**。
+
+            ⚠️ **为什么不放工作台上**（issue #282 之前的做法）：
+            那一行（ProTable 的工具栏行）**只有列表视图有**
+            ⇒ 切换器放工作台上 ⇒ 切到看板/甘特就**回不来**了。
+          */
+          <TaskViewSwitcher
+            key="view-switcher"
+            value={view}
+            onChange={onViewChange}
+          />,
         ]}
       />
       <TaskModalForm
