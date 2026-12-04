@@ -516,3 +516,104 @@ test.describe('任务页的「任务管理」标题', () => {
     await expect(page.getByTestId('task-view-title')).toHaveText('任务管理');
   });
 });
+
+/**
+ * **看板 / 甘特的白底卡片**（issue #277）。
+ *
+ * 人 2026-12-04 的原话：「看板和甘特这两个界面，我觉得应该像列表界面一样，有一个背景，
+ * 现在这两个界面是没有白色背景的」。
+ *
+ * 钉死三件事：
+ * 1. 看板 / 甘特各有一张 **`ProCard`**（`.ant-pro-card`）
+ *    ⇒ 白底不是「页面灰底透出来」，而是真有一张卡；
+ * 2. 那张卡的**背景色与圆角跟列表视图那张卡一样**
+ *    ⇒ 「同款同源」（同一个组件提供的），不是手写 `bg-white` 模仿的；
+ * 3. 白底**不透明**（`transparent` / `rgba(0, 0, 0, 0)` 都算没有白底）。
+ */
+
+/** 量一张卡片长什么样（背景色 / 圆角）；量不到 ⇒ null。 */
+async function cardLook(
+  page: Page,
+  selector: string,
+): Promise<{ background: string; radius: string } | null> {
+  return page.evaluate((sel) => {
+    const element = document.querySelector(sel) as HTMLElement | null;
+    if (!element) return null;
+    const style = window.getComputedStyle(element);
+    return {
+      background: style.backgroundColor,
+      radius: style.borderTopLeftRadius,
+    };
+  }, selector);
+}
+
+/** 「透明」= 没有白底（灰底直接透出来）。 */
+function isTransparent(background: string): boolean {
+  return (
+    background === 'transparent' ||
+    background === 'rgba(0, 0, 0, 0)' ||
+    background === ''
+  );
+}
+
+test.describe('看板 / 甘特的白底卡片（issue #277）', () => {
+  test('看板：有一张与列表视图同款的白底卡片', async ({ page }) => {
+    await setupWorkspace(page);
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+
+    // 列表视图那张卡（ProTable 内部的 ProCard）—— 当尺子
+    const listLook = await cardLook(page, '.ant-pro-table .ant-pro-card');
+    expect(listLook).not.toBeNull();
+    expect(isTransparent(listLook?.background ?? '')).toBe(false);
+
+    // 切到看板
+    await viewTab(page, '看板').click();
+
+    // 有一张 ProCard（白底是 ProCard 给的，不是页面底色透出来）
+    const card = page.getByTestId('task-view-card');
+    await expect(card).toBeVisible();
+    await expect(card).toHaveClass(/ant-pro-card/);
+
+    const boardLook = await cardLook(page, '[data-testid="task-view-card"]');
+    expect(boardLook).not.toBeNull();
+    // 白底不透明
+    expect(isTransparent(boardLook?.background ?? '')).toBe(false);
+    // 与列表视图**同一张卡的观感**（同款同源 ⇒ 背景色与圆角都一致）
+    expect(boardLook?.background).toBe(listLook?.background);
+    expect(boardLook?.radius).toBe(listLook?.radius);
+  });
+
+  test('甘特：有一张与列表视图同款的白底卡片（图表没被挤坏）', async ({
+    page,
+  }) => {
+    await setupWorkspace(page);
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+
+    const listLook = await cardLook(page, '.ant-pro-table .ant-pro-card');
+    expect(listLook).not.toBeNull();
+
+    // 切到甘特
+    await viewTab(page, '甘特').click();
+
+    const card = page.getByTestId('task-view-card');
+    await expect(card).toBeVisible();
+    await expect(card).toHaveClass(/ant-pro-card/);
+
+    const ganttLook = await cardLook(page, '[data-testid="task-view-card"]');
+    expect(ganttLook).not.toBeNull();
+    expect(isTransparent(ganttLook?.background ?? '')).toBe(false);
+    expect(ganttLook?.background).toBe(listLook?.background);
+    expect(ganttLook?.radius).toBe(listLook?.radius);
+
+    // ⚠️ **甘特图本身要能铺开**（卡的内边距不许把图表挤坏）
+    //    —— 没有可排期任务时甘特图不挂载 ⇒ 这条只在有数据时断言
+    const chartBox = page.locator('[data-testid="pm-gantt-box"]');
+    if ((await chartBox.count()) > 0) {
+      await expect(chartBox).toBeVisible();
+      const chartHeight = await chartBox.evaluate(
+        (element) => element.clientHeight,
+      );
+      expect(chartHeight).toBeGreaterThan(100);
+    }
+  });
+});
