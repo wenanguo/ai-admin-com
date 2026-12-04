@@ -18,6 +18,7 @@
 | `dispatch-dsh.static.cjs` | **静态断言**派活器（issue #123 · #168）：依赖树里没有 pi · 源码里没有 pi · 派活器不 spawn pi · **provider 归位给 dsh** · 开发资产（`.pi/prompts/**` + `.pi/skills/**`）在位 ⇒ **不联网 / 不需要依赖 / 不需要模型凭据** |
 | `node-version.static.cjs` | **静态断言**Node 版本基线（issue #128）：CI 的 Node 版本 / 各 `package.json` 的 engines / Dockerfile 的 `NODE_VERSION` / 文档里的版本说法 —— 四处不许漂移 |
 | `task-list-toolbar.static.cjs` | **静态断言**任务列表的搜索与筛选工具栏（issue #246）：查询表单不许回来 · 条件经 `params` 进 `request` · 面板五个字段 · 「重置」立即生效 · **`filterTasks.ts` 一行未改**（语义护栏） ⇒ **不需要浏览器** |
+| `task-page-title.static.cjs` | **静态断言**任务页「任务管理」标题的**位置**（issue #272）：标题在 ProTable 的 `headerTitle` 上（表格上方那一行 · 与查询同行靠左）· 工作台不再写一遍（不许出现两个标题）· 看板/甘特不许没标题 · 参照物 `MilestoneListView` 一行未改 ⇒ **不需要浏览器** |
 | `readme-ai-service.static.cjs` | **静态断言**README 顶部（issue #248）：简介与目录树**不许**再写已删除的 AI 服务（`backend/ai/`）· 「已在 v2.0 删除」的说明**不许被一起删掉** · `AGENTS.md` 的历史段保持现状 ⇒ **不需要浏览器** |
 | `flaky-off-pr.static.cjs` | **静态断言**「前端抗 flaky（连跑）」**不许回到 PR 路径**（issue #266）：`flaky-frontend.yml` 的 `on:` 段里没有 `pull_request` · `schedule` / `workflow_dispatch` 保留 · **main 兜底**（`ci.yml` 的 `frontend-flaky-nightly`）还在且仍只认 push→main · 连跑脚本还在 · 五个必过检查还在 ⇒ **不需要浏览器** |
 | `workflow-schema.static.cjs` | **静态断言**workflow 结构（issue #218）：job 级不许有 `paths` 键（GitHub 的 schema 里没这个键 ⇒ 整份文件校验失败 ⇒ 0 个 job ⇒ 必过检查全没有状态） |
@@ -160,6 +161,31 @@ node scripts/e2e/task-list-toolbar.static.cjs     # 或：npm run e2e:task-list-
 | ⑥ | **语义护栏**：`filterTasks.ts` 与基线分支逐字相同（筛选语义没动） |
 
 浏览器里的真验收在 `frontend/e2e/pm-task.spec.ts`（playwright ⇒ CI 的 `e2e` job 跑）。
+
+## 任务页「任务管理」标题的位置（issue #272）
+
+```bash
+node scripts/e2e/task-page-title.static.cjs     # 或：npm run e2e:task-page-title:static
+```
+
+⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
+标题从「工作台第一行的左上角」挪到了**表格上方那一行**（跟搜索 / 查询 / 筛选**同行、靠左**
+⇒ 与里程碑页 `headerTitle` 同构）。
+
+它钉住：
+
+| # | 断言 |
+| - | ---- |
+| ① | **列表视图**：ProTable 有 `headerTitle="任务管理"` · 工具栏还在（标题与查询同一行）· 旧的「别加标题」那条注释已经不在了 |
+| ② | **工作台**：不再渲染「任务管理」（同一个标题只出现一次）· `Segmented` 还在 |
+| ③ | **看板 / 甘特**：各有「任务管理」标题（带 `data-testid="task-view-title"`）⇒ 切过去标题不消失 |
+| ④ | **参照物只读**：`MilestoneListView.tsx` 与基线分支**逐字相同**（任务页要与它同构） |
+| ⑤ | **两个入口共用同一个工作台**：独立任务页 + 项目详情页的「任务」页签都挂 `TaskWorkspace` ⇒ 标题行为一致 |
+
+⚠️ **筛选语义不在本脚本里** —— 它由上面那个 `task-list-toolbar.static.cjs`（issue #246）钉着。
+
+浏览器里的真验收在 `frontend/e2e/task-workspace.spec.ts` 与 `frontend/e2e/pm-project.spec.ts`
+（playwright ⇒ CI 的 `e2e` job 跑）。
 
 ## README 顶部的 AI 服务描述（issue #248）
 
