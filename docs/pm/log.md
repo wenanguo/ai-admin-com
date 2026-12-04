@@ -1777,3 +1777,25 @@
   ⇒ ⇒ **其实早就接了**（`listRisks` / `listProjectMembers`）⇒ ⇒ **候选不成立**
   ⇒ ⇒ **教训**：列候选前**先查仓里有没有**（第三次了）⇒ ⇒ 这次改成：先把 5 条候选逐条查过源码再列
   ⇒ ⇒ ⇒⇒ 查完之后 5 条里只剩 3 条真待办（列设置 / 详情抽屉 / 导出），而人直接提了第 4 条需求。
+
+### 2026-12-04 · **v2.5 收工**（milestone #25 · issue #272 · PR #274 `da7377b`）
+
+- **落了什么**（4 个组件，各一处 + 测试与守卫）：
+  | 文件 | 改动 |
+  | -- | ---- |
+  | `TaskListView.tsx` | 加 `headerTitle="任务管理"` ⇒ 落在**表格上方标题行左侧**、与右侧工具栏同行 ⇒ 与 `MilestoneListView` **同构**；并把那条「**不要 headerTitle**」的旧注释**反转**成「为什么现在要加」 |
+  | `TaskWorkspace.tsx` | 第一行**去掉**「任务管理」span ⇒ `justify-between` → **`justify-end`**（`Segmented` **留原位右侧**） |
+  | `TaskBoard.tsx` · `TaskGantt.tsx` | 各自补一行「任务管理」（`text-base font-semibold` + `data-testid="task-view-title"`）⇒ **三个视图都有标题** |
+  | `TaskWorkspace.test.tsx`（新）· `scripts/e2e/task-page-title.static.cjs`（新） | 组件断言 + **14 项静态守卫** |
+
+- **PM 的独立验收**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | 任务模块单测 | ✅ **9 文件 / 56 用例**全过 |
+  | 新静态守卫 `task-page-title.static.cjs` | ✅ **14 项 / 5 类**全过 |
+  | 参照物只读 | ✅ 守卫里有一条：`MilestoneListView.tsx` **与 origin/main 逐字相同** |
+  | 筛选语义没动 | ✅ `filterTasks.ts` **不在 diff 里**（一行未改） |
+
+- **⚠️ 一个缺口（如实记，别当没有）**：**看板/甘特的标题只有静态断言**（源码里有那个 span）
+  ⇒ ⇒ **没有渲染级断言** —— 因为组件测试里 `TaskBoard` / `TaskGantt` 被 **mock** 掉了
+  ⇒ ⇒ 也就是说「这个标题**真的显示出来**了吗」只有源码级保证 ⇒ ⇒ **可作为后续小活补一个渲染断言**。
