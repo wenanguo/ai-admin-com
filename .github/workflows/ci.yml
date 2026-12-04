@@ -43,6 +43,10 @@ jobs:
       # ⚠️ **issue #272**：任务页的「任务管理」标题挪到表格上方那一行 ⇒ 钉住「不许回退」——
       #    标题在 ProTable 的 headerTitle 上 · 工作台不再写一遍 · 看板/甘特不许没标题。
       - run: node scripts/e2e/task-page-title.static.cjs
+      # ⚠️ **issue #282**：视图切换器（列表/看板/甘特）从工作台挪进各视图 ⇒ 钉住「不许回退」——
+      #    列表：切换器在 toolBarRender 末尾（= 齿轮左边 ⇒ 最右）· 看板/甘特：在 ProCard 的 extra
+      #    （切过去回得来）· 工作台不再自己渲染切换器（不许两个切换器）· 切视图不重新取数。
+      - run: node scripts/e2e/task-view-switcher.static.cjs
       # ⚠️ **issue #248**：README 顶部不许再写已删除的 AI 服务（`backend/ai/`）——
       #    简介与目录树都不许提它，且「已在 v2.0 删除」的说明**不许被一起删掉**。
       - run: node scripts/e2e/readme-ai-service.static.cjs

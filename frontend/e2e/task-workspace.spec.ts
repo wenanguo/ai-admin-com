@@ -394,12 +394,12 @@ test.describe('任务工作台(列表/看板/甘特)', () => {
           async () =>
             page.evaluate(
               () =>
-                Array.from(document.querySelectorAll('.ant-spin-spinning')).filter(
-                  (el) => {
-                    const rect = el.getBoundingClientRect();
-                    return rect.width > 0 && rect.height > 0;
-                  },
-                ).length,
+                Array.from(
+                  document.querySelectorAll('.ant-spin-spinning'),
+                ).filter((el) => {
+                  const rect = el.getBoundingClientRect();
+                  return rect.width > 0 && rect.height > 0;
+                }).length,
             ),
           { timeout: 5000, intervals: [100, 100, 100, 100, 100] },
         )
@@ -444,10 +444,12 @@ test.describe('任务工作台(列表/看板/甘特)', () => {
       .poll(async () =>
         page.evaluate(
           () =>
-            Array.from(document.querySelectorAll('.ant-spin-spinning')).filter((el) => {
-              const rect = el.getBoundingClientRect();
-              return rect.width > 0 && rect.height > 0;
-            }).length,
+            Array.from(document.querySelectorAll('.ant-spin-spinning')).filter(
+              (el) => {
+                const rect = el.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0;
+              },
+            ).length,
         ),
       )
       .toBe(0);
@@ -514,6 +516,115 @@ test.describe('任务页的「任务管理」标题', () => {
     // 甘特
     await viewTab(page, '甘特').click();
     await expect(page.getByTestId('task-view-title')).toHaveText('任务管理');
+  });
+});
+
+/**
+ * **视图切换器（列表 / 看板 / 甘特）的位置**（issue #282）。
+ *
+ * 人 2026-12-04 的原话：「把列表 看板 甘特 的切换按钮放到查询/新增 按钮一行里面，放最右边」。
+ *
+ * 钉死三件事：
+ * 1. **列表视图**：切换器在 ProTable 的**工具栏行**里（与搜索框 / 查询 / 筛选 / 新增**同一行**），
+ *    且在**「新增」之后** ⇒ 视觉上最右
+ *    （⚠️ ProTable 的**齿轮（列设置）固定在最右** ⇒ 切换器最多到「齿轮左边」
+ *    ⇒ 放弃齿轮不可接受 ⇒ 断言按「齿轮左边」写）；
+ * 2. **看板 / 甘特**：切换器**仍然可见可点** ⇒ **切过去回得来**（不许出现「回不来」）；
+ * 3. 页面上**只有一个**切换器（工作台那个已经搬走了 ⇒ 不许两个）。
+ *
+ * ⚠️ **断言用 DOM 顺序，不用像素坐标** —— 工具栏行在窄屏下会换行
+ *    ⇒ 判「同一行」靠**同一个容器**（工具栏行的右半边）⇒ 不 flaky。
+ */
+test.describe('任务页的视图切换器（issue #282）', () => {
+  test('列表视图：切换器在「查询/新增」那一行里，且在最右（齿轮左边）', async ({
+    page,
+  }) => {
+    await setupWorkspace(page);
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+
+    // 表格上方只有一行工具栏（切换器不许自己占一行）
+    const toolbar = page.locator('.ant-pro-table-list-toolbar-container');
+    await expect(toolbar).toHaveCount(1);
+
+    // 切换器在**工具栏行**里（不是页面顶上那一行）
+    await expect(toolbar.locator('.ant-segmented')).toHaveCount(1);
+
+    // **同一行**：切换器与搜索框都在工具栏行的**右半边**
+    const right = toolbar.locator('.ant-pro-table-list-toolbar-right');
+    await expect(right.locator('.ant-segmented')).toHaveCount(1);
+    await expect(
+      right.locator('[data-testid="task-search-input"]'),
+    ).toBeVisible();
+
+    // **最右**：切换器在「新增」按钮**之后**、在齿轮（列设置）**之前**
+    const order = await right.evaluate((element) => {
+      const segmented = element.querySelector('.ant-segmented');
+      const create = Array.from(element.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === '新增',
+      );
+      const gear = element.querySelector(
+        '.ant-pro-table-list-toolbar-setting-item',
+      );
+      const comesAfter = (
+        a: Node | null | undefined,
+        b: Node | null | undefined,
+      ) => Boolean(a && b && a.compareDocumentPosition(b) & 4); // FOLLOWING
+      return {
+        hasSegmented: Boolean(segmented),
+        hasCreate: Boolean(create),
+        hasGear: Boolean(gear),
+        segmentedAfterCreate: comesAfter(create, segmented),
+        segmentedBeforeGear: comesAfter(segmented, gear),
+      };
+    });
+    expect(order.hasSegmented, '工具栏行里没有切换器').toBe(true);
+    expect(order.hasCreate, '工具栏行里没有「新增」按钮').toBe(true);
+    expect(order.hasGear, '工具栏行里没有齿轮（列设置）').toBe(true);
+    expect(
+      order.segmentedAfterCreate,
+      '切换器不在「新增」之后 ⇒ 它不在最右',
+    ).toBe(true);
+    expect(order.segmentedBeforeGear, '切换器不在齿轮左边 ⇒ 它不是最右').toBe(
+      true,
+    );
+  });
+
+  test('看板 / 甘特：切换器仍然可见可点 ⇒ 切过去回得来', async ({ page }) => {
+    await setupWorkspace(page);
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+
+    // 看板：切换器在卡片标题行右侧
+    await viewTab(page, '看板').click();
+    await expect(page).toHaveURL(/\/pm\/task\?view=board$/);
+    await expect(
+      page.locator('.ant-pro-card-extra .ant-segmented'),
+    ).toHaveCount(1);
+
+    // ⚠️ **回得来**：在看板里点「列表」⇒ 回到列表视图
+    await viewTab(page, '列表').click();
+    await expect(page).toHaveURL(/\/pm\/task\?view=list$/);
+    await expect(
+      page.locator('.ant-table-tbody tr.ant-table-row').first(),
+    ).toBeVisible();
+
+    // 甘特：切换器也在卡片标题行右侧
+    await viewTab(page, '甘特').click();
+    await expect(page).toHaveURL(/\/pm\/task\?view=gantt$/);
+    await expect(
+      page.locator('.ant-pro-card-extra .ant-segmented'),
+    ).toHaveCount(1);
+
+    // ⚠️ **回得来**：在甘特里点「看板」⇒ 回到看板
+    await viewTab(page, '看板').click();
+    await expect(page).toHaveURL(/\/pm\/task\?view=board$/);
+    await expect(page.locator('[data-task-id="31"]')).toBeVisible();
+  });
+
+  test('页面上只有一个切换器（工作台那个已经搬进视图了）', async ({ page }) => {
+    await setupWorkspace(page);
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+
+    await expect(mainContent(page).locator('.ant-segmented')).toHaveCount(1);
   });
 });
 

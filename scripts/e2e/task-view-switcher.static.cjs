@@ -1,0 +1,224 @@
+/**
+ * 任务页「列表 / 看板 / 甘特」**视图切换器的位置**（issue #282）—— **静态断言**
+ * （不装任何东西、不联网、不需要浏览器）。
+ *
+ * ## 为什么要有它
+ *
+ * 人 2026-12-04 的原话：「把列表 看板 甘特 的切换按钮放到查询/新增 按钮一行里面，放最右边」。
+ *
+ * 这条要求**改完之后会「静悄悄地回退」**（改回去不会有编译错误，只会有体验回退）⇒ 用脚本钉死。
+ *
+ * ## 钉住四件事
+ *
+ * 1. **切换器只有一处实现**（`TaskViewSwitcher`）
+ *    ⇒ 三个视图共用一份选项与图标 ⇒ 不会一个改了另一个没改；
+ * 2. **列表视图**：切换器在 **`toolBarRender` 的末尾**（= 「新增」按钮之后）
+ *    ⇒ 与搜索框 / 查询 / 筛选 / 新增**同一行**，且在**齿轮（列设置）左边** ⇒ 视觉上最右；
+ * 3. **看板 / 甘特**：切换器在 **`ProCard` 的 `extra`**（标题行右侧）
+ *    ⇒ **切过去还能切回来**（不许出现「回不来」）；
+ * 4. **工作台不再自己渲染切换器**
+ *    ⇒ 页面上只有一个切换器（两个切换器 = 用户不知道该点哪个）。
+ *
+ * ⚠️ **「最右」有个物理上限**：ProTable 工具栏行**最右固定是齿轮**（列设置 + 密度，内置能力）
+ *    ⇒ `toolBarRender` 的内容渲染在**齿轮之前** ⇒ 切换器最多到「齿轮左边」
+ *    ⇒ **字面意义的「绝对最右」做不到**（除非放弃齿轮 ⇒ 不可接受）⇒ 断言按「齿轮左边」写。
+ *
+ * 用法：
+ *   node scripts/e2e/task-view-switcher.static.cjs
+ *   # 或：npm run e2e:task-view-switcher:static
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+
+/** 仓根（脚本在 `<root>/scripts/e2e/`）。 */
+const ROOT = path.resolve(__dirname, '..', '..');
+
+/** 被断言的实现文件（相对仓根）。 */
+const FILES = {
+  switcher: 'frontend/src/components/pm/task/TaskViewSwitcher.tsx',
+  list: 'frontend/src/components/pm/task/TaskListView.tsx',
+  workspace: 'frontend/src/components/pm/task/TaskWorkspace.tsx',
+  board: 'frontend/src/components/pm/task/TaskBoard.tsx',
+  gantt: 'frontend/src/components/pm/task/TaskGantt.tsx',
+};
+
+const failures = [];
+let passed = 0;
+
+/** 断言：条件为真。 */
+function check(label, ok, detail) {
+  if (ok) {
+    passed += 1;
+    console.log(`  ✓ ${label}`);
+    return;
+  }
+  failures.push(detail ? `${label} —— ${detail}` : label);
+  console.log(`  ✗ ${label}${detail ? ` —— ${detail}` : ''}`);
+}
+
+/** 读文件（不存在 ⇒ 抛错，由顶层统一报错退出）。 */
+function read(rel) {
+  return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+}
+
+/**
+ * 去掉注释（块注释 + 行注释）。
+ *
+ * ⚠️ **为什么要去掉注释再断言**：源码里到处是解释性注释
+ *    （比如「⚠️ 切换器挪进工具栏行了」）⇒ 直接 `includes` 会把注释里的字当成代码
+ *    ⇒ 只看**真正被渲染出来**的东西。
+ */
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
+/**
+ * 取一段源码里的**函数体**（粗略但够用：按大括号配平）。
+ *
+ * ⚠️ 只用于「这个函数里有没有做某件事」这种断言 ⇒ 不需要真正的解析器。
+ */
+function functionBody(source, signature) {
+  const start = source.indexOf(signature);
+  if (start === -1) return null;
+  const open = source.indexOf('{', start);
+  if (open === -1) return null;
+  let depth = 0;
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1;
+    else if (source[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return source.slice(open, i + 1);
+    }
+  }
+  return null;
+}
+
+// ───────────────────── ① 切换器只有一处实现 ─────────────────────
+console.log('① 切换器：三个视图共用一个组件（TaskViewSwitcher）');
+{
+  const switcher = stripComments(read(FILES.switcher));
+  check(
+    'TaskViewSwitcher：存在且用的是 <Segmented',
+    switcher.includes('<Segmented'),
+    '切换器不是 Segmented ⇒ 跟改造前的观感不一致',
+  );
+  check(
+    'TaskViewSwitcher：三个选项都在（列表 / 看板 / 甘特）',
+    switcher.includes("'list'") &&
+      switcher.includes("'board'") &&
+      switcher.includes("'gantt'"),
+    '少了某个视图 ⇒ 切不过去',
+  );
+  check(
+    'TaskViewSwitcher：导出了视图类型 TaskView（一处来源）',
+    switcher.includes('export type TaskView'),
+    '视图类型不在切换器这里 ⇒ 类型定义会漂',
+  );
+}
+
+// ───────────────────── ② 列表视图：切换器在工具栏行末尾 ─────────────────────
+console.log('② 列表视图：切换器在「查询/新增」那一行的最右（齿轮左边）');
+{
+  const list = stripComments(read(FILES.list));
+  const toolbar = functionBody(list, 'toolBarRender=');
+  check(
+    'TaskListView：工具栏行还在（toolBarRender）',
+    toolbar !== null,
+    'toolBarRender 不见了 ⇒ 切换器没有落点',
+  );
+  check(
+    'TaskListView：工具栏行里渲染了 <TaskViewSwitcher',
+    toolbar !== null && toolbar.includes('<TaskViewSwitcher'),
+    '工具栏行里没有切换器 ⇒ 又跑回工作台上那一行了',
+  );
+  if (toolbar !== null) {
+    const createIndex = toolbar.indexOf('key="create"');
+    const switcherIndex = toolbar.indexOf('<TaskViewSwitcher');
+    check(
+      'TaskListView：切换器在「新增」按钮**之后**（= 那一行的最右）',
+      createIndex !== -1 && switcherIndex > createIndex,
+      '切换器不在「新增」之后 ⇒ 它不在最右（ProTable 的齿轮固定在最右，只能到它左边）',
+    );
+    check(
+      'TaskListView：切换器拿到了当前视图与切视图的回调',
+      toolbar.includes('value={view}') && toolbar.includes('onChange={onViewChange}'),
+      '切换器没接上 view / onViewChange ⇒ 选中项不对 / 点了没反应',
+    );
+  }
+}
+
+// ───────────────────── ③ 看板 / 甘特：切换器在卡片标题行右侧 ─────────────────────
+console.log('③ 看板 / 甘特：切换器仍然可见可点（切过去回得来）');
+for (const [label, file] of [
+  ['TaskBoard', FILES.board],
+  ['TaskGantt', FILES.gantt],
+]) {
+  const source = stripComments(read(file));
+  check(
+    `${label}：切换器在 ProCard 的 extra（标题行右侧）`,
+    /extra=\{<TaskViewSwitcher/.test(source),
+    '切换器不在 ProCard 的 extra 里 ⇒ 切到这个视图就回不来了',
+  );
+  check(
+    `${label}：切换器拿到了当前视图与切视图的回调`,
+    source.includes('value={view}') && source.includes('onChange={onViewChange}'),
+    '切换器没接上 view / onViewChange ⇒ 选中项不对 / 点了没反应',
+  );
+}
+
+// ───────────────────── ④ 工作台不再自己渲染切换器 ─────────────────────
+console.log('④ 工作台：不再自己渲染切换器（页面上只有一个切换器）');
+{
+  const workspace = stripComments(read(FILES.workspace));
+  check(
+    'TaskWorkspace：不再渲染 <Segmented（切换器搬进各个视图了）',
+    !workspace.includes('<Segmented'),
+    '工作台里还有 Segmented ⇒ 页面上有两个切换器 ⇒ 用户不知道该点哪个',
+  );
+  for (const [label, tag] of [
+    ['列表', 'TaskListView'],
+    ['看板', 'TaskBoard'],
+    ['甘特', 'TaskGantt'],
+  ]) {
+    check(
+      `TaskWorkspace：${label}视图接到了 view / onViewChange`,
+      new RegExp(
+        `<${tag}[\\s\\S]{0,200}?view=\\{view\\}[\\s\\S]{0,200}?onViewChange=\\{changeView\\}`,
+      ).test(workspace),
+      `${label}视图没拿到 view / onViewChange ⇒ 切换器不知道当前是哪个视图`,
+    );
+  }
+}
+
+// ───────────────────── ⑤ 切视图不重新取数 ─────────────────────
+console.log('⑤ 切视图：只改 URL，不重新取数');
+{
+  const workspace = stripComments(read(FILES.workspace));
+  const changeView = functionBody(workspace, 'const changeView =');
+  check(
+    'TaskWorkspace：切视图走 setSearchParams（只改 URL）',
+    changeView !== null && changeView.includes('setSearchParams'),
+    '切视图没有走 setSearchParams',
+  );
+  check(
+    'TaskWorkspace：切视图不重新取数（没有 refetch / reload / fetch）',
+    changeView !== null &&
+      !changeView.includes('refetch') &&
+      !changeView.includes('reload') &&
+      !changeView.includes('fetch'),
+    '切视图里出现了取数调用 ⇒ 切一次视图发一次请求（老症状）',
+  );
+}
+
+// ───────────────────────────── 汇总 ─────────────────────────────
+console.log('');
+if (failures.length > 0) {
+  console.error(
+    `❌ 任务页视图切换器位置的验收断言失败：${failures.length} 项（通过 ${passed} 项）`,
+  );
+  for (const f of failures) console.error(`   - ${f}`);
+  process.exit(1);
+}
+console.log(`✅ 任务页视图切换器位置的验收断言全部通过（${passed} 项）`);

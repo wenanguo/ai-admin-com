@@ -34,6 +34,14 @@
  *    ⇒ 第 ③ 组里那条「样式是 text-base font-semibold」的断言**同步改了**
  *    （改成「标题走 ProCard 的 title」）—— **改断言，不许删断言**。
  *
+ * ## issue #282 追加的：工作台**连切换器也不渲染了**
+ *
+ * 视图切换器（列表 / 看板 / 甘特）从工作台**挪进各个视图**了
+ * ⇒ 工作台上**不该再有** `Segmented`（页面上两个切换器 ⇒ 用户不知道该点哪个）
+ * ⇒ 第 ② 组里那条「切换器还在」的断言**同步改了**（改成「工作台不再渲染 `<Segmented`」）
+ * —— **改断言，不许删断言**。
+ * ⇒ 切换器**落在哪**由 `scripts/e2e/task-view-switcher.static.cjs`（#282 新增）钉。
+ *
  * 用法：
  *   node scripts/e2e/task-page-title.static.cjs
  *
@@ -164,7 +172,7 @@ console.log('① 列表视图：标题在表格上方那一行（与工具栏同
 }
 
 // ───────────────────── ② 工作台自己不再写标题 ─────────────────────
-console.log('② 工作台：第一行只剩 Segmented（标题不在这里了）');
+console.log('② 工作台：不再写标题，也不再渲染切换器（都搬进各个视图了）');
 {
   const workspace = stripComments(read(FILES.workspace));
   check(
@@ -172,10 +180,18 @@ console.log('② 工作台：第一行只剩 Segmented（标题不在这里了�
     !workspace.includes('任务管理'),
     '工作台里还有「任务管理」⇒ 页面上会出现两个标题',
   );
+  /*
+    ⚠️ **这条断言在 #282 同步改过**（改断言，不许删断言）：
+    以前工作台的**第一行只剩 `Segmented`** ⇒ 断言是「切换器还在工作台上」。
+    现在切换器**搬进各个视图**了（列表 = 工具栏行末尾；看板 / 甘特 = 卡片 `extra`）
+    ⇒ 工作台上**不该再有** `Segmented`（页面上两个切换器 ⇒ 用户不知道该点哪个）
+    ⇒ 断言改成「工作台不再渲染 `<Segmented`」。
+    ⇒ 切换器**在不在、落在哪**由 `scripts/e2e/task-view-switcher.static.cjs`（#282 新增）钉。
+  */
   check(
-    'TaskWorkspace：视图切换器（Segmented）还在',
-    workspace.includes('<Segmented'),
-    'Segmented 不见了 ⇒ 列表/看板/甘特切不了',
+    'TaskWorkspace：不再自己渲染 <Segmented（切换器搬进各个视图了）',
+    !workspace.includes('<Segmented'),
+    '工作台里还有 <Segmented ⇒ 页面上有两个切换器 ⇒ 用户不知道该点哪个',
   );
 }
 

@@ -12,6 +12,9 @@
  *
  * ⚠️ **取数与拖拽逻辑不在本用例的范围内** ⇒ `useBoardColumns` 换成固定数据
  *    （那些由 `useBoardColumns` 自己的用例与 playwright 的真浏览器用例把守）。
+ *
+ * #282 追加：**视图切换器**（列表 / 看板 / 甘特）落在 `ProCard` 的 `extra`
+ *    ⇒ 见下面那个 `describe`。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
@@ -58,6 +61,11 @@ vi.mock('@/components/pm/useDictOptions', () => ({
 
 import { TaskBoard } from './TaskBoard';
 
+/** 看板的视图切换器：点它要能切回去（issue #282） */
+function renderBoard(onViewChange = vi.fn()) {
+  return render(<TaskBoard view="board" onViewChange={onViewChange} />);
+}
+
 describe('任务看板视图的白底卡片（issue #277）', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -69,7 +77,7 @@ describe('任务看板视图的白底卡片（issue #277）', () => {
   });
 
   it('根容器是 ProCard：白底与列表视图同款同源', async () => {
-    const { container } = await render(<TaskBoard />);
+    const { container } = await renderBoard();
 
     // ⚠️ 看板以前是「裸 div」⇒ 灰底直接透出来（与列表视图不一致）
     const card = container.querySelector('.ant-pro-card');
@@ -79,7 +87,7 @@ describe('任务看板视图的白底卡片（issue #277）', () => {
   });
 
   it('标题在 ProCard 的标题栏里（标题与白底同一个组件提供）', async () => {
-    const { container } = await render(<TaskBoard />);
+    const { container } = await renderBoard();
 
     // 标题在**卡片的标题栏**里（不是自己画的一行 span）
     const title = container.querySelector('.ant-pro-card-title');
@@ -90,12 +98,13 @@ describe('任务看板视图的白底卡片（issue #277）', () => {
     ).toBe('任务管理');
   });
 
-  it('卡片高度是「量出来」的（useContentHeight 的 ref 落在卡片根节点上）', async () => {    // ⚠️ **这条盯的是 ref 有没有真的落到 ProCard 的根节点上**：
+  it('卡片高度是「量出来」的（useContentHeight 的 ref 落在卡片根节点上）', async () => {
+    // ⚠️ **这条盯的是 ref 有没有真的落到 ProCard 的根节点上**：
     //    ref 断了 ⇒ 量不到 ⇒ 高度会停在兜底值（420）⇒ 卡片撑破内容区。
     //    ⇒ 用一个 600px 高、自己滚的容器当「内容区」⇒ 量对了就该是 600。
     const { container } = await render(
       <div style={{ height: 600, overflowY: 'auto' }}>
-        <TaskBoard />
+        <TaskBoard view="board" onViewChange={vi.fn()} />
       </div>,
     );
 
@@ -106,7 +115,7 @@ describe('任务看板视图的白底卡片（issue #277）', () => {
   });
 
   it('卡片 body 装得下内容（列区不撑破卡片 ⇒ 页面不多一条滚动条）', async () => {
-    const { container } = await render(<TaskBoard />);
+    const { container } = await renderBoard();
 
     const card = container.querySelector<HTMLElement>(
       '[data-testid="task-view-card"]',
@@ -123,5 +132,50 @@ describe('任务看板视图的白底卡片（issue #277）', () => {
     expect(bodyBox?.bottom ?? 0).toBeLessThanOrEqual(
       (cardBox?.bottom ?? 0) + 1,
     );
+  });
+});
+
+/**
+ * **视图切换器的落点**（issue #282）。
+ *
+ * 切换器从工作台**挪进各个视图**了 ⇒ 看板也得有一个
+ * ⇒ 落在 `ProCard` 的 **`extra`**（标题行右侧）
+ * ⇒ 否则切到看板就**回不来**了。
+ */
+describe('任务看板视图的视图切换器（issue #282）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  it('切换器在卡片标题行右侧（ProCard 的 extra）', async () => {
+    const { container } = await renderBoard();
+
+    const extra = container.querySelector('.ant-pro-card-extra');
+    expect(
+      extra,
+      '看板的卡片标题行右侧没有切换器 ⇒ 切到看板就回不来了',
+    ).toBeTruthy();
+
+    const segmented = extra?.querySelector('.ant-segmented');
+    expect(segmented, 'extra 里没有切换器').toBeTruthy();
+
+    // 选中项 = 当前视图
+    expect(
+      segmented?.querySelector('.ant-segmented-item-selected')?.textContent,
+    ).toBe('看板');
+  });
+
+  it('点切换器 ⇒ 回调带上被点的那个视图（切得回去）', async () => {
+    const onViewChange = vi.fn();
+    const { getByText } = await renderBoard(onViewChange);
+
+    await getByText('列表').click();
+
+    expect(onViewChange).toHaveBeenCalledWith('list');
   });
 });

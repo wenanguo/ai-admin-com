@@ -434,10 +434,11 @@ test.describe('任务甘特页', () => {
     await expect(page.locator('.gantt_row')).toHaveCount(5);
   });
 
-  test('顶上的 Segmented 能切到甘特视图', async ({ page }) => {
+  test('工具栏行里的 Segmented 能切到甘特视图', async ({ page }) => {
     await setupGanttPage(page);
 
     // 回列表页,用视图切换器切过去
+    // ⚠️ **切换器在列表视图的工具栏行里**（issue #282：不在页面顶上那一行了）
     await page.goto('/pm/task');
     await page
       .locator('.ant-segmented-item', { hasText: '甘特' })
