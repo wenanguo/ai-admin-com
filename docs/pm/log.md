@@ -1831,3 +1831,74 @@
   1. **甘特图有固定高度 + 绝对定位**（dhtmlx）⇒ ⇒ 包进卡里可能被裁切 / 高度算错 ⇒ ⇒ 验收标准 2 明确盯住。
   2. **#272 的守卫会因实现变化而红** ⇒ ⇒ `scripts/e2e/task-page-title.static.cjs` 钉住了那两个手写 span
      ⇒ ⇒ **要改可以，删断言不行**（这正是守卫该起的作用）。
+
+### 2026-12-04 · **v2.6 收工**（milestone #26 · issue #277 · PR #279 `3b19b1e`）
+
+- **落了什么**：看板 / 甘特的根容器换成 **`ProCard`**（列表视图的白底**就是** ProTable 内部那个 `ProCard`
+  ⇒ ⇒ **同款同源**，不是手写 `bg-white` 模仿）⇒ ⇒ 标题也走 `ProCard` 的 `title`（决策点 ①）
+  ⇒ ⇒ 守卫 `task-page-title.static.cjs` **同步改**（第 ③ 组的断言**替换**而非删除 + 新增第 ⑥ 组）
+  ⇒ ⇒ 另补 `TaskBoard.test.tsx` · `TaskGantt.test.tsx` · **两条 Playwright 真浏览器 e2e**。
+
+- **PM 的独立验收**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | 静态守卫 `task-page-title.static.cjs` | ✅ **20 项全过**（新增第 ⑥ 组「根容器是 `ProCard`」+「没手写 `bg-white`」） |
+  | **Playwright 真浏览器** | ✅ **171 passed**（本地与 CI 一致；新增 6 条） |
+  | e2e 怎么验「同款」 | ✅ **实测计算样式** `backgroundColor`（不靠 class 名猜）+ **与列表视图那张卡对比** |
+
+- **⭐ 一条验收方法学教训（差点误判，记下来）**：
+  - `frontend/package.json`：`e2e` = **`npm run build && playwright test`**
+  - ⇒ 我本地图快，**直接跑 `npx playwright test`** ⇒ ⇒ **没 build** ⇒ ⇒ **验的是旧 dist**
+  - ⇒ ⇒ 症状：4 条新用例全红（`.ant-pro-table-list-toolbar-title` 找不到、`task-view-card` 不可见）
+  - ⇒ ⇒ **差点当成「实现有问题」** ⇒ ⇒ 是**我去查了 CI 日志**（CI 171 passed）才发现是**自己的验收方法错了**
+  - ⇒ ⇒ **规矩**：本地验前端 e2e **必须用 `npm run e2e`**（含 build）⇒ ⇒ 单独跑某个 spec 也要先 build
+  - ⇒ ⇒ 顺带：`playwright.config.ts` 的 `reuseExistingServer: !process.env.CI` ⇒ ⇒ 本地若已有旧服务在跑，
+    **连 build 都不够**，还得确保服务是新的。
+
+- **⚠️ 第四次「先查再下结论」的教训（这次错在候选清单里）**：
+  我在候选清单里写「① 加列设置（ProTable 原生支持，仓里没用过）」与「⑤ 表格密度切换（antd 6 的 Table **没有** `density` prop ⇒ 得自己做）」
+  ⇒ ⇒ **查证后：两条都错** ——
+  - ProTable v3 的工具栏**默认就带 `setting`（列设置）与 `density`（密度）**
+    （`@ant-design/pro-components/lib/table/components/ToolBar/index.js` 的 `defaultOptions = { density: true, setting: true, … }`
+    ⇒ `options` 未设 ⇒ 走默认）⇒ ⇒ **①⑤ 已经内置，不需要做**
+  - 我当时只查了 **antd 的 Table**（没有 `density` prop）⇒ ⇒ **漏查了 ProTable 的 ToolBar 层**
+  ⇒ ⇒ **教训**：查「组件有没有某能力」要**查对层级**（antd 组件 vs ProComponents 封装层）
+  ⇒ ⇒ ⇒⇒ 后果：候选清单里白列了 2 条 ⇒ ⇒ 以后列候选前，**对每个能力都做一次「按层级查证」**。
+
+### 2026-12-04 · **v2.7 开单**（milestone #27 · issue #282）
+
+- **人 2026-12-04 直接提的需求**：
+  > 把列表 看板 甘特 的切换按钮放到查询/新增 按钮一行里面，放最右边
+
+- **人拍板**：「批」⇒ ⇒ 方案按**推荐 ①**（列表 `toolBarRender` 末尾 · 看板/甘特 `ProCard` 的 `extra`）。
+
+- **开单**：
+  | # | 需求 | 规模 | 风险 |
+  | -- | ---- | ---- | ---- |
+  | #282 | 把「列表 / 看板 / 甘特」切换器挪进工具栏行、放最右边 | 小～中 | 中 |
+  - milestone **#27 `v2.7 · 任务页体验`**（due 2026-12-10）· 标签 `agent-task` + `ready`
+
+- **⚠️ 这条推翻了 #272 的决策点 ②**：当时拍板「`Segmented` 留原位右侧」⇒ ⇒ 现在被取代。
+
+- **两个结构冲突（查过源码才敢这么说，不是感觉）**：
+  1. **「同一行」与「三个视图都能切」在结构上冲突**
+     - 「查询 / 新增」那一行**只存在于列表视图**（ProTable 的工具栏行）
+     - 看板 / 甘特**不过 ProTable** ⇒ ⇒ 它们**没有那条行**
+     - ⇒ ⇒ **只挪进列表视图 ⇒ 切到看板/甘特就没有切换器 ⇒ 用户回不来**（字面执行会困住用户）
+  2. **「最右」有物理上限**
+     - ProTable 工具栏行结构（`ListToolBar/index.js`）：
+       `left`（headerTitle）| `right`（filters · search · **actionDom = toolBarRender** · **settings = ⚙️ 列设置/密度**）
+     - ⇒ ⇒ **⚙️ 固定在最右**，`toolBarRender` 在它**左边** ⇒ ⇒ 「最右」= **齿轮左边**
+
+- **人已拍板的方案 ①**：
+  | 视图 | 切换器落点 |
+  | ---- | ---------- |
+  | 列表 | `toolBarRender` **末尾**（= 齿轮左边） |
+  | 看板 / 甘特 | 各自 **`ProCard` 的 `extra`**（标题行右侧 ⇒ `card-extra`）⇒ **ProCard 原生支持**（`card/typing.d.ts` 的 `extra?: React.ReactNode`） |
+
+  ⇒ ⇒ **三个视图都能切**（关键功能不丢）；代价：切换器**纵向位置**在视图之间**略有差异**。
+
+- **两条要盯住的风险**：
+  1. **工具栏行可能被挤爆**（右边已有 搜索/查询/筛选/新增/⚙️）⇒ ⇒ 实现时要**量宽度**；挤不下就**折叠成纯图标**。
+  2. **#272 的守卫会因实现变化而红**（它钉住了「工作台第一行只剩 Segmented」）
+     ⇒ ⇒ `scripts/e2e/task-page-title.static.cjs` **要改可以，删断言不行**。
