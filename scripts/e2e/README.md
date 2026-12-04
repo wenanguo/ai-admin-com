@@ -22,6 +22,7 @@
 | `task-view-switcher.static.cjs` | **静态断言**任务页「列表/看板/甘特」**视图切换器的位置**（issue #282）：切换器只有一处实现（三个视图共用）· 列表：落在 `toolBarRender` 末尾（= 「新增」之后 ⇒ 齿轮左边 ⇒ 最右）· 看板/甘特：落在 `ProCard` 的 `extra`（切过去回得来）· 工作台不再自己渲染切换器（不许两个）· 切视图只改 URL（不重新取数） ⇒ **不需要浏览器** |
 | `readme-ai-service.static.cjs` | **静态断言**README 顶部（issue #248）：简介与目录树**不许**再写已删除的 AI 服务（`backend/ai/`）· 「已在 v2.0 删除」的说明**不许被一起删掉** · `AGENTS.md` 的历史段保持现状 ⇒ **不需要浏览器** |
 | `flaky-off-pr.static.cjs` | **静态断言**「前端抗 flaky（连跑）」**不许回到 PR 路径**（issue #266）：`flaky-frontend.yml` 的 `on:` 段里没有 `pull_request` · `schedule` / `workflow_dispatch` 保留 · **main 兜底**（`ci.yml` 的 `frontend-flaky-nightly`）还在且仍只认 push→main · 连跑脚本还在 · 五个必过检查还在 ⇒ **不需要浏览器** |
+| `deploy-gone.static.cjs` | **静态断言**模板遗留的 Pages 部署链**不许复活**（issue #288）：`deploy.yml` 不存在 · workflow 里不许再出现那个 cname 域名 / 那个**远端不存在**的触发分支 · 五个必过检查还在 · 别的既有 workflow 一个都不许少 ⇒ **不需要浏览器** |
 | `workflow-schema.static.cjs` | **静态断言**workflow 结构（issue #218）：job 级不许有 `paths` 键（GitHub 的 schema 里没这个键 ⇒ 整份文件校验失败 ⇒ 0 个 job ⇒ 必过检查全没有状态） |
 | `dsh-profile-real-pnpm.cjs` | **真 pnpm** 验收派活插件装进 dsh profile（issue #261）：首次安装 · 路径搬家自愈 · 幂等 ⇒ **要联网 + 要装 pnpm** |
 
@@ -265,6 +266,37 @@ node scripts/e2e/flaky-off-pr.static.cjs     # 或：npm run e2e:flaky-off-pr:st
 | ⑥ | `frontend/scripts/repeat-vitest.mjs` **还在**（连跑脚本不许被删） |
 | ⑦ | 五个**必过检查**还在（`body-check` / `tsc` / `lint` / `e2e` / `build`） |
 | ⑧ | `flaky-frontend.yml` 的注释里**写清楚了**「为什么删 · 覆盖靠谁 · 代价」 |
+
+CI：`ci.yml` 的 `agent-scripts` job 每次都跑（**纯文本扫描 ⇒ 不用 `npm install`**）。
+
+## 模板遗留的 Pages 部署链不许复活（issue #288）
+
+```bash
+node scripts/e2e/deploy-gone.static.cjs     # 或：npm run e2e:deploy-gone:static
+```
+
+⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
+`.github/workflows/deploy.yml` 是 **ant-design-pro 模板的遗留**（GitHub Pages 预览站）：
+触发分支**远端不存在** · **一次都没跑过** · 仓库**没启用 Pages** · `cname` 指向**别人的域名**
+· 无 secrets · 无消费者 ⇒ **纯僵尸文件**（还声明着 `pages: write` 权限）
+⇒ issue #288 把它**删掉**（与 #243/#244 删 Surge 预览链**同一个口径**）。
+
+它钉住：
+
+| # | 断言 |
+| - | ---- |
+| ① | `.github/workflows/deploy.yml` **不存在** |
+| ② | workflow 里**不许再出现**那个 cname 域名（模板遗留的 Pages `cname`） |
+| ③ | workflow 里**不许再出现**那个**远端不存在**的触发分支 |
+| ④ | 五个**必过检查**还在（`body-check` / `tsc` / `lint` / `e2e` / `build`）⇒ 本单不许动它们 |
+| ⑤ | 别的既有 workflow **一个都没少**（不许顺手改别人）⇒ 只钉「不许少」· **不钉「不许多」**（以后新增 workflow 不必改它） |
+
+⚠️ **本守卫只扫 `.github/workflows/`** ⇒ `frontend/public/CNAME` 与 `frontend/package.json` 里的
+`deploy` 脚本**不在本单范围**（issue #288 明令不许改 `cname`）⇒ 本守卫也不管它们。
+
+⚠️ **以后若真的要 GitHub Pages 部署 ⇒ 另开一条正经的独立单**（Pages 站点启用 · 自己的 cname ·
+SPA 回退 404 → `index.html` · monorepo 里的 base / 资源前缀 · 管理后台是否公开要人拍板）
+—— **不是**把这个遗留文件改个分支名就上线。
 
 CI：`ci.yml` 的 `agent-scripts` job 每次都跑（**纯文本扫描 ⇒ 不用 `npm install`**）。
 
