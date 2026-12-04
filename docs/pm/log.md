@@ -1723,3 +1723,26 @@
 - **⚠️ 同一晚的另一个自省（同一个毛病第二次）**：我上一轮列候选时**没先查仓**
   ⇒ ⇒ 把「给幂等补一条单测」当成了待办 ⇒ ⇒ **它其实在 #261（PR #263）里已经做掉了**
   ⇒ ⇒ **教训**：列候选前**先查仓里有没有**（就像开单前先查 GitHub 一样）⇒ 不然会把已做完的事再列一遍。
+
+### 2026-12-04 · **v2.4 收工**（milestone #24 · issue #266 · PR #268 `37f5c0b`）
+
+- **落了什么**：`.github/workflows/flaky-frontend.yml` 的 `on:` 段里**删掉 `pull_request:` + `paths:` + `- "frontend/**"` 三行**
+  ⇒ ⇒ 保留 `schedule` + `workflow_dispatch`（`rounds` 输入也在）⇒ ⇒ 另加一条静态守卫
+  `scripts/e2e/flaky-off-pr.static.cjs`（钉住「不许回 PR 路径」· 兜底链路还在 · 连跑脚本还在 · 五个必过检查还在）。
+
+- **PM 的独立验收**（4 条验收标准逐条实测）：
+  | 验收标准 | 结果 |
+  | -------- | ---- |
+  | ① PR 上不再触发「连跑 N 轮」 | ✅ 触发器里已无 `pull_request`；守卫 **18 项全过** |
+  | ② main 兜底仍然通（**实测跑一次**） | ✅ 合并后 push→main ⇒ `ci.yml` **success** ⇒ dispatch 出 **2 次 `workflow_dispatch` success** |
+  | ③ 手动仍可用 | ✅ `workflow_dispatch` + `rounds` 输入都在（且实测跑过） |
+  | ④ 边界 | ✅ 没动必过 job · 没删连跑脚本 · 没动 branch protection 名单 · 没夹带 `docs/pm/` 改动 |
+
+- **PR 上那两个 CANCELLED 是什么**（别误判）：`antd-cli` · `react-doctor` ⇒ **排队被取消**
+  ⇒ ⇒ **非必过**（必过只有 `body-check · tsc · lint · e2e · build`）⇒ ⇒ 按 2026-12-03 刚写进
+  `docs/pm/README.md` 的口径：**不卡合并** ⇒ ⇒ 这次就是按新口径直接合的（没等它们）。
+
+- **顺带记一笔**：开发 agent 为验证「PR 上不再触发」造过一个**临时分支** `tmp/266-pr-trigger-check`
+  ⇒ ⇒ 那个分支上的 `ci.yml` run 是 **failure**（`agent 脚本测试` job 失败）
+  ⇒ ⇒ **但它不在 main 上** ⇒ ⇒ main 上的 run 全绿 ⇒ ⇒ 临时分支已被自己删掉
+  ⇒ ⇒ **教训**：验证用的临时分支上的红**不等于**交付有问题 ⇒ ⇒ 但要在记录里说清「哪些红在哪条分支上」。
