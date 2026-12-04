@@ -280,7 +280,7 @@ export function TaskListView({
           ⇒ 与里程碑页（`MilestoneListView` 的 `headerTitle="里程碑管理"`）**完全同构**。
 
           ⚠️ **工作台上不再写这个标题**（`TaskWorkspace` 那行只剩 Segmented）
-          ⇒ 同一个标题只出现一次（以前这里是「不要 headerTitle」，现在反过来）。
+          ⇒ 同一个标题只出现一次（以前这条注释劝人别加标题 ⇒ 现在反过来：就该加）。
         */
         headerTitle="任务管理"
         rowKey="id"
