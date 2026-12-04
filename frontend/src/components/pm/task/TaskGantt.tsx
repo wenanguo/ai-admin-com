@@ -282,8 +282,17 @@ export function TaskGantt({ projectId }: TaskGanttProps): React.ReactElement {
       className="flex flex-col gap-4"
       style={{ height: pageHeight }}
     >
-      {/* ⚠️ **这里不写标题**:工作台顶上有「任务管理」+ Segmented ⇒ 再写一个
-          「任务甘特」就是同一个地方两个标题。 */}
+      {/*
+        ⚠️ **标题在这里**（issue #272）：甘特**不过 ProTable** ⇒ 没有 `headerTitle`
+        ⇒ 自己写一行「任务管理」，跟列表视图（ProTable 的 `headerTitle`）同一个位置
+        ⇒ **三个视图都有标题**，切过去标题不会消失。
+      */}
+      <span
+        className="text-base font-semibold"
+        data-testid="task-view-title"
+      >
+        任务管理
+      </span>
       {truncated ? (
         <Alert
           type="info"

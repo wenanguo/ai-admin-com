@@ -274,8 +274,15 @@ export function TaskListView({
         />
       ) : null}
       <ProTable<TaskOut>
-        // ⚠️ **不要 headerTitle**:标题在工作台上(`TaskWorkspace` 的那行)
-        //    ⇒ 这里再写一遍就是同一个标题出现两次
+        /*
+          ⚠️ **标题在这里**（issue #272）：「任务管理」落在**表格上方那一行的左侧**，
+          与右侧的工具栏（搜索 / 查询 / 筛选 + 新增）**同行**
+          ⇒ 与里程碑页（`MilestoneListView` 的 `headerTitle="里程碑管理"`）**完全同构**。
+
+          ⚠️ **工作台上不再写这个标题**（`TaskWorkspace` 那行只剩 Segmented）
+          ⇒ 同一个标题只出现一次（以前这里是「不要 headerTitle」，现在反过来）。
+        */
+        headerTitle="任务管理"
         rowKey="id"
         actionRef={crud.actionRef}
         columns={[...columns, ...operationColumns]}
