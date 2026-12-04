@@ -79,8 +79,14 @@ export function TaskWorkspace({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <span className="text-base font-semibold">任务管理</span>
+      {/*
+        ⚠️ **这里不写「任务管理」**（issue #272）：
+        标题挪到了**表格上方那一行**（与搜索/查询/筛选同行、靠左）
+        ⇒ 列表视图 = ProTable 的 `headerTitle`；
+          看板 / 甘特不过 ProTable ⇒ 各自视图里写同一个标题（见 TaskBoard / TaskGantt）。
+        ⇒ 这里再写一遍就是同一个标题出现两次。
+      */}
+      <div className="flex items-center justify-end">
         <Segmented value={view} onChange={changeView} options={VIEW_OPTIONS} />
       </div>
 

@@ -462,3 +462,57 @@ test.describe('任务工作台(列表/看板/甘特)', () => {
     await expect(page.locator('[data-task-id="31"]')).toBeVisible();
   });
 });
+
+/**
+ * **「任务管理」标题的位置**（issue #272）。
+ *
+ * 标题从「工作台第一行的左上角」挪到了**表格上方那一行**：
+ * 与搜索框 / 查询 / 筛选**同行、靠左** ⇒ 与里程碑页（`headerTitle`）同构。
+ *
+ * 钉死三件事：
+ * 1. **列表视图**：标题在 ProTable 的工具栏行里（`-left` 那一半），
+ *    搜索框在同一个工具栏行里（`-right` 那一半）⇒ 同一行、标题靠左；
+ * 2. **看板 / 甘特**：这两个视图**不过 ProTable** ⇒ 各自补了同一个标题
+ *    ⇒ 切过去**标题不许消失**；
+ * 3. **工作台自己不再写标题** ⇒ 同一个标题只出现一次（出现两次 = 用户看到两个）。
+ */
+test.describe('任务页的「任务管理」标题', () => {
+  test('列表视图：标题在表格上方那一行（与搜索框同行、靠左）', async ({
+    page,
+  }) => {
+    await setupWorkspace(page);
+
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+
+    // 表格上方**只有一行**工具栏
+    const toolbar = page.locator('.ant-pro-table-list-toolbar-container');
+    await expect(toolbar).toHaveCount(1);
+
+    // 标题在那行的**左半边**
+    const title = toolbar.locator('.ant-pro-table-list-toolbar-title');
+    await expect(title).toHaveText('任务管理');
+
+    // 搜索框在**同一行**的右半边
+    await expect(
+      toolbar.locator('[data-testid="task-search-input"]'),
+    ).toBeVisible();
+
+    // ⚠️ **工作台那一行不再有标题** ⇒ 页面上只有一个「任务管理」
+    //    （侧边栏菜单项不算：它在 .ant-menu 里）
+    await expect(mainContent(page).getByText('任务管理')).toHaveCount(1);
+  });
+
+  test('看板与甘特：标题仍然可见（不许切过去就消失）', async ({ page }) => {
+    await setupWorkspace(page);
+
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+
+    // 看板
+    await viewTab(page, '看板').click();
+    await expect(page.getByTestId('task-view-title')).toHaveText('任务管理');
+
+    // 甘特
+    await viewTab(page, '甘特').click();
+    await expect(page.getByTestId('task-view-title')).toHaveText('任务管理');
+  });
+});
