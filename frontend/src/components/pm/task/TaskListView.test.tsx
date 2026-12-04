@@ -179,3 +179,38 @@ describe('TaskListView 的工具栏', () => {
     });
   });
 });
+
+/**
+ * 标题「任务管理」的**位置**（issue #272）。
+ *
+ * 标题挪到了**表格上方那一行**：与搜索框 / 查询 / 筛选**同行、靠左**
+ * ⇒ 与里程碑页（`MilestoneListView` 的 `headerTitle="里程碑管理"`）同构。
+ *
+ * ⚠️ 断言的是**结构**（ProTable 工具栏行的左半边 / 右半边）
+ *    ⇒ 不依赖窗口宽度 ⇒ 窄屏下也不 flaky。
+ */
+describe('TaskListView 的标题', () => {
+  it('「任务管理」在表格上方那一行：与搜索框同行、靠左', async () => {
+    setup();
+    const { getByText } = await renderList();
+
+    const title = getByText('任务管理');
+    await expect.element(title).toBeVisible();
+
+    // 标题落在 ProTable 的**工具栏行**里（不是页面顶上那一行）
+    const toolbar = document.querySelector(
+      '.ant-pro-table-list-toolbar-container',
+    );
+    expect(toolbar, '表格上方没有工具栏行').toBeTruthy();
+    expect(toolbar?.contains(title.element())).toBe(true);
+
+    // **靠左**：标题在那一行的左半边（`-left`）
+    const left = toolbar?.querySelector('.ant-pro-table-list-toolbar-left');
+    expect(left?.contains(title.element())).toBe(true);
+
+    // **同行**：搜索框在同一个工具栏行里（右半边 `-right`）
+    const right = toolbar?.querySelector('.ant-pro-table-list-toolbar-right');
+    const search = document.querySelector('[data-testid="task-search-input"]');
+    expect(right?.contains(search)).toBe(true);
+  });
+});

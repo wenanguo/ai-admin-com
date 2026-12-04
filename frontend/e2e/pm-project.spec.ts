@@ -1059,3 +1059,49 @@ test.describe('详情页与独立列表页的列一致', () => {
     expect(detail.length).toBeGreaterThan(5);
   });
 });
+
+/**
+ * **详情页「任务」页签的标题**（issue #272）。
+ *
+ * 任务页签与独立任务页**共用同一个组件**（`TaskWorkspace`）
+ * ⇒ 「任务管理」标题也在**表格上方那一行**（ProTable 的 `headerTitle`）
+ * ⇒ 与「里程碑」页签（`MilestoneListView` 的 `headerTitle="里程碑管理"`）**同一口径**。
+ */
+test.describe('详情页「任务」页签的标题', () => {
+  test('任务页签显示「任务管理」标题', async ({ page }) => {
+    await setupProjectDetailPage(page, {
+      tasks: [
+        {
+          id: 21,
+          project_id: 1,
+          title: '需求分析',
+          status_code: 'in_progress',
+          priority_code: 'P1',
+          type_code: 'feature',
+          assignee_id: 1,
+          assignee_by: { id: 1, name: '石锦锋' },
+          reporter_by: { id: 1, name: '石锦锋' },
+          start_date: '2026-07-01',
+          due_date: '2026-07-20',
+          estimate_hours: 16,
+          actual_hours: 12,
+          sort_order: 1,
+          created_via_code: 'manual',
+        },
+      ],
+    });
+
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
+    await page.getByRole('tab', { name: '任务' }).click();
+
+    // 标题在**表格上方那一行**（ProTable 工具栏行的左半边）
+    const title = activePanel(page).locator(
+      '.ant-pro-table-list-toolbar-title',
+    );
+    await expect(title).toHaveText('任务管理');
+  });
+});
