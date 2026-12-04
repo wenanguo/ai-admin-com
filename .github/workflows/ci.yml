@@ -43,6 +43,10 @@ jobs:
       # ⚠️ **issue #248**：README 顶部不许再写已删除的 AI 服务（`backend/ai/`）——
       #    简介与目录树都不许提它，且「已在 v2.0 删除」的说明**不许被一起删掉**。
       - run: node scripts/e2e/readme-ai-service.static.cjs
+      # ⚠️ **issue #266**：「前端抗 flaky（连跑）」**不许回到 PR 路径**——
+      #    PR 上那次连跑要多等 4~7 分钟，而且它**不是必过检查**（红了也不卡合并）⇒ 挪走了。
+      #    ⇒ 这里钉住：PR 路径没有 `pull_request` 触发 + 覆盖靠 main 兜底 / 手动 / schedule 三条路。
+      - run: node scripts/e2e/flaky-off-pr.static.cjs
 
   # Node 版本基线（issue #128）—— **静态断言**：
   #   CI 的 Node 版本 / 三个 package.json 的 engines / 三个 Dockerfile 的 NODE_VERSION /
