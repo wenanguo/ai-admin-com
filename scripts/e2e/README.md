@@ -19,6 +19,7 @@
 | `node-version.static.cjs` | **静态断言**Node 版本基线（issue #128）：CI 的 Node 版本 / 各 `package.json` 的 engines / Dockerfile 的 `NODE_VERSION` / 文档里的版本说法 —— 四处不许漂移 |
 | `task-list-toolbar.static.cjs` | **静态断言**任务列表的搜索与筛选工具栏（issue #246）：查询表单不许回来 · 条件经 `params` 进 `request` · 面板五个字段 · 「重置」立即生效 · **`filterTasks.ts` 一行未改**（语义护栏） ⇒ **不需要浏览器** |
 | `readme-ai-service.static.cjs` | **静态断言**README 顶部（issue #248）：简介与目录树**不许**再写已删除的 AI 服务（`backend/ai/`）· 「已在 v2.0 删除」的说明**不许被一起删掉** · `AGENTS.md` 的历史段保持现状 ⇒ **不需要浏览器** |
+| `flaky-off-pr.static.cjs` | **静态断言**「前端抗 flaky（连跑）」**不许回到 PR 路径**（issue #266）：`flaky-frontend.yml` 的 `on:` 段里没有 `pull_request` · `schedule` / `workflow_dispatch` 保留 · **main 兜底**（`ci.yml` 的 `frontend-flaky-nightly`）还在且仍只认 push→main · 连跑脚本还在 · 五个必过检查还在 ⇒ **不需要浏览器** |
 | `workflow-schema.static.cjs` | **静态断言**workflow 结构（issue #218）：job 级不许有 `paths` 键（GitHub 的 schema 里没这个键 ⇒ 整份文件校验失败 ⇒ 0 个 job ⇒ 必过检查全没有状态） |
 | `dsh-profile-real-pnpm.cjs` | **真 pnpm** 验收派活插件装进 dsh profile（issue #261）：首次安装 · 路径搬家自愈 · 幂等 ⇒ **要联网 + 要装 pnpm** |
 
@@ -179,6 +180,35 @@ AI 服务（`backend/ai/`，Express + pi SDK）已在 v2.0 删除（issue #238 �
 | ③ | README 里两处「已在 v2.0 删除」的说明**还在**（有效信息 ⇒ 不许被一起删掉） |
 | ④ | `AGENTS.md` 的 AI 段**保持现状**（标着「只留作历史背景」） |
 | ⑤ | 事实侧：仓里**真的**没有 `backend/ai/` 目录（文档不许比现实更超前） |
+
+## 「连跑」不许回 PR 路径（issue #266）
+
+```bash
+node scripts/e2e/flaky-off-pr.static.cjs     # 或：npm run e2e:flaky-off-pr:static
+```
+
+⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
+「前端抗 flaky（连跑 N 轮）」原来在 **PR 路径**上 ⇒ 每个动 `frontend/**` 的 PR 要**多等 4~7 分钟**
+（实测：连跑 10 轮 = 6 分 29 秒 / 4 分 49 秒 / 6 分 29 秒）⇒ 而它**不是必过检查**
+（必过 context 只有 `body-check` / `tsc` / `lint` / `e2e` / `build`）⇒ **红了也不卡合并，只是误导人**。
+
+⇒ issue #266 把它**挪出 PR 路径**（删掉 `flaky-frontend.yml` 的 `pull_request:` 触发块），
+覆盖改由**已有的 main 兜底**承担（`ci.yml` 的 `frontend-flaky-nightly` ⇒ 每次 push 到 main dispatch 一次）。
+
+它钉住：
+
+| # | 断言 |
+| - | ---- |
+| ① | `flaky-frontend.yml` 的 `on:` 段里**没有** `pull_request` ⇒ PR 不再触发连跑 |
+| ② | `schedule`（带 cron）与 `workflow_dispatch`（带 `rounds` 输入）**都还在** |
+| ③ | `ci.yml` 里**还有** `frontend-flaky-nightly` job（main 兜底不许被删） |
+| ④ | 那个 job 的条件**仍只认 push 到 main** ⇒ **不影响 PR** |
+| ⑤ | 它 dispatch 的**正是** `flaky-frontend.yml` |
+| ⑥ | `frontend/scripts/repeat-vitest.mjs` **还在**（连跑脚本不许被删） |
+| ⑦ | 五个**必过检查**还在（`body-check` / `tsc` / `lint` / `e2e` / `build`） |
+| ⑧ | `flaky-frontend.yml` 的注释里**写清楚了**「为什么删 · 覆盖靠谁 · 代价」 |
+
+CI：`ci.yml` 的 `agent-scripts` job 每次都跑（**纯文本扫描 ⇒ 不用 `npm install`**）。
 
 ## 派活插件的真 pnpm 端到端验收（issue #261）
 
