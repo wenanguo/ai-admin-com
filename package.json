@@ -25,6 +25,7 @@
     "e2e:task-view-switcher:static": "node scripts/e2e/task-view-switcher.static.cjs",
     "e2e:readme-ai-service:static": "node scripts/e2e/readme-ai-service.static.cjs",
     "e2e:flaky-off-pr:static": "node scripts/e2e/flaky-off-pr.static.cjs",
+    "e2e:deploy-gone:static": "node scripts/e2e/deploy-gone.static.cjs",
     "e2e:dsh-profile": "node scripts/e2e/dsh-profile-real-pnpm.cjs",
     "biome": "npm --prefix frontend run biome",
     "tsc": "npm --prefix frontend run tsc",

@@ -54,6 +54,10 @@ jobs:
       #    PR 上那次连跑要多等 4~7 分钟，而且它**不是必过检查**（红了也不卡合并）⇒ 挪走了。
       #    ⇒ 这里钉住：PR 路径没有 `pull_request` 触发 + 覆盖靠 main 兜底 / 手动 / schedule 三条路。
       - run: node scripts/e2e/flaky-off-pr.static.cjs
+      # ⚠️ **issue #288**：模板遗留的 Pages 部署链（`deploy.yml`）**已删**（一次没跑过 · 仓库没启用
+      #    Pages · cname 指向别人的域名 ⇒ 纯僵尸文件）⇒ 钉住「不许复活」—— workflow 里不许再出现
+      #    那个 cname 域名 / 那个根本不存在的触发分支；别的既有 workflow 一个都不许少。
+      - run: node scripts/e2e/deploy-gone.static.cjs
 
   # Node 版本基线（issue #128）—— **静态断言**：
   #   CI 的 Node 版本 / 三个 package.json 的 engines / 三个 Dockerfile 的 NODE_VERSION /
