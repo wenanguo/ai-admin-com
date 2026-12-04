@@ -623,6 +623,24 @@
   + `ci.yml` 里**只在 push→main 时** dispatch 它 ⇒ ⇒ **PR 路径零影响**。
 - ⚠️ **不许**用假 pnpm 冒充 · 改插件内容/依赖版本 · 动已有必过 job · 删既有测试。
 
+## v2.4 · CI 提速线
+
+### G15 · 「前端抗 flaky（连跑 10 轮）」从 PR 路径挪走　`v2.4 · CI 提速`（milestone #24）　**状态：🟢 已开单（2026-12-03 · 人拍板「批」）**
+
+- **due**：2026-12-10
+- **一句话**：每个动 `frontend/**` 的 PR 都要多等 **4~7 分钟**（实测：6 分 29 秒 / 4 分 49 秒 / 6 分 29 秒）
+  ⇒ ⇒ 而它**不是必过检查**（branch protection 实查只有 5 个 context）⇒ ⇒ 红了也**不卡合并**
+  ⇒ ⇒ 覆盖改由**已有的** main 兜底链路承担（`ci.yml` 的 `frontend-flaky-nightly` ⇒ push→main 时 dispatch）
+  ⇒ ⇒ 跟 #261 给真 pnpm e2e 用的套路**一模一样**。
+
+| # | 需求 | 规模 | 风险 | 状态 |
+| -- | ---- | ---- | ---- | ---- |
+| #266 | **CI：把「前端抗 flaky（连跑 10 轮）」从 PR 路径挪走**（删 3 行触发器 + 补注释） | 极小 | 低 | 🟢 **ready** |
+
+- ⚠️ **代价要写清**：flaky 的暴露时机从「PR **提交时**」推到「PR **合并后**」⇒
+  但它**本来就不卡合并** ⇒ ⇒ 不影响合并流程，只影响「要不要先别合」的选择权。
+- ⚠️ **不许**：删连跑脚本本身（`frontend/scripts/repeat-vitest.mjs`）· 改已有必过 job · 改 branch protection 名单 · 动别的 workflow 触发器。
+
 ## 变更记录
 
 | 日期 | 变更 |
@@ -658,3 +676,4 @@
 | 2026-12-03 | **v2.2 收工**（milestone #22 归档 · #255 已关 · PR #257 `2617ee3b`）⇒ **PM 真机实测**：造「AI 时代残留」的旧 profile（manifest 旧 spec + 旧 lockfile 条目）⇒ **真 pnpm 下自愈成功**（spec 换成新路径 · 拷贝就位 · lockfile 重建）⇒ **F2 报错实测**：「pnpm 跑了但没成功」时带 **stderr 首行 + 期望 spec + 已装的旧 spec**，且**不再误报「失败（需要 pnpm）」** ⇒ `node --test scripts/agent/dsh-dispatch.test.cjs` **22/22 全过** ⇒ 静态守卫 `dispatch-dsh.static.cjs` 绿 |
 | 2026-12-03 | **v2.3 开单**（人拍板「批」）：milestone #23 + issue #261（派活器**真 pnpm** 端到端验收脚本：首次安装 · 路径搬家自愈 · 幂等）⇒ **背景**：#255 的自愈只靠单测里的**假 pnpm** ⇒ pnpm 一升级单测照样全绿、派活照样卡死 ⇒ PM 那次真 pnpm 手工验证**没入库** ⇒ ⇒ 目标：把它变成**入库的脚本** ⇒ **两条硬约束**：**绝不必过**（18 个 rc 包 + 联网 ⇒ flaky · rc 消失会突然红）· **绝不靠 cron**（本仓实测 schedule 不发车）⇒ ⇒ 落点：独立 workflow + `ci.yml` 里**只在 push→main 时** dispatch ⇒ **PR 路径零影响** |
 | 2026-12-03 | **v2.3 收工**（milestone #23 归档 · #261 已关 · PR #263 `af7d935`）⇒ **PM 本地真跑真 pnpm 验收：25 项全过**（首次安装 · 路径搬家自愈 · 幂等）⇒ **main 兜底链路端到端验证通过**（`workflow_dispatch` 跑出 success）⇒ **又逮到一个真 bug**：真 pnpm 11.22 的 lockfile 里 `version:` 写成 `file:…/dsh-plugin(@deepseek-ai/…@rc.5)(…)` ⇒ 括号是 **peer 依赖修饰**、不是路径 ⇒ 旧判据**误判成旧痕迹** ⇒ **每次派活都重装插件**（#158 的「内容没变就不重装」对真 pnpm 永远是假的）⇒ ⇒ **假 pnpm 不写 lockfile ⇒ 单测测不出来**（只有真 pnpm 端到端能逮到） |
+| 2026-12-03 | **v2.4 开单**（人拍板「批」）：milestone #24 + issue #266（把「前端抗 flaky（连跑 10 轮）」从 PR 路径挪走）⇒ **数据**：每个动前端的 PR 多等 **4~7 分钟**（实测 6:29 / 4:49 / 6:29）· 而它**不是必过**（branch protection 只有 5 个 context）⇒ 红了不卡合并 ⇒ 覆盖由**已有的** main 兜底（`frontend-flaky-nightly`）承担 ⇒ 与 #261 同一套路 |
