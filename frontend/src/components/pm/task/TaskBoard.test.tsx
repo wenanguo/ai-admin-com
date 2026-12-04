@@ -89,4 +89,39 @@ describe('任务看板视图的白底卡片（issue #277）', () => {
       container.querySelector('[data-testid="task-view-title"]')?.textContent,
     ).toBe('任务管理');
   });
+
+  it('卡片高度是「量出来」的（useContentHeight 的 ref 落在卡片根节点上）', async () => {    // ⚠️ **这条盯的是 ref 有没有真的落到 ProCard 的根节点上**：
+    //    ref 断了 ⇒ 量不到 ⇒ 高度会停在兜底值（420）⇒ 卡片撑破内容区。
+    //    ⇒ 用一个 600px 高、自己滚的容器当「内容区」⇒ 量对了就该是 600。
+    const { container } = await render(
+      <div style={{ height: 600, overflowY: 'auto' }}>
+        <TaskBoard />
+      </div>,
+    );
+
+    const card = container.querySelector('[data-testid="task-view-card"]');
+    await vi.waitFor(() => {
+      expect(card?.getBoundingClientRect().height).toBeCloseTo(600, 0);
+    });
+  });
+
+  it('卡片 body 装得下内容（列区不撑破卡片 ⇒ 页面不多一条滚动条）', async () => {
+    const { container } = await render(<TaskBoard />);
+
+    const card = container.querySelector<HTMLElement>(
+      '[data-testid="task-view-card"]',
+    );
+    const body = card?.querySelector<HTMLElement>('.ant-pro-card-body');
+    expect(card).toBeTruthy();
+    expect(body).toBeTruthy();
+
+    const cardBox = card?.getBoundingClientRect();
+    const bodyBox = body?.getBoundingClientRect();
+    // body 有高度（不是塌成 0 ⇒ 列区没有地方待）
+    expect(bodyBox?.height ?? 0).toBeGreaterThan(0);
+    // body 的底边不超过卡片的底边（内容撑破卡片 ⇒ 页面会多一条外层滚动条）
+    expect(bodyBox?.bottom ?? 0).toBeLessThanOrEqual(
+      (cardBox?.bottom ?? 0) + 1,
+    );
+  });
 });
