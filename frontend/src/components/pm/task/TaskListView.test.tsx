@@ -12,6 +12,9 @@ import { render } from 'vitest-browser-react';
  * 3. 点「查询」后，表格真的按标题过滤了（条件经 `params` 传进 `request` ⇒
  *    走的还是 `filterTasks` ⇒ 语义与改造前一致）；
  * 4. 点「筛选」能弹出筛选面板。
+ *
+ * #282 追加：**视图切换器**（列表 / 看板 / 甘特）落在**工具栏行末尾**
+ *    ⇒ 见下面那个 `describe`。
  */
 
 const mocks = vi.hoisted(() => ({
@@ -50,8 +53,8 @@ vi.mock('@/services/api/system/user', () => ({
   listUsers: mocks.listUsers,
 }));
 
-import { TaskListView } from './TaskListView';
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
+import { TaskListView } from './TaskListView';
 
 const TASKS = [
   { id: 1, title: '部署服务', status_code: 'doing', project_id: 1 },
@@ -60,7 +63,9 @@ const TASKS = [
 ];
 
 function setup() {
-  mocks.listTasks.mockResolvedValue({ data: { items: TASKS, total: TASKS.length } });
+  mocks.listTasks.mockResolvedValue({
+    data: { items: TASKS, total: TASKS.length },
+  });
   mocks.listProjects.mockResolvedValue({
     data: {
       items: [
@@ -82,13 +87,17 @@ function setup() {
   clearDictOptionsCache();
 }
 
-async function renderList() {
+async function renderList(onViewChange = vi.fn()) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <TaskListView />
+      {/*
+        ⚠️ `view` / `onViewChange` **必传**（issue #282）：
+        切换器住在列表视图的工具栏行里 ⇒ 它得知道当前是哪个视图。
+      */}
+      <TaskListView view="list" onViewChange={onViewChange} />
     </QueryClientProvider>,
   );
 }
@@ -212,5 +221,67 @@ describe('TaskListView 的标题', () => {
     const right = toolbar?.querySelector('.ant-pro-table-list-toolbar-right');
     const search = document.querySelector('[data-testid="task-search-input"]');
     expect(right?.contains(search)).toBe(true);
+  });
+});
+
+/**
+ * **视图切换器的位置**（issue #282）。
+ *
+ * 人 2026-12-04 的原话：「把列表 看板 甘特 的切换按钮放到查询/新增 按钮一行里面，放最右边」。
+ *
+ * ⇒ 断言的是**结构**（工具栏行的右半边 · 在「新增」之后）
+ *    ⇒ 不依赖窗口宽度 ⇒ 窄屏下也不 flaky。
+ */
+describe('TaskListView 的视图切换器（issue #282）', () => {
+  it('切换器在「查询/新增」那一行里，且在最右（齿轮左边）', async () => {
+    setup();
+    const { getByTestId } = await renderList();
+
+    // 工具栏行的**右半边**（搜索 / 查询 / 筛选 / 新增 / 切换器都在这儿）
+    const right = document.querySelector('.ant-pro-table-list-toolbar-right');
+    expect(right, '表格上方没有工具栏行的右半边').toBeTruthy();
+
+    // 切换器在那**一行**里（不是页面顶上那一行）
+    const segmented = right?.querySelector('.ant-segmented');
+    expect(
+      segmented,
+      '工具栏行里没有切换器 ⇒ 又跑回工作台上那一行了',
+    ).toBeTruthy();
+
+    // **最右**：在「新增」按钮**之后**
+    //（ProTable 的齿轮固定在最右 ⇒ 切换器最多到「齿轮左边」）
+    const createButton = Array.from(
+      right?.querySelectorAll('button') ?? [],
+    ).find((button) => button.textContent?.trim() === '新增');
+    expect(createButton, '工具栏行里没有「新增」按钮').toBeTruthy();
+    expect(
+      Boolean(
+        createButton &&
+          segmented &&
+          createButton.compareDocumentPosition(segmented) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+      '切换器不在「新增」之后 ⇒ 它不在最右',
+    ).toBe(true);
+
+    // 选中项 = 当前视图
+    expect(
+      segmented?.querySelector('.ant-segmented-item-selected')?.textContent,
+    ).toBe('列表');
+
+    // 搜索框也在同一行（同一行 ⇒ 人要的那个「一行」）
+    expect(right?.contains(getByTestId('task-search-input').element())).toBe(
+      true,
+    );
+  });
+
+  it('点切换器 ⇒ 回调带上被点的那个视图（切得回去）', async () => {
+    setup();
+    const onViewChange = vi.fn();
+    const { getByText } = await renderList(onViewChange);
+
+    await getByText('看板').click();
+
+    expect(onViewChange).toHaveBeenCalledWith('board');
   });
 });

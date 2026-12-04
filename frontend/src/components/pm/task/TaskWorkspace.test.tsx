@@ -1,20 +1,25 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 
 /**
- * 任务工作台的**顶部那一行**（issue #272）。
+ * 任务工作台（issue #272 · #282）。
  *
  * 「任务管理」标题挪到了**表格上方那一行**（列表视图 = ProTable 的 `headerTitle`）
- * ⇒ 工作台自己**不再**写这个标题 ⇒ 同一个标题只出现一次
- * （以前工作台第一行是「标题 + Segmented」，现在只剩 Segmented）。
+ * ⇒ 工作台自己**不再**写这个标题 ⇒ 同一个标题只出现一次。
+ *
+ * #282：**视图切换器**（列表 / 看板 / 甘特）也从工作台**挪进了各个视图**
+ * （列表 = 工具栏行末尾；看板 / 甘特 = 卡片标题行右侧）
+ * ⇒ 工作台上**不该再有**切换器 ⇒ 页面上只有一个切换器。
  *
  * ⚠️ 三个视图组件在这里被 mock 掉 ⇒ 这个用例只盯**工作台自己那部分**
- *    （看板/甘特的标题在 `TaskBoard` / `TaskGantt` 里，由 playwright 的真浏览器用例盯）。
+ *    （切换器落在哪由各视图的用例 + playwright 的真浏览器用例盯）。
  */
 
 const mocks = vi.hoisted(() => ({
   searchParams: new URLSearchParams('view=list'),
   setSearchParams: vi.fn(),
+  /** 视图组件收到的 `onViewChange`（好让用例能「点一下切换器」） */
+  onViewChange: undefined as ((next: string) => void) | undefined,
 }));
 
 vi.mock('@umijs/max', () => ({
@@ -22,30 +27,100 @@ vi.mock('@umijs/max', () => ({
   useSearchParams: () => [mocks.searchParams, mocks.setSearchParams],
 }));
 
+/** 三个视图的壳：把收到的 props 摊在 DOM 上（好断言） */
 vi.mock('./TaskListView', () => ({
-  TaskListView: () => <div data-testid="view-list">列表</div>,
+  TaskListView: (props: {
+    view: string;
+    onViewChange: (next: string) => void;
+  }) => {
+    mocks.onViewChange = props.onViewChange;
+    return (
+      <div data-testid="view-list" data-view={props.view}>
+        列表
+      </div>
+    );
+  },
 }));
 
 vi.mock('./TaskBoard', () => ({
-  TaskBoard: () => <div data-testid="view-board">看板</div>,
+  TaskBoard: (props: {
+    view: string;
+    onViewChange: (next: string) => void;
+  }) => {
+    mocks.onViewChange = props.onViewChange;
+    return (
+      <div data-testid="view-board" data-view={props.view}>
+        看板
+      </div>
+    );
+  },
 }));
 
 vi.mock('./TaskGantt', () => ({
-  TaskGantt: () => <div data-testid="view-gantt">甘特</div>,
+  TaskGantt: (props: {
+    view: string;
+    onViewChange: (next: string) => void;
+  }) => {
+    mocks.onViewChange = props.onViewChange;
+    return (
+      <div data-testid="view-gantt" data-view={props.view}>
+        甘特
+      </div>
+    );
+  },
 }));
 
 import { TaskWorkspace } from './TaskWorkspace';
 
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
 describe('TaskWorkspace 的顶部那一行', () => {
-  it('第一行只剩 Segmented：工作台自己不再写「任务管理」标题', async () => {
+  it('工作台自己不写「任务管理」标题，也不渲染切换器', async () => {
     const { container, getByTestId } = await render(<TaskWorkspace />);
 
-    // 视图切换器还在（列表/看板/甘特）
+    // 视图还在（列表/看板/甘特）
     await expect.element(getByTestId('view-list')).toBeVisible();
-    expect(container.querySelector('.ant-segmented')).toBeTruthy();
 
     // ⚠️ **工作台自己不再有标题** ⇒ 标题挪到表格上方那一行了
     //    （同一个标题出现两次 = 用户看到两个「任务管理」）
     expect(container.textContent).not.toContain('任务管理');
+
+    // ⚠️ **工作台也不再渲染切换器**（#282：它搬进各个视图了）
+    //    ⇒ 页面上两个切换器 = 用户不知道该点哪个
+    expect(container.querySelector('.ant-segmented')).toBeFalsy();
+  });
+});
+
+/**
+ * 工作台现在只管两件事：**当前是哪个视图** + **切视图**。
+ *
+ * ⇒ 视图组件得拿到 `view`（切换器要知道选中的是哪一项）
+ *   与 `onViewChange`（点了要能切）。
+ */
+describe('TaskWorkspace 把视图状态传给视图组件', () => {
+  it('当前视图传下去了（切换器知道选中的是哪一项）', async () => {
+    const { getByTestId } = await render(<TaskWorkspace />);
+
+    await expect.element(getByTestId('view-list')).toBeVisible();
+    // `?view=list` ⇒ 列表视图拿到的就是 list
+    expect(getByTestId('view-list').element().getAttribute('data-view')).toBe(
+      'list',
+    );
+  });
+
+  it('切视图只改 URL（replace）⇒ 不重新取数', async () => {
+    const { getByTestId } = await render(<TaskWorkspace />);
+    await expect.element(getByTestId('view-list')).toBeVisible();
+
+    // 模拟「切换器点了看板」⇒ 工作台把它接到了 `changeView`
+    mocks.onViewChange?.('board');
+
+    expect(mocks.setSearchParams).toHaveBeenCalledTimes(1);
+    const [params, options] = mocks.setSearchParams.mock.calls[0];
+    expect(params.get('view')).toBe('board');
+    // ⚠️ `replace` ⇒ 切视图不往浏览器历史里塞垃圾
+    expect(options).toEqual({ replace: true });
   });
 });

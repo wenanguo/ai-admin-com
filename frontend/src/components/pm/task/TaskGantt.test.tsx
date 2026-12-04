@@ -13,6 +13,9 @@
  * ⚠️ **取数 / 拖拽 / 图表渲染不在本用例的范围内**
  *    ⇒ `useGanttTasks` 换成固定数据、`GanttChart` 换成空壳
  *    （那些由 `mapping.test.ts` 与 playwright 的真浏览器用例把守）。
+ *
+ * #282 追加：**视图切换器**（列表 / 看板 / 甘特）落在 `ProCard` 的 `extra`
+ *    ⇒ 见下面那个 `describe`。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
@@ -80,6 +83,11 @@ vi.mock('@/components/CrudTable', () => ({
 
 import { TaskGantt } from './TaskGantt';
 
+/** 甘特的视图切换器：点它要能切回去（issue #282） */
+function renderGantt(onViewChange = vi.fn()) {
+  return render(<TaskGantt view="gantt" onViewChange={onViewChange} />);
+}
+
 describe('任务甘特视图的白底卡片（issue #277）', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -91,7 +99,7 @@ describe('任务甘特视图的白底卡片（issue #277）', () => {
   });
 
   it('根容器是 ProCard：白底与列表视图同款同源', async () => {
-    const { container } = await render(<TaskGantt />);
+    const { container } = await renderGantt();
 
     // ⚠️ 甘特以前是「裸 div」⇒ 灰底直接透出来（与列表视图不一致）
     const card = container.querySelector('.ant-pro-card');
@@ -101,7 +109,7 @@ describe('任务甘特视图的白底卡片（issue #277）', () => {
   });
 
   it('标题在 ProCard 的标题栏里（标题与白底同一个组件提供）', async () => {
-    const { container } = await render(<TaskGantt />);
+    const { container } = await renderGantt();
 
     // 标题在**卡片的标题栏**里（不是自己画的一行 span）
     const title = container.querySelector('.ant-pro-card-title');
@@ -118,7 +126,7 @@ describe('任务甘特视图的白底卡片（issue #277）', () => {
     //    ⇒ 用一个 600px 高、自己滚的容器当「内容区」⇒ 量对了就该是 600。
     const { container } = await render(
       <div style={{ height: 600, overflowY: 'auto' }}>
-        <TaskGantt />
+        <TaskGantt view="gantt" onViewChange={vi.fn()} />
       </div>,
     );
 
@@ -126,5 +134,52 @@ describe('任务甘特视图的白底卡片（issue #277）', () => {
     await vi.waitFor(() => {
       expect(card?.getBoundingClientRect().height).toBeCloseTo(600, 0);
     });
+  });
+});
+
+/**
+ * **视图切换器的落点**（issue #282）。
+ *
+ * 切换器从工作台**挪进各个视图**了 ⇒ 甘特也得有一个
+ * ⇒ 落在 `ProCard` 的 **`extra`**（标题行右侧）
+ * ⇒ 否则切到甘特就**回不来**了。
+ *
+ * ⚠️ **注意与卡片里那个「日/周/月」的 `Segmented` 区分** —— 那是缩放级别。
+ */
+describe('任务甘特视图的视图切换器（issue #282）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  it('切换器在卡片标题行右侧（ProCard 的 extra）', async () => {
+    const { container } = await renderGantt();
+
+    const extra = container.querySelector('.ant-pro-card-extra');
+    expect(
+      extra,
+      '甘特的卡片标题行右侧没有切换器 ⇒ 切到甘特就回不来了',
+    ).toBeTruthy();
+
+    const segmented = extra?.querySelector('.ant-segmented');
+    expect(segmented, 'extra 里没有切换器').toBeTruthy();
+
+    // 选中项 = 当前视图
+    expect(
+      segmented?.querySelector('.ant-segmented-item-selected')?.textContent,
+    ).toBe('甘特');
+  });
+
+  it('点切换器 ⇒ 回调带上被点的那个视图（切得回去）', async () => {
+    const onViewChange = vi.fn();
+    const { getByText } = await renderGantt(onViewChange);
+
+    await getByText('看板').click();
+
+    expect(onViewChange).toHaveBeenCalledWith('board');
   });
 });
