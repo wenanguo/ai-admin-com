@@ -1902,3 +1902,33 @@
   1. **工具栏行可能被挤爆**（右边已有 搜索/查询/筛选/新增/⚙️）⇒ ⇒ 实现时要**量宽度**；挤不下就**折叠成纯图标**。
   2. **#272 的守卫会因实现变化而红**（它钉住了「工作台第一行只剩 Segmented」）
      ⇒ ⇒ `scripts/e2e/task-page-title.static.cjs` **要改可以，删断言不行**。
+
+### 2026-12-04 · **v2.7 收工**（milestone #27 · issue #282 · PR #285）
+
+- **落了什么**：
+  | 文件 | 改动 |
+  | ---- | ---- |
+  | `TaskWorkspace.tsx` | 移除工作台层的 `Segmented` ⇒ 改成把 `view` / `onViewChange` **往下传给三个视图**（切换逻辑仍只改 URL、不重新取数） |
+  | `TaskListView.tsx` | 在 `toolBarRender` **末尾**渲染 `<Segmented>`（= 齿轮左边 ⇒ 视觉最右） |
+  | `TaskBoard.tsx` / `TaskGantt.tsx` | 各自把 `<Segmented>` 放进 `<ProCard extra={...}>`（标题行右侧）⇒ ⇒ **三个视图都能切** |
+  | `TaskViewSwitcher.tsx`（新） | 抽出切换器组件 ⇒ 三个视图共用一份（避免三处各写一遍） |
+  | `scripts/e2e/task-page-title.static.cjs` | 守卫**同步改**：那条「工作台第一行只剩 Segmented」的断言**反转**成「工作台不再渲染 `<Segmented>`」⇒ ⇒ **改断言，不许删断言** |
+  | `scripts/e2e/task-view-switcher.static.cjs`（新） | 新守卫：钉住切换器**落在哪** + 「切视图只改 URL、不重新取数」 |
+
+- **PM 的独立验收**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | 守卫 `task-page-title.static.cjs` | ✅ **20 项全过** |
+  | 新守卫 `task-view-switcher.static.cjs` | ✅ **17 项全过** |
+  | 任务模块单测 | ✅ **12 文件 / 73 用例**全过 |
+  | **Playwright 真浏览器**（★ 用 `npm run e2e`，含 build） | ✅ **174 passed**（本地与 CI 一致，+3） |
+  | 筛选语义 / 拖拽 / 参照物 | ✅ `filterTasks.ts`、看板拖拽、甘特拖拽、`MilestoneListView` **均不在 diff 里** |
+
+- **e2e 真的验了「最右」**（不是只验「存在」）：
+  - 「列表视图：切换器在「查询/新增」那一行里，且在最右（齿轮左边）」⇒ ⇒ **断言 `segmentedBeforeGear`**
+  - 「看板 / 甘特：切换器仍然可见可点 ⇒ **切过去回得来**」
+  - 「页面上**只有一个**切换器（工作台那个已经搬进视图了）」
+
+- **⚠️ 一条流程教训**（本次踩到）：开单 PR 的分支基于旧的 `main` ⇒ ⇒ 合并期间 `main` 前进（#280 notes）
+  ⇒ ⇒ `rebase` 时 **roadmap.md / log.md 冲突**（都在文件末尾追加）⇒ ⇒ **abort 后重做**（比解冲突稳）。
+  ⇒ ⇒ **规矩**：开单/收工 PR **先 `git fetch` 再建分支**；文档末尾追加型改动**冲突时直接重做**。
