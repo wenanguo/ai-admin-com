@@ -11,6 +11,17 @@
  * ⇒ 用户看着像两个不同的页面，而且改一个字段要改两个地方。
  *
  * ⇒ 现在是**同一个组件**，唯一的差别是 `projectId`。
+ *
+ * ## 搜索与筛选（issue #294）
+ *
+ * 搜索与筛选收在**表格上方的工具栏**（`[🔍 搜索框] [查询] [筛选]`）
+ * ⇒ ProTable 自带的查询表单**关掉**（`search={false}`）。
+ * 交互约定与任务列表（#246）**一字不差**：关键词回车/点「查询」才生效 ·
+ * 筛选「确定」才应用 · 「重置」立即清空 · 搜索框「×」立即清掉已生效关键词。
+ *
+ * ⚠️ **筛选在后端跑**（`request={requestMilestones}` 是后端分页）
+ *    ⇒ 已生效条件经 ProTable 的 `params` **原样**传给后端 ⇒ 参数名照
+ *    `MilestoneListParams`（`name` / `status_code`）⇒ **前端不猜 LIKE/eq · 后端不用改**。
  */
 import { PlusOutlined } from '@ant-design/icons';
 import { type ProColumns, ProTable } from '@ant-design/pro-components';
@@ -25,6 +36,7 @@ import {
 } from '@/components/CrudTable';
 import { milestoneColumns } from '@/components/pm/columns/milestone';
 import MilestoneModalForm from '@/components/pm/milestone/MilestoneModalForm';
+import { MilestoneToolbar } from '@/components/pm/milestone/MilestoneToolbar';
 import { toValueEnum } from '@/components/pm/toValueEnum';
 import { useDictOptions } from '@/components/pm/useDictOptions';
 import type {
@@ -39,6 +51,7 @@ import {
   updateMilestone,
 } from '@/services/api/pm/milestone';
 import { toProTableRequest } from '@/services/paginate';
+import { useMilestoneFilters } from './useMilestoneFilters';
 
 const requestMilestones = toProTableRequest<MilestoneOut>(listMilestones);
 
@@ -74,6 +87,13 @@ export function MilestoneListView({
   projectId,
 }: MilestoneListViewProps): React.ReactElement {
   const access = useAccess();
+
+  /*
+    **搜索与筛选的状态**（工具栏上的搜索框 + 筛选面板）。
+    ⚠️ 关键词与筛选条件各有「草稿 / 已生效」两段：
+    点「查询」/ 回车才应用关键词，点「确定」才应用筛选条件 ⇒ 见 ./useMilestoneFilters。
+  */
+  const filters = useMilestoneFilters();
 
   const crud = useCrudTable<
     MilestoneOut,
@@ -118,11 +138,26 @@ export function MilestoneListView({
         // ⚠️ **项目限定**：项目详情页的页签传了 projectId ⇒ 只看这个项目；
         //    菜单里的入口不传 ⇒ 全部项目。
         // 竖排时间线的行序(后端默认按 id,那是录入顺序)
+        /*
+          ⚠️ **两个 params 要合并**（issue #294）：
+          - `filters.params` = 已生效的筛选条件（关键词 ⇒ `name`，状态 ⇒ `status_code`）
+            ⇒ ProTable 会把它们合并进 `request` 的入参 ⇒ **后端收到的参数名与
+            改造前完全一致**（`MilestoneListParams`）⇒ **后端不用改**；
+          - `order_by`（竖排时间线的行序）**不许丢** ⇒ 丢了行序就变
+            ⇒ 所以它写在展开之后（`filters.params` 里没有这个 key，写在前面也一样，
+            但写在后面更直白：「这一项与筛选无关」）。
+        */
         params={{
+          ...filters.params,
           order_by: TIMELINE_ORDER_BY,
           ...(projectId ? { project_id: projectId } : {}),
         }}
-        search={{ labelWidth: 80 }}
+        /*
+          ⚠️ **关掉 ProTable 自带的搜索表单**（issue #294）：
+          搜索与筛选都收进工具栏（搜索框 + 「查询」+ 「筛选」面板）⇒ 不要那一整块表单。
+          （与任务列表 / 项目列表同一口径）
+        */
+        search={false}
         pagination={CRUD_PAGINATION}
         // 列多的时候横向滚动,不要把表头挤成竖排的一列字
         scroll={{ x: 'max-content' }}
@@ -130,6 +165,22 @@ export function MilestoneListView({
         // (ProComponents v3 在 onRequestError 未定义时会 rethrow,产生未捕获的 promise rejection)
         onRequestError={() => {}}
         toolBarRender={() => [
+          /*
+            搜索框 + 「查询」+ 「筛选」都收在这里（见 ./MilestoneToolbar）。
+            ⚠️ 「新增」仍在**它的右边**（工具栏右端）⇒ 位置与权限判断都没变。
+          */
+          <MilestoneToolbar
+            key="toolbar"
+            keyword={filters.keyword}
+            onKeywordChange={filters.setKeyword}
+            onQuery={filters.query}
+            onClearKeyword={filters.clearKeyword}
+            draft={filters.draft}
+            onDraftChange={filters.setDraft}
+            onApplyFilters={filters.apply}
+            onResetFilters={filters.reset}
+            statusValueEnum={statusValueEnum}
+          />,
           <Button
             key="create"
             type="primary"
