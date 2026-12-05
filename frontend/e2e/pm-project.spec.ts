@@ -1066,8 +1066,7 @@ test.describe('详情页与独立列表页的列一致', () => {
  * 任务页签与独立任务页**共用同一个组件**（`TaskWorkspace`）
  * ⇒ 「任务管理」标题也在**表格上方那一行**（ProTable 的 `headerTitle`）
  * ⇒ 与「里程碑」页签（`MilestoneListView` 的 `headerTitle="里程碑管理"`）**同一口径**。
- */
-test.describe('详情页「任务」页签的标题', () => {
+ */test.describe('详情页「任务」页签的标题', () => {
   test('任务页签显示「任务管理」标题', async ({ page }) => {
     await setupProjectDetailPage(page, {
       tasks: [
@@ -1103,5 +1102,214 @@ test.describe('详情页「任务」页签的标题', () => {
       '.ant-pro-table-list-toolbar-title',
     );
     await expect(title).toHaveText('任务管理');
+  });
+});
+
+/**
+ * **项目列表的搜索与筛选工具栏**（issue #293）。
+ *
+ * 搜索与筛选从 ProTable 自带的查询表单收进了表格上方的**一行**工具栏：
+ * `[🔍 搜索框] [查询] [筛选]` ⇒ 点「筛选」弹出一列字段的面板。
+ *
+ * 钉死四件事：
+ * 1. 表格上方**只有一行**工具栏（搜索框 + 查询 + 筛选），
+ *    ProTable 自带的查询表单（`.ant-pro-query-filter`）**不存在**；
+ * 2. 搜索框输入关键词 ⇒ 点「查询」⇒ 表格按关键词过滤；
+ *    点搜索框的「×」⇒ **立刻**恢复全部（不只是清空输入框）；
+ * 3. 关键词命中「名称**或**编码」（⚠️ 不是「名称**与**编码」）——
+ *    这与**卡片视图**是同一口径（`ProjectCardView.matchesKeyword`）；
+ * 4. 面板里**四个**字段（状态/优先级/负责人/编码）⇒ 选一个状态 ⇒ 点「确定」
+ *    ⇒ 表格按该状态过滤；面板里的「重置」**立即**生效。
+ *
+ * ⚠️ 筛选语义仍由 `filterProjects` 决定（条件经 ProTable 的 `params` 传进 `request`）
+ * ⇒ 这里断言的是**行数与内容**，不是另起一套筛选逻辑。
+ */
+
+/** 在筛选面板的某个下拉里选一个候选（面板在 portal 里，用 data-testid 定位字段）。 */
+async function pickProjectFilterOption(
+  page: Page,
+  fieldTestId: string,
+  optionText: string,
+): Promise<void> {
+  // 上一个下拉可能还在关闭动画里（仍 display:block）⇒ 先等它关完
+  await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
+  await page
+    .locator(`[data-testid="${fieldTestId}"] input[role="combobox"]`)
+    .click();
+  const escaped = optionText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await page
+    .locator('.ant-select-dropdown:visible .ant-select-item-option')
+    .filter({ hasText: new RegExp(`^\\s*${escaped}\\s*$`) })
+    .first()
+    .click();
+}
+
+test.describe('项目列表的搜索与筛选工具栏', () => {
+  /**
+   * 三行项目 —— 每一行都故意让「名称命中」与「编码命中」指向**不同的行**：
+   * - `部署服务` / `DEPLOY-SVC`：名称里有「部署」，编码里没有；
+   * - `核心平台` / `CORE`：编码里有「CORE」，名称里没有；
+   * - `文档中心` / `DOCS`：两个都不命中。
+   */
+  const rows = [
+    {
+      ...projectRow,
+      id: 1,
+      name: '部署服务',
+      code: 'DEPLOY-SVC',
+      status_code: 'planning',
+    },
+    {
+      ...projectRow,
+      id: 2,
+      name: '核心平台',
+      code: 'CORE',
+      status_code: 'active',
+    },
+    {
+      ...projectRow,
+      id: 3,
+      name: '文档中心',
+      code: 'DOCS',
+      status_code: 'planning',
+    },
+  ];
+
+  /** 装好项目列表页，并把列表换成上面那三行 */
+  async function setupProjectListPage(page: Page): Promise<void> {
+    await setupProjectPage(page);
+
+    await page.unroute(PROJECT_LIST_URL);
+    await page.route(PROJECT_LIST_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ...projectListResponse,
+          data: {
+            ...projectListResponse.data,
+            items: rows,
+            total: rows.length,
+          },
+        }),
+      }),
+    );
+  }
+
+  test('表格上方只有一行工具栏：搜索框 + 查询 + 筛选；查询表单不见了', async ({
+    page,
+  }) => {
+    await setupProjectListPage(page);
+
+    await gotoModulePage(
+      page,
+      PROJECT_PAGE_PATH,
+      page.locator('.ant-menu').getByText('项目列表'),
+    );
+
+    // 三个控件各**只有一个**（ProTable 自带的查询表单要是还在，
+    // 页面上就会有两个搜索框、两个「查询」按钮）
+    await expect(page.getByTestId('project-search-input')).toHaveCount(1);
+    await expect(page.getByTestId('project-query-button')).toHaveCount(1);
+    await expect(page.getByTestId('project-filter-button')).toHaveCount(1);
+    await expect(page.getByTestId('project-search-input')).toBeVisible();
+    await expect(page.getByTestId('project-query-button')).toBeVisible();
+    await expect(page.getByTestId('project-filter-button')).toBeVisible();
+
+    // ⚠️ ProTable 自带的那一整块查询表单**不存在**
+    await expect(page.locator('.ant-pro-query-filter')).toHaveCount(0);
+
+    // 「新增」按钮仍在工具栏右侧（位置与权限判断没变）
+    await expect(page.getByRole('button', { name: '新增' })).toBeVisible();
+  });
+
+  test('输入关键词点「查询」按名称过滤；点「×」立刻恢复全部', async ({
+    page,
+  }) => {
+    await setupProjectListPage(page);
+
+    await gotoModulePage(
+      page,
+      PROJECT_PAGE_PATH,
+      page.locator('.ant-menu').getByText('项目列表'),
+    );
+
+    await expect(tableRows(page)).toHaveCount(3);
+
+    const input = page.getByTestId('project-search-input');
+    await input.fill('部署');
+    await page.getByTestId('project-query-button').click();
+
+    // 只剩名称命中的那一行
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('部署服务');
+
+    // 点「×」⇒ **立刻**恢复全部（不只是清空输入框）
+    // ⚠️ **用 class 定位，不用 aria-label**：antd 的清除按钮的 aria-label
+    //    跟着界面语言走（en-US 是「Clear」，本仓的 zh-CN 是「清除」）
+    //    ⇒ 写死文案会在 CI（中文界面）上永远等不到那个按钮。
+    //    `.ant-input-clear-icon` 是 antd 的稳定类名（没值时它带 `-hidden`）。
+    await page.locator('.ant-input-clear-icon').first().click();
+
+    await expect(tableRows(page)).toHaveCount(3);
+    await expect(input).toHaveValue('');
+  });
+
+  test('关键词命中「编码」也算（名称里没有那个词）', async ({ page }) => {
+    await setupProjectListPage(page);
+
+    await gotoModulePage(
+      page,
+      PROJECT_PAGE_PATH,
+      page.locator('.ant-menu').getByText('项目列表'),
+    );
+
+    await expect(tableRows(page)).toHaveCount(3);
+
+    // 「CORE」只在**编码**里（名称是「核心平台」）⇒ 命中的是编码那一列
+    await page.getByTestId('project-search-input').fill('CORE');
+    await page.getByTestId('project-query-button').click();
+
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('核心平台');
+  });
+
+  test('筛选面板四个字段；选状态点「确定」按状态过滤；「重置」立即生效', async ({
+    page,
+  }) => {
+    await setupProjectListPage(page);
+
+    await gotoModulePage(
+      page,
+      PROJECT_PAGE_PATH,
+      page.locator('.ant-menu').getByText('项目列表'),
+    );
+
+    await expect(tableRows(page)).toHaveCount(3);
+
+    await page.getByTestId('project-filter-button').click();
+
+    // 四个筛选项都在（**不多不少**）
+    for (const field of [
+      'project-filter-status',
+      'project-filter-priority',
+      'project-filter-owner',
+      'project-filter-code',
+    ]) {
+      await expect(page.getByTestId(field)).toBeVisible();
+    }
+
+    // 选一个状态 ⇒ 点「确定」⇒ 表格按该状态过滤
+    await pickProjectFilterOption(page, 'project-filter-status', '进行中');
+    await page.getByTestId('project-filter-apply').click();
+
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('核心平台');
+
+    // 「重置」**立即**生效（不用再点「确定」）
+    await page.getByTestId('project-filter-button').click();
+    await page.getByTestId('project-filter-reset').click();
+
+    await expect(tableRows(page)).toHaveCount(3);
   });
 });

@@ -78,7 +78,7 @@ describe('ProjectFilterPopover', () => {
 
     const input = document.querySelector(
       '[data-testid="project-filter-code"] input',
-    ) as HTMLInputElement | null;
+    ) as HTMLInputElement;
     expect(input, '筛选面板里没有「编码」的输入框').toBeTruthy();
     const setter = Object.getOwnPropertyDescriptor(
       window.HTMLInputElement.prototype,
