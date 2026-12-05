@@ -1117,18 +1117,31 @@ test.describe('风险列表的搜索与筛选工具栏', () => {
 
     await expect(tableRows(page)).toHaveCount(2);
 
+    // 先应用一个筛选条件（**筛选条件与格子过滤同时**在 params 里）
+    await page.getByTestId('risk-filter-button').click();
+    await pickRiskFilterOption(page, 'risk-filter-category', '进度');
+    await page.getByTestId('risk-filter-apply').click();
+    await expect(tableRows(page)).toHaveCount(1);
+
     // 点「概率 3 × 影响 5」那一格
     await page.locator('[data-risk-cell="3-5"]').click();
 
-    await expect(tableRows(page)).toHaveCount(1);
-
-    // ⚠️ **每一个**表格请求都仍然带着热力图的两个字段
-    const tableRequests = tableListRequests(listRequests);
-    expect(tableRequests.length).toBeGreaterThan(0);
-    for (const url of tableRequests) {
-      expect(url.searchParams.get('probability')).toBe('3');
-      expect(url.searchParams.get('impact')).toBe('5');
-    }
+    // ⚠️ **最后那一发**请求**同时**带着筛选条件与格子过滤（两样都不许丢）
+    //    ⚠️ 用 `expect.poll` 等请求落地：
+    //       - 只看**最后**那一发（进页面时那一发**没有**格子过滤 ——
+    //         那是「还没点格子」的正常状态，拿它断言必然红）；
+    //       - 行数在点格子前后都是 1 ⇒ 光等行数**等不到**新请求 ⇒ 得等参数。
+    await expect
+      .poll(() => {
+        const last = tableListRequests(listRequests).at(-1);
+        if (!last) return '';
+        return [
+          last.searchParams.get('category_code'),
+          last.searchParams.get('probability'),
+          last.searchParams.get('impact'),
+        ].join('|');
+      })
+      .toBe('schedule|3|5');
   });
 
   test('⚠️ 项目详情页的「风险」页签：请求带着 project_id（不许变成全部项目的风险）', async ({
