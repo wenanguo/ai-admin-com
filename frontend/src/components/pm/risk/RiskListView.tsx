@@ -11,6 +11,7 @@ import {
 } from '@/components/CrudTable';
 import { riskColumns } from '@/components/pm/columns/risk';
 import RiskModalForm from '@/components/pm/risk/RiskModalForm';
+import { RiskToolbar } from '@/components/pm/risk/RiskToolbar';
 import { toValueEnum } from '@/components/pm/toValueEnum';
 import { useDictOptions } from '@/components/pm/useDictOptions';
 import { listProjects } from '@/services/api/pm/project';
@@ -23,6 +24,7 @@ import {
 } from '@/services/api/pm/risk';
 import { toProTableRequest } from '@/services/paginate';
 import RiskHeatmap, { type RiskCell } from './RiskHeatmap';
+import { useRiskFilters } from './useRiskFilters';
 
 const requestRisks = toProTableRequest<RiskOut>(listRisks);
 
@@ -116,6 +118,18 @@ function useProjectSideLoad(): {
  *
  * 一个特别之处:**等级是派生量** —— 后端只存 score(= 概率 × 影响),
  * 没有 level 字段,等级一律用共享件 riskLevel 现算(不在这页另写一套阈值)。
+ *
+ * ## 搜索与筛选（issue #295）
+ *
+ * 搜索与筛选收在**表格上方的工具栏**（`[🔍 搜索框] [查询] [筛选]`）
+ * ⇒ ProTable 自带的查询表单**关掉**（`search={false}`）。
+ * 交互约定与任务列表（#246）**一字不差**：关键词回车/点「查询」才生效 ·
+ * 筛选「确定」才应用 · 「重置」立即清空 · 搜索框「×」立即清掉已生效关键词。
+ *
+ * ⚠️ **筛选在后端跑**（`request={requestRisks}` 是后端分页）
+ *    ⇒ 已生效条件经 ProTable 的 `params` **原样**传给后端 ⇒ 参数名照
+ *    `RiskListParams`（`title` / `project_id` / `category_code` / `status_code` /
+ *    `owner_id`）⇒ **前端不猜 LIKE/eq · 后端不用改**。
  */
 
 /** 风险列表界面的 props。 */
@@ -141,6 +155,13 @@ export function RiskListView({
   projectId,
 }: RiskListViewProps): React.ReactElement {
   const access = useAccess();
+
+  /*
+    **搜索与筛选的状态**（工具栏上的搜索框 + 筛选面板）。
+    ⚠️ 关键词与筛选条件各有「草稿 / 已生效」两段：
+    点「查询」/ 回车才应用关键词，点「确定」才应用筛选条件 ⇒ 见 ./useRiskFilters。
+  */
+  const filters = useRiskFilters();
 
   const crud = useCrudTable<RiskOut, RiskCreateParams>({
     create: createRisk,
@@ -263,13 +284,31 @@ export function RiskListView({
         // 热力图选中的格子 = 列表的过滤条件(后端就是按这两个字段等值过滤的)
         // ⚠️ **项目限定**：项目详情页的页签传了 projectId ⇒ 只看这个项目；
         //    菜单里的入口不传 ⇒ 全部项目。
+        /*
+          ⚠️ **两个 params 要合并**（issue #295）：
+          - `filters.params` = 已生效的筛选条件（关键词 ⇒ `title`，其余 ⇒
+            `project_id` / `category_code` / `status_code` / `owner_id`）
+            ⇒ ProTable 会把它们合并进 `request` 的入参 ⇒ **后端收到的参数名与
+            改造前完全一致**（`RiskListParams`）⇒ **后端不用改**；
+          - 热力图选中的格子（`probability` / `impact`）**不许丢** ⇒ 丢了热力图
+            就不再过滤列表；
+          - ⚠️ **项目限定 `project_id` 写在最后** ⇒ 页签限定**优先**于筛选面板里
+            选的「所属项目」⇒ 项目详情页的页签**永远只显示这个项目**的风险
+            （把它写前面 ⇒ 筛选面板能把它顶掉 ⇒ 页签变成「全部项目的风险」）。
+        */
         params={{
+          ...filters.params,
           ...(cell
             ? { probability: cell.probability, impact: cell.impact }
             : {}),
           ...(projectId ? { project_id: projectId } : {}),
         }}
-        search={{ labelWidth: 80 }}
+        /*
+          ⚠️ **关掉 ProTable 自带的搜索表单**（issue #295）：
+          搜索与筛选都收进工具栏（搜索框 + 「查询」+ 「筛选」面板）⇒ 不要那一整块表单。
+          （与任务列表 / 项目列表 / 里程碑列表同一口径）
+        */
+        search={false}
         pagination={CRUD_PAGINATION}
         // 列多的时候横向滚动,不要把表头挤成竖排的一列字
         // (列多的时候横向滚动,不要把表头挤成竖排的一列字)
@@ -278,6 +317,24 @@ export function RiskListView({
         // (ProComponents v3 在 onRequestError 未定义时会 rethrow,产生未捕获的 promise rejection)
         onRequestError={() => {}}
         toolBarRender={() => [
+          /*
+            搜索框 + 「查询」+ 「筛选」都收在这里（见 ./RiskToolbar）。
+            ⚠️ 「新增」仍在**它的右边**（工具栏右端）⇒ 位置与权限判断都没变。
+          */
+          <RiskToolbar
+            key="toolbar"
+            keyword={filters.keyword}
+            onKeywordChange={filters.setKeyword}
+            onQuery={filters.query}
+            onClearKeyword={filters.clearKeyword}
+            draft={filters.draft}
+            onDraftChange={filters.setDraft}
+            onApplyFilters={filters.apply}
+            onResetFilters={filters.reset}
+            projectOptions={projectOptions}
+            categoryValueEnum={categoryValueEnum}
+            statusValueEnum={statusValueEnum}
+          />,
           <Button
             key="create"
             type="primary"

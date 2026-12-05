@@ -20,6 +20,7 @@
 | `task-list-toolbar.static.cjs` | **静态断言**任务列表的搜索与筛选工具栏（issue #246）：查询表单不许回来 · 条件经 `params` 进 `request` · 面板五个字段 · 「重置」立即生效 · **`filterTasks.ts` 一行未改**（语义护栏） ⇒ **不需要浏览器** |
 | `project-list-toolbar.static.cjs` | **静态断言**项目列表的搜索与筛选工具栏（issue #293）：查询表单不许回来 · 条件经 `params` 进 `request` · 面板**四个**字段（不多不少）· 「重置」立即生效 · 关键词命中「名称**或**编码」 · **`filterProjects.ts` 一行未改**（语义护栏） ⇒ **不需要浏览器** |
 | `milestone-list-toolbar.static.cjs` | **静态断言**里程碑列表的搜索与筛选工具栏（issue #294）：查询表单不许回来 · 条件经 `params` 进 `request`（**`order_by` 行序不许丢**）· 面板**只有状态一个**字段（不多不少）· 「重置」立即生效 · 参数名照后端 API（`name` / `status_code`）· **`columns/milestone.tsx` 与已上线的两个列表一行未改**（边界护栏） ⇒ **不需要浏览器** |
+| `risk-list-toolbar.static.cjs` | **静态断言**风险列表的搜索与筛选工具栏（issue #295）：查询表单不许回来 · 条件经 `params` 进 `request`（**页签限定的 `project_id` 不许丢**·**热力图的 `probability`/`impact` 不许丢**）· 面板**四个**字段（不多不少）· 「重置」立即生效 · 参数名照后端 API（`title` / `project_id` / `category_code` / `status_code` / `owner_id`）· **`columns/risk.tsx` 与已上线的三个列表一行未改**（边界护栏） ⇒ **不需要浏览器** |
 | `task-page-title.static.cjs` | **静态断言**任务页「任务管理」标题的**位置**与看板/甘特的**白底**（issue #272 · #277 · #282）：标题在 ProTable 的 `headerTitle` 上（表格上方那一行 · 与查询同行靠左）· 工作台不再写一遍（不许出现两个标题）· 看板/甘特不许没标题 · **看板/甘特的白底来自 `ProCard`**（不许手写 `bg-white` 模仿）· 参照物 `MilestoneListView` 一行未改 ⇒ **不需要浏览器** |
 | `task-view-switcher.static.cjs` | **静态断言**任务页「列表/看板/甘特」**视图切换器的位置**（issue #282）：切换器只有一处实现（三个视图共用）· 列表：落在 `toolBarRender` 末尾（= 「新增」之后 ⇒ 齿轮左边 ⇒ 最右）· 看板/甘特：落在 `ProCard` 的 `extra`（切过去回得来）· 工作台不再自己渲染切换器（不许两个）· 切视图只改 URL（不重新取数） ⇒ **不需要浏览器** |
 | `readme-ai-service.static.cjs` | **静态断言**README 顶部（issue #248）：简介与目录树**不许**再写已删除的 AI 服务（`backend/ai/`）· 「已在 v2.0 删除」的说明**不许被一起删掉** · `AGENTS.md` 的历史段保持现状 ⇒ **不需要浏览器** |
@@ -215,6 +216,33 @@ node scripts/e2e/milestone-list-toolbar.static.cjs     # 或：npm run e2e:miles
 | ⑥ | **边界护栏**：`columns/milestone.tsx` 与任务/项目列表那六个文件，与基线分支**逐字相同** |
 
 浏览器里的真验收在 `frontend/e2e/pm-milestone.spec.ts`（playwright ⇒ CI 的 `e2e` job 跑）。
+
+## 风险列表的搜索与筛选工具栏（issue #295）
+
+```bash
+node scripts/e2e/risk-list-toolbar.static.cjs     # 或：npm run e2e:risk-list-toolbar:static
+```
+
+⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
+风险列表的搜索与筛选从 ProTable 自带的查询表单搬到了表格上方的一行工具栏
+（`[🔍 搜索框] [查询] [筛选]`）⇒ 交互约定与任务列表（#246）**一字不差**。
+
+⚠️ **风险的筛选在**后端**跑**（后端分页）⇒ 条件经 `params` **原样**传给后端
+⇒ 参数名照 `RiskListParams`（`title` / `project_id` / `category_code` /
+`status_code` / `owner_id`）⇒ **后端不用改**。
+
+它钉住：
+
+| # | 断言 |
+| - | ---- |
+| ① | **查询表单不许回来**（`search={false}` · 旧的 `search={{ labelWidth: 80 }}` 也不许在）· 筛选仍走后端分页 · 「新增」按钮与它的权限判断还在 |
+| ② | ⚠️ **`params` 要合并**：`…filters.params` + 热力图格子的 `probability`/`impact` + 页签限定的 `project_id` **三个都在**，且后两个写在展开**之后**（不被顶掉）⇒ **页签限定优先于筛选面板里选的「所属项目」**（丢了 ⇒ 页签变成「全部项目的风险」） |
+| ③ | 工具栏三个控件（搜索框 / 查询 / 筛选面板）· 搜索框有「×」· 回车即查询 |
+| ④ | 筛选面板**四个**字段（所属项目 / 分类 / 状态 / 负责人，**不多不少** —— 代码里 `setField(...)` 的字段只有那 4 个）· 不许出现 `probability` / `impact` / `score` / `due_date` 等列定义里标了 `search: false` 的字段 · 关键词的 `title` 不在面板里 · 「重置」/「确定」· 负责人走远程搜索（`loadAssigneeOptions`） |
+| ⑤ | **生效时机**：「重置」与「×」都是**立即生效**（草稿与已生效一起清）· 关键词走后端参数 **`title`**（不是 `keyword` / `name`） |
+| ⑥ | **边界护栏**：`columns/risk.tsx` 与任务/项目/里程碑列表那**九**个文件，与基线分支**逐字相同** |
+
+浏览器里的真验收在 `frontend/e2e/pm-risk.spec.ts`（playwright ⇒ CI 的 `e2e` job 跑）。
 
 ## 任务页「任务管理」标题的位置（issue #272）＋ 看板/甘特的白底（issue #277）
 

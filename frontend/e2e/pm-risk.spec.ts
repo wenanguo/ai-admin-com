@@ -10,9 +10,18 @@ import {
   modalFormItem,
   pickInModal,
   pickToday,
+  seedAuthState,
   setupModulePage,
   tableRows,
 } from './helpers';
+import {
+  CURRENT_INFO_URL,
+  pmCurrentUserResponse,
+  priorityDictResponse,
+  projectRow as projectDetailRow,
+  statusDictResponse,
+  visibilityDictResponse,
+} from './pm-project-fixture';
 
 /**
  * 风险登记册页(/pm/risk)的前端闭环,接口全部拦截。
@@ -161,6 +170,7 @@ const aiRiskRow = {
 const riskRows = [riskRow, aiRiskRow];
 
 /** 侧载的项目列表(风险响应里没有项目名,名字从这里来) */
+const PROJECT_DETAIL_URL = `**/api/v1${PM_PROJECT_PREFIX}/detail/1`;
 const projectListResponse = {
   code: 0,
   msg: '查询成功',
@@ -858,3 +868,411 @@ test.describe('风险登记册页', () => {
     });
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* 风险列表的搜索与筛选工具栏（issue #295）                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * **风险列表的搜索与筛选工具栏**（issue #295）。
+ *
+ * 搜索与筛选从 ProTable 自带的查询表单收进了表格上方的**一行**工具栏：
+ * `[🔍 搜索框] [查询] [筛选]` ⇒ 点「筛选」弹出一列字段的面板。
+ *
+ * 钉死五件事：
+ * 1. 表格上方**只有一行**工具栏（搜索框 + 查询 + 筛选），
+ *    ProTable 自带的查询表单（`.ant-pro-query-filter`）**不存在**；
+ * 2. 关键词**回车/点「查询」才生效**（打字过程中**不**发请求）⇒
+ *    且请求带的是**后端 API 的参数名** `title`；
+ * 3. 搜索框的「×」⇒ **立刻**恢复全部（不只是清空输入框）；
+ * 4. 面板里**只有 4 个**字段（所属项目 / 分类 / 状态 / 负责人 —— 不多不少）⇒
+ *    选一个分类 ⇒ 点「确定」⇒ 请求带上 `category_code`；面板里的「重置」**立即**生效；
+ * 5. ⚠️ **热力图格子的过滤不许丢** ⇒ 每一个列表请求都仍然带着
+ *    `probability` / `impact`；⚠️ **项目详情页的「风险」页签不许变成
+ *    「全部项目的风险」** ⇒ 那里的请求**每一个**都带着 `project_id`。
+ *
+ * ⚠️ 风险列表的筛选**在后端跑**（后端分页）⇒ 这里断言的是
+ *    「**参数有没有按后端 API 的名字送到后端**」⇒ 假后端按收到的参数过滤，
+ *    行数的变化就成了「参数名对了」的证据。
+ */
+
+/** 在筛选面板的某个下拉里选一个候选（面板在 portal 里，用 data-testid 定位字段）。 */
+async function pickRiskFilterOption(
+  page: Page,
+  fieldTestId: string,
+  optionText: string,
+): Promise<void> {
+  // 上一个下拉可能还在关闭动画里（仍 display:block）⇒ 先等它关完
+  await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
+  await page
+    .locator(`[data-testid="${fieldTestId}"] input[role="combobox"]`)
+    .click();
+  const escaped = optionText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await page
+    .locator('.ant-select-dropdown:visible .ant-select-item-option')
+    .filter({ hasText: new RegExp(`^\\s*${escaped}\\s*$`) })
+    .first()
+    .click();
+}
+
+/**
+ * **表格**的列表请求（**排除**热力图的全量侧载：它 `page_size` = 100）。
+ *
+ * ⚠️ `listRisks` 被调了两次：一次是热力图的全量侧载（`page_size` = 100），
+ *    一次是表格的请求（`page_size` = 10）⇒ 只认后者。
+ */
+function tableListRequests(requests: string[]): URL[] {
+  return requests
+    .map((url) => new URL(url))
+    .filter((url) => url.searchParams.get('page_size') === '10');
+}
+
+test.describe('风险列表的搜索与筛选工具栏', () => {
+  /**
+   * 装好风险列表页，并把列表接口换成**按收到的参数过滤**的假后端
+   * （模拟后端的 `title` LIKE + `project_id` / `category_code` / `status_code`
+   * / `owner_id` / `probability` / `impact` 相等）。
+   */
+  async function setupRiskToolbarPage(page: Page): Promise<string[]> {
+    await setupRiskPage(page);
+
+    const listRequests: string[] = [];
+    await page.unroute(RISK_LIST_URL);
+    await page.route(RISK_LIST_URL, (route) => {
+      const url = route.request().url();
+      listRequests.push(url);
+      const params = new URL(url).searchParams;
+      const title = params.get('title');
+      const projectId = params.get('project_id');
+      const categoryCode = params.get('category_code');
+      const statusCode = params.get('status_code');
+      const ownerId = params.get('owner_id');
+      const probability = params.get('probability');
+      const impact = params.get('impact');
+
+      let items = riskRows;
+      if (title) items = items.filter((row) => row.title.includes(title));
+      if (projectId) {
+        items = items.filter((row) => row.project_id === Number(projectId));
+      }
+      if (categoryCode) {
+        items = items.filter((row) => row.category_code === categoryCode);
+      }
+      if (statusCode) {
+        items = items.filter((row) => row.status_code === statusCode);
+      }
+      if (ownerId) {
+        items = items.filter((row) => row.owner_id === Number(ownerId));
+      }
+      if (probability) {
+        items = items.filter((row) => row.probability === Number(probability));
+      }
+      if (impact) {
+        items = items.filter((row) => row.impact === Number(impact));
+      }
+
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ...riskListResponse,
+          data: {
+            ...riskListResponse.data,
+            items,
+            total: items.length,
+          },
+        }),
+      });
+    });
+
+    return listRequests;
+  }
+
+  test('表格上方只有一行工具栏：搜索框 + 查询 + 筛选；查询表单不见了', async ({
+    page,
+  }) => {
+    await setupRiskToolbarPage(page);
+
+    await gotoModulePage(
+      page,
+      RISK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('风险登记册'),
+    );
+
+    // 三个控件各**只有一个**（ProTable 自带的查询表单要是还在，
+    // 页面上就会有两个搜索框、两个「查询」按钮）
+    await expect(page.getByTestId('risk-search-input')).toHaveCount(1);
+    await expect(page.getByTestId('risk-query-button')).toHaveCount(1);
+    await expect(page.getByTestId('risk-filter-button')).toHaveCount(1);
+    await expect(page.getByTestId('risk-search-input')).toBeVisible();
+    await expect(page.getByTestId('risk-query-button')).toBeVisible();
+    await expect(page.getByTestId('risk-filter-button')).toBeVisible();
+
+    // ⚠️ ProTable 自带的那一整块查询表单**不存在**
+    await expect(page.locator('.ant-pro-query-filter')).toHaveCount(0);
+
+    // 「新增」按钮仍在工具栏右侧（位置与权限判断没变）
+    await expect(page.getByRole('button', { name: '新增' })).toBeVisible();
+  });
+
+  test('关键词回车/点「查询」才生效；请求带 title；点「×」立刻恢复全部', async ({
+    page,
+  }) => {
+    const listRequests = await setupRiskToolbarPage(page);
+
+    await gotoModulePage(
+      page,
+      RISK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('风险登记册'),
+    );
+
+    await expect(tableRows(page)).toHaveCount(2);
+
+    const input = page.getByTestId('risk-search-input');
+    await input.fill('交付延期');
+
+    // ⚠️ 打字过程中**不**生效 ⇒ 没有任何请求带着 title
+    await page.waitForTimeout(600);
+    expect(
+      listRequests.filter(
+        (url) => new URL(url).searchParams.get('title') !== null,
+      ),
+    ).toHaveLength(0);
+
+    await page.getByTestId('risk-query-button').click();
+
+    // 只剩标题命中的那一行
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('第三方接口交付延期');
+
+    // ⚠️ 参数名照后端 API（`RiskListParams.title`）
+    const applied = tableListRequests(listRequests).at(-1);
+    expect(applied?.searchParams.get('title')).toBe('交付延期');
+
+    // 点「×」⇒ **立刻**恢复全部（不只是清空输入框）
+    // ⚠️ **用 class 定位，不用 aria-label**：antd 的清除按钮的 aria-label
+    //    跟着界面语言走（en-US 是「Clear」，本仓的 zh-CN 是「清除」）
+    //    ⇒ 写死文案会在 CI（中文界面）上永远等不到那个按钮。
+    await page.locator('.ant-input-clear-icon').first().click();
+
+    await expect(tableRows(page)).toHaveCount(2);
+    await expect(input).toHaveValue('');
+    const afterClear = tableListRequests(listRequests).at(-1);
+    expect(afterClear?.searchParams.get('title')).toBeNull();
+  });
+
+  test('筛选面板只有 4 个字段；选分类点「确定」带上 category_code；「重置」立即生效', async ({
+    page,
+  }) => {
+    const listRequests = await setupRiskToolbarPage(page);
+
+    await gotoModulePage(
+      page,
+      RISK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('风险登记册'),
+    );
+
+    await expect(tableRows(page)).toHaveCount(2);
+
+    await page.getByTestId('risk-filter-button').click();
+
+    // ⚠️ 面板里**只有 4 个**筛选项（不多不少）
+    await expect(page.getByTestId('risk-filter-project')).toBeVisible();
+    await expect(page.getByTestId('risk-filter-category')).toBeVisible();
+    await expect(page.getByTestId('risk-filter-status')).toBeVisible();
+    await expect(page.getByTestId('risk-filter-owner')).toBeVisible();
+    await expect(
+      page.locator('[data-testid^="risk-filter-"]'),
+    ).toHaveCount(7); // 4 个字段 + 筛选/确定/重置 三个按钮
+
+    // 选一个分类 ⇒ 点「确定」⇒ 请求带上 category_code
+    await pickRiskFilterOption(page, 'risk-filter-category', '合规');
+    await page.getByTestId('risk-filter-apply').click();
+
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('合规审计不通过');
+
+    const applied = tableListRequests(listRequests).at(-1);
+    expect(applied?.searchParams.get('category_code')).toBe('compliance');
+
+    // 「重置」**立即**生效（不用再点「确定」）
+    await page.getByTestId('risk-filter-button').click();
+    await page.getByTestId('risk-filter-reset').click();
+
+    await expect(tableRows(page)).toHaveCount(2);
+    const afterReset = tableListRequests(listRequests).at(-1);
+    expect(afterReset?.searchParams.get('category_code')).toBeNull();
+  });
+
+  test('⚠️ 热力图格子的过滤不许丢：请求仍然带着 probability / impact', async ({
+    page,
+  }) => {
+    const listRequests = await setupRiskToolbarPage(page);
+
+    await gotoModulePage(
+      page,
+      RISK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('风险登记册'),
+    );
+
+    await expect(tableRows(page)).toHaveCount(2);
+
+    // 先应用一个筛选条件（**筛选条件与格子过滤同时**在 params 里）
+    await page.getByTestId('risk-filter-button').click();
+    await pickRiskFilterOption(page, 'risk-filter-category', '进度');
+    await page.getByTestId('risk-filter-apply').click();
+    await expect(tableRows(page)).toHaveCount(1);
+
+    // 点「概率 3 × 影响 5」那一格
+    await page.locator('[data-risk-cell="3-5"]').click();
+
+    // ⚠️ **最后那一发**请求**同时**带着筛选条件与格子过滤（两样都不许丢）
+    //    ⚠️ 用 `expect.poll` 等请求落地：
+    //       - 只看**最后**那一发（进页面时那一发**没有**格子过滤 ——
+    //         那是「还没点格子」的正常状态，拿它断言必然红）；
+    //       - 行数在点格子前后都是 1 ⇒ 光等行数**等不到**新请求 ⇒ 得等参数。
+    await expect
+      .poll(() => {
+        const last = tableListRequests(listRequests).at(-1);
+        if (!last) return '';
+        return [
+          last.searchParams.get('category_code'),
+          last.searchParams.get('probability'),
+          last.searchParams.get('impact'),
+        ].join('|');
+      })
+      .toBe('schedule|3|5');
+  });
+
+  test('⚠️ 项目详情页的「风险」页签：请求带着 project_id（不许变成全部项目的风险）', async ({
+    page,
+  }) => {
+    const listRequests = await setupRiskDetailPage(page);
+
+    await gotoModulePage(page, '/pm/project/1', page.getByText('AIPM 核心项目'));
+    await page.getByRole('tab', { name: '风险' }).click();
+
+    // ⚠️ 页签限定 = 项目 1 ⇒ 只有它名下的那一条风险（**不是**全部两条）
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('第三方接口交付延期');
+
+    // ⚠️ **每一个**列表请求都带着 project_id（丢了就会显示全部项目的风险）
+    expect(listRequests.length).toBeGreaterThan(0);
+    for (const url of listRequests) {
+      expect(new URL(url).searchParams.get('project_id')).toBe('1');
+    }
+  });
+});
+
+/**
+ * 装好**项目详情页**（/pm/project/1）的「风险」页签。
+ *
+ * ⚠️ 详情页与独立列表页**共用同一个组件**（`RiskListView`）⇒ 唯一的差别是
+ *    `projectId` ⇒ 页签限定**优先**于筛选面板里选的「所属项目」。
+ *
+ * 需要拦的接口：项目详情（页头）、两个项目字典（页头的字典标签）、
+ * 风险列表（页签）、侧载的项目列表与负责人的候选。
+ */
+async function setupRiskDetailPage(page: Page): Promise<string[]> {
+  const listRequests: string[] = [];
+
+  // 菜单树：项目菜单（详情页从列表页进，路由本身不带 access）
+  await page.route(CURRENT_INFO_URL, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(pmCurrentUserResponse),
+    }),
+  );
+
+  // 项目详情（页头的标题与两个字典标签）
+  await page.route(PROJECT_DETAIL_URL, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        code: 0,
+        msg: '查询成功',
+        data: projectDetailRow,
+        status_code: 200,
+        success: true,
+      }),
+    }),
+  );
+  await page.route(dictDataUrl('module_pm_project_status'), (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(statusDictResponse),
+    }),
+  );
+  await page.route(dictDataUrl('module_pm_priority'), (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(priorityDictResponse),
+    }),
+  );
+  // 概览 tab 的「可见性」标签（不拦 ⇒ 会 404 ⇒ 弹一个错误提示，干扰用例）
+  await page.route(dictDataUrl('module_pm_visibility'), (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(visibilityDictResponse),
+    }),
+  );
+
+  // 风险列表（页签）—— 按 project_id 过滤 ⇒ 只有项目 1 名下的那一条
+  await page.route(RISK_LIST_URL, (route) => {
+    const url = route.request().url();
+    listRequests.push(url);
+    const projectId = new URL(url).searchParams.get('project_id');
+    const items = projectId
+      ? riskRows.filter((row) => row.project_id === Number(projectId))
+      : riskRows;
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ...riskListResponse,
+        data: { ...riskListResponse.data, items, total: items.length },
+      }),
+    });
+  });
+
+  // 侧载的项目列表（列里显示项目名）+ 负责人的候选
+  await page.route(PROJECT_LIST_URL, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(projectListResponse),
+    }),
+  );
+  await page.route(USER_LIST_URL, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(userListResponse),
+    }),
+  );
+
+  // 风险页签自己的两个字典
+  await page.route(dictDataUrl('module_pm_risk_category'), (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(riskCategoryDictResponse),
+    }),
+  );
+  await page.route(dictDataUrl('module_pm_risk_status'), (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(riskStatusDictResponse),
+    }),
+  );
+
+  await seedAuthState(page);
+
+  return listRequests;
+}
