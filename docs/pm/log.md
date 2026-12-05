@@ -2028,3 +2028,28 @@
 - **⚠️ 两个 `params` 合并的坑（写进各自 issue）**：
   - 里程碑：现有的 `order_by: TIMELINE_ORDER_BY`（竖排时间线行序）**不许丢**
   - 风险：现有的 `project_id`（项目详情页页签限定）**不许丢**（丢了会显示全部项目的风险）
+
+### 2026-12-05 · **v2.9 第一条收工**（issue #293 项目列表 · PR #297 `42984e1`）
+
+- **落了什么**：项目列表的搜索/筛选收进表格上方工具栏（搜索框 +「查询」+「筛选」Popover 表单）
+  | 文件 | 改动 |
+  | ---- | ---- |
+  | `ProjectFilterPopover.tsx`（新） | 表单式筛选面板（**4 个字段**：状态 / 优先级 / 负责人 / 编码） |
+  | `ProjectToolbar.tsx`（新） | 搜索框 +「查询」+「筛选」 |
+  | `useProjectFilters.ts`（新） | 筛选状态 hook（照 `useTaskFilters`） |
+  | `ProjectListView.tsx` | 接线（`search={false}` + `params` + 工具栏） |
+  | `scripts/e2e/project-list-toolbar.static.cjs`（新） | 静态守卫 **33 项** |
+  | `package.json` · `scripts/e2e/README.md` | 加 script · 加说明 |
+  | **`filterProjects.ts`** | ⚠️ **零 diff**（本地筛选语义**一字未改**） |
+
+- **PM 的独立验收**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | 新守卫 `project-list-toolbar.static.cjs` | ✅ **33 项全过**（含「负责人候选用**共用**的 `loadAssigneeOptions`，不自己写一份」） |
+  | `filterProjects.ts` | ✅ **零 diff**（`git diff --stat` 空） |
+  | 前端单测 | ✅ **67 文件 / 543 用例**全过 |
+  | **Playwright 真浏览器**（★ `npm run e2e`，含 build） | ✅ **178 passed**（+4） |
+  | 筛选面板字段 | ✅ **正好 4 个**（状态/优先级/负责人/编码）⇒ 与 issue 一致（**不多不少**） |
+
+- **⚠️ 一条值得记的**：`ProjectFilterPopover` 的负责人候选用的是**共用的** `loadAssigneeOptions`
+  ⇒ ⇒ 不是自己写一份 ⇒ ⇒ 与守卫里那条断言一致（避免「又一份负责人加载逻辑」）。
