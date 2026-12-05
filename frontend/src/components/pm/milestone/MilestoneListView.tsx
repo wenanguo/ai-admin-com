@@ -137,13 +137,13 @@ export function MilestoneListView({
         request={requestMilestones}
         // ⚠️ **项目限定**：项目详情页的页签传了 projectId ⇒ 只看这个项目；
         //    菜单里的入口不传 ⇒ 全部项目。
-        // 竖排时间线的行序(后端默认按 id,那是录入顺序)
         /*
           ⚠️ **两个 params 要合并**（issue #294）：
           - `filters.params` = 已生效的筛选条件（关键词 ⇒ `name`，状态 ⇒ `status_code`）
             ⇒ ProTable 会把它们合并进 `request` 的入参 ⇒ **后端收到的参数名与
             改造前完全一致**（`MilestoneListParams`）⇒ **后端不用改**；
-          - `order_by`（竖排时间线的行序）**不许丢** ⇒ 丢了行序就变
+          - `order_by`（竖排时间线的行序 · 后端默认按 id，那是录入顺序）**不许丢**
+            ⇒ 丢了行序就变
             ⇒ 所以它写在展开之后（`filters.params` 里没有这个 key，写在前面也一样，
             但写在后面更直白：「这一项与筛选无关」）。
         */
