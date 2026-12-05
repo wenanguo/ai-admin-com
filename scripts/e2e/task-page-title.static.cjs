@@ -14,8 +14,14 @@
  *    ⇒ 同一个标题出现两次 = 用户看到两个「任务管理」；
  * 3. **看板 / 甘特不许没有标题**
  *    ⇒ 它们**不过 ProTable**（没有 `headerTitle`）⇒ 自己补一行；
- * 4. **参照物（`MilestoneListView`）不许被改**
+ * 4. **参照物（`MilestoneListView`）的「标题属性」不许被改**
  *    ⇒ 任务页要与它同构；它是**只读参照物**。
+ *
+ * ⚠️ **issue #294 改了第 ④ 条的断言**（**改断言，不许删断言**）：
+ *    原来钉的是「整个 `MilestoneListView.tsx` 与基线分支逐字相同」——
+ *    那是代理，不是意图；而 #294（里程碑列表的搜索与筛选收进工具栏）
+ *    **正当地**要改那个文件 ⇒ 现在钉的是**它真正要守的那条属性**
+ *    （标题仍在 `ProTable` 的 `headerTitle` 上 ⇒ 任务页与它同构）。
  *
  * 这四条都是**结构性的**（改回去不会有编译错误，只会有体验回退）⇒ 靠肉眼看不出来
  * ⇒ 用一个脚本钉死。
@@ -45,15 +51,11 @@
  * 用法：
  *   node scripts/e2e/task-page-title.static.cjs
  *
- * ⚠️ 第 ④ 条需要 git 历史（拿基线分支的 `MilestoneListView.tsx` 做比对）
- *    ⇒ 没有历史时**跳过**（只警告，不失败）。
- *
  * ⚠️ **筛选语义（`filterTasks.ts`）不在本脚本里** —— 它由
  *    `scripts/e2e/task-list-toolbar.static.cjs`（issue #246）钉着。
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 
 /** 仓根（脚本在 `<root>/scripts/e2e/`）。 */
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -103,51 +105,6 @@ function stripComments(source) {
   return source
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|[^:])\/\/.*$/gm, '$1');
-}
-
-/**
- * 归一化换行符（CRLF → LF）。
- *
- * ⚠️ Windows 上 checkout 出来的工作区文件是 **CRLF**，而 git blob 里是 **LF**
- * ⇒ 直接逐字比会误判「文件被改了」⇒ 比之前先归一化。
- */
-function normalizeEol(text) {
-  return text.replace(/\r\n/g, '\n');
-}
-
-/** 从 git 读某个 ref 下的文件内容；读不到 ⇒ null。 */
-function gitShow(ref, rel) {
-  try {
-    return execFileSync('git', ['show', `${ref}:${rel}`], {
-      cwd: ROOT,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      maxBuffer: 64 * 1024 * 1024,
-    });
-  } catch {
-    return null;
-  }
-}
-
-/** 找基线分支（拿来做「参照物没动过」的比对）。找不到 ⇒ null。 */
-function findBaseRef() {
-  const candidates = [];
-  if (process.env.GITHUB_BASE_REF) {
-    candidates.push(`origin/${process.env.GITHUB_BASE_REF}`);
-  }
-  candidates.push('origin/main', 'origin/master', 'main', 'master');
-  for (const ref of candidates) {
-    try {
-      execFileSync('git', ['rev-parse', '--verify', `${ref}^{commit}`], {
-        cwd: ROOT,
-        stdio: 'ignore',
-      });
-      return ref;
-    } catch {
-      /* 试下一个 */
-    }
-  }
-  return null;
 }
 
 // ───────────────────── ① 列表视图：标题在表格上方那一行 ─────────────────────
@@ -225,24 +182,30 @@ for (const [label, file] of [
   );
 }
 
-// ───────────────────── ④ 参照物只读 ─────────────────────
-console.log('④ 参照物：MilestoneListView 不许被改');
+// ───────────────────── ④ 参照物：标题属性不许被改 ─────────────────────
+console.log('④ 参照物：MilestoneListView 的「标题」属性不许被改');
 {
-  const baseRef = findBaseRef();
-  if (!baseRef) {
-    console.log('  ⚠ 找不到基线分支（git 历史不可用）⇒ 跳过本项（只警告，不失败）');
-  } else {
-    const baseText = gitShow(baseRef, FILES.milestone);
-    if (baseText === null) {
-      console.log(`  ⚠ ${FILES.milestone}：基线分支没有这个文件 ⇒ 跳过`);
-    } else {
-      check(
-        `${FILES.milestone}：与 ${baseRef} 逐字相同（参照物只读）`,
-        normalizeEol(baseText) === normalizeEol(read(FILES.milestone)),
-        '参照物被改了 ⇒ 任务页与里程碑页不再同构',
-      );
-    }
-  }
+  /*
+    ⚠️ **issue #294 改了这条断言**（**改断言，不许删断言**）。
+    原来钉的是「整个 `MilestoneListView.tsx` 与基线分支**逐字相同**」——
+    那是「只读参照物」的**代理**，不是它真正要守的东西。
+    ⚠️ 而 issue #294（里程碑列表的搜索与筛选收进工具栏）**正当地**要改那个文件
+       ⇒ 「逐字相同」这条代理从此永远为红 ⇒ 它得让位给**真正的意图**：
+       **任务页要与里程碑页同构** ⇒ 里程碑页的标题仍得在 **ProTable 的 `headerTitle` 上**
+       （= 表格上方那一行 · 与任务页 `headerTitle="任务管理"` 同一个位置）。
+    ⇒ 现在钉的是**那条属性**，不是整个文件。
+  */
+  const milestone = read(FILES.milestone);
+  check(
+    `${FILES.milestone}：仍有 headerTitle="里程碑管理"（任务页与它同构的依据）`,
+    /headerTitle="里程碑管理"/.test(milestone),
+    '参照物的标题属性不见了 ⇒ 任务页与里程碑页不再同构',
+  );
+  check(
+    `${FILES.milestone}：标题仍在 <ProTable> 上（表格上方那一行 · 与任务页同构）`,
+    /<ProTable[\s\S]*?headerTitle="里程碑管理"/.test(milestone),
+    '参照物的标题不在 ProTable 上 ⇒ 与任务页不再同构',
+  );
 }
 
 // ───────────────────── ⑤ 两个入口共用同一个工作台 ─────────────────────

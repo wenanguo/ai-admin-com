@@ -586,3 +586,222 @@ test.describe('里程碑管理页', () => {
     expect(createRequests).toHaveLength(0);
   });
 });
+
+/**
+ * **里程碑列表的搜索与筛选工具栏**（issue #294）。
+ *
+ * 搜索与筛选从 ProTable 自带的查询表单收进了表格上方的**一行**工具栏：
+ * `[🔍 搜索框] [查询] [筛选]` ⇒ 点「筛选」弹出一列字段的面板。
+ *
+ * 钉死五件事：
+ * 1. 表格上方**只有一行**工具栏（搜索框 + 查询 + 筛选），
+ *    ProTable 自带的查询表单（`.ant-pro-query-filter`）**不存在**；
+ * 2. 关键词**回车/点「查询」才生效**（打字过程中**不**发请求）⇒
+ *    且请求带的是**后端 API 的参数名** `name`；
+ * 3. 搜索框的「×」⇒ **立刻**恢复全部（不只是清空输入框）；
+ * 4. 面板里**只有状态一个**字段 ⇒ 选一个状态 ⇒ 点「确定」
+ *    ⇒ 请求带上 `status_code`；面板里的「重置」**立即**生效；
+ * 5. ⚠️ **竖排时间线的行序不许变** ⇒ 每一个列表请求都仍然带着 `order_by`。
+ *
+ * ⚠️ 里程碑列表的筛选**在后端跑**（后端分页）⇒ 这里断言的是
+ *    「**参数有没有按后端 API 的名字送到后端**」⇒ 假后端按收到的参数过滤，
+ *    行数的变化就成了「参数名对了」的证据。
+ */
+
+/** 在筛选面板的某个下拉里选一个候选（面板在 portal 里，用 data-testid 定位字段）。 */
+async function pickMilestoneFilterOption(
+  page: Page,
+  fieldTestId: string,
+  optionText: string,
+): Promise<void> {
+  // 上一个下拉可能还在关闭动画里（仍 display:block）⇒ 先等它关完
+  await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
+  await page
+    .locator(`[data-testid="${fieldTestId}"] input[role="combobox"]`)
+    .click();
+  const escaped = optionText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await page
+    .locator('.ant-select-dropdown:visible .ant-select-item-option')
+    .filter({ hasText: new RegExp(`^\\s*${escaped}\\s*$`) })
+    .first()
+    .click();
+}
+
+test.describe('里程碑列表的搜索与筛选工具栏', () => {
+  /**
+   * 装好里程碑列表页，并把列表接口换成**按收到的参数过滤**的假后端
+   * （模拟后端的 `name` LIKE + `status_code` 相等）。
+   */
+  async function setupMilestoneListPage(page: Page): Promise<string[]> {
+    await setupMilestonePage(page);
+
+    const listRequests: string[] = [];
+    await page.unroute(MILESTONE_LIST_URL);
+    await page.route(MILESTONE_LIST_URL, (route) => {
+      const url = route.request().url();
+      listRequests.push(url);
+      const params = new URL(url).searchParams;
+      const name = params.get('name');
+      const statusCode = params.get('status_code');
+      const items = [milestoneRow, atRiskMilestoneRow].filter((row) => {
+        if (name && !row.name.includes(name)) return false;
+        if (statusCode && row.status_code !== statusCode) return false;
+        return true;
+      });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ...milestoneListResponse,
+          data: {
+            ...milestoneListResponse.data,
+            items,
+            total: items.length,
+          },
+        }),
+      });
+    });
+
+    return listRequests;
+  }
+
+  test('表格上方只有一行工具栏：搜索框 + 查询 + 筛选；查询表单不见了', async ({
+    page,
+  }) => {
+    await setupMilestoneListPage(page);
+
+    await gotoModulePage(
+      page,
+      MILESTONE_PAGE_PATH,
+      page.locator('.ant-menu').getByText('里程碑管理'),
+    );
+
+    // 三个控件各**只有一个**（ProTable 自带的查询表单要是还在，
+    // 页面上就会有两个搜索框、两个「查询」按钮）
+    await expect(page.getByTestId('milestone-search-input')).toHaveCount(1);
+    await expect(page.getByTestId('milestone-query-button')).toHaveCount(1);
+    await expect(page.getByTestId('milestone-filter-button')).toHaveCount(1);
+    await expect(page.getByTestId('milestone-search-input')).toBeVisible();
+    await expect(page.getByTestId('milestone-query-button')).toBeVisible();
+    await expect(page.getByTestId('milestone-filter-button')).toBeVisible();
+
+    // ⚠️ ProTable 自带的那一整块查询表单**不存在**
+    await expect(page.locator('.ant-pro-query-filter')).toHaveCount(0);
+
+    // 「新增」按钮仍在工具栏右侧（位置与权限判断没变）
+    await expect(page.getByRole('button', { name: '新增' })).toBeVisible();
+  });
+
+  test('关键词回车/点「查询」才生效；请求带 name；点「×」立刻恢复全部', async ({
+    page,
+  }) => {
+    const listRequests = await setupMilestoneListPage(page);
+
+    await gotoModulePage(
+      page,
+      MILESTONE_PAGE_PATH,
+      page.locator('.ant-menu').getByText('里程碑管理'),
+    );
+
+    await expect(tableRows(page)).toHaveCount(2);
+
+    const input = page.getByTestId('milestone-search-input');
+    await input.fill('联调');
+
+    // ⚠️ 打字过程中**不**生效 ⇒ 没有任何请求带着 name
+    await page.waitForTimeout(600);
+    expect(
+      listRequests.filter(
+        (url) => new URL(url).searchParams.get('name') !== null,
+      ),
+    ).toHaveLength(0);
+
+    await page.getByTestId('milestone-query-button').click();
+
+    // 只剩名称命中的那一行
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('联调准备');
+
+    // ⚠️ 参数名照后端 API（`MilestoneListParams.name`）
+    const applied = new URL(listRequests[listRequests.length - 1]);
+    expect(applied.searchParams.get('name')).toBe('联调');
+
+    // 点「×」⇒ **立刻**恢复全部（不只是清空输入框）
+    // ⚠️ **用 class 定位，不用 aria-label**：antd 的清除按钮的 aria-label
+    //    跟着界面语言走（en-US 是「Clear」，本仓的 zh-CN 是「清除」）
+    //    ⇒ 写死文案会在 CI（中文界面）上永远等不到那个按钮。
+    await page.locator('.ant-input-clear-icon').first().click();
+
+    await expect(tableRows(page)).toHaveCount(2);
+    await expect(input).toHaveValue('');
+  });
+
+  test('筛选面板只有一个字段；选状态点「确定」带上 status_code；「重置」立即生效', async ({
+    page,
+  }) => {
+    const listRequests = await setupMilestoneListPage(page);
+
+    await gotoModulePage(
+      page,
+      MILESTONE_PAGE_PATH,
+      page.locator('.ant-menu').getByText('里程碑管理'),
+    );
+
+    await expect(tableRows(page)).toHaveCount(2);
+
+    await page.getByTestId('milestone-filter-button').click();
+
+    // ⚠️ 面板里**只有状态一个**筛选项（不多不少）
+    await expect(page.getByTestId('milestone-filter-status')).toBeVisible();
+    await expect(
+      page.locator('[data-testid^="milestone-filter-"]'),
+    ).toHaveCount(4); // 1 个字段 + 筛选/确定/重置 三个按钮
+
+    // 选一个状态 ⇒ 点「确定」⇒ 请求带上 status_code
+    await pickMilestoneFilterOption(page, 'milestone-filter-status', '进行中');
+    await page.getByTestId('milestone-filter-apply').click();
+
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('需求分析完成');
+
+    const applied = new URL(listRequests[listRequests.length - 1]);
+    expect(applied.searchParams.get('status_code')).toBe('in_progress');
+
+    // 「重置」**立即**生效（不用再点「确定」）
+    await page.getByTestId('milestone-filter-button').click();
+    await page.getByTestId('milestone-filter-reset').click();
+
+    await expect(tableRows(page)).toHaveCount(2);
+    const afterReset = new URL(listRequests[listRequests.length - 1]);
+    expect(afterReset.searchParams.get('status_code')).toBeNull();
+  });
+
+  test('⚠️ 竖排时间线的行序不许变：每个请求都还带着 order_by', async ({
+    page,
+  }) => {
+    const listRequests = await setupMilestoneListPage(page);
+
+    await gotoModulePage(
+      page,
+      MILESTONE_PAGE_PATH,
+      page.locator('.ant-menu').getByText('里程碑管理'),
+    );
+
+    await expect(tableRows(page)).toHaveCount(2);
+
+    // 先应用一个筛选条件（筛选条件与行序**同时**在 params 里）
+    await page.getByTestId('milestone-filter-button').click();
+    await pickMilestoneFilterOption(page, 'milestone-filter-status', '进行中');
+    await page.getByTestId('milestone-filter-apply').click();
+    await expect(tableRows(page)).toHaveCount(1);
+
+    // ⚠️ **每一个**列表请求都仍然带着竖排时间线的排序
+    //    （`due_date` → `sort_order` → `start_date`）
+    expect(listRequests.length).toBeGreaterThan(1);
+    for (const url of listRequests) {
+      const decoded = decodeURIComponent(url);
+      expect(decoded).toContain('sort_order');
+      expect(decoded).toContain('start_date');
+    }
+  });
+});
