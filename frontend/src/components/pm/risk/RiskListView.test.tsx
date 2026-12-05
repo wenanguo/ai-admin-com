@@ -358,7 +358,7 @@ describe('RiskListView 的工具栏', () => {
 
   it('⚠️ 页签限定的 project_id 不许丢（丢了会显示全部项目的风险）', async () => {
     setup();
-    const { getByTestId } = await renderList({ projectId: 7 });
+    await renderList({ projectId: 7 });
 
     // ⚠️ 假后端按 project_id 过滤 ⇒ 项目 7 名下**没有**风险 ⇒ 表格是空的
     //    （这本身就是「页签限定生效了」的证据：丢了 project_id 就会是 2 行）

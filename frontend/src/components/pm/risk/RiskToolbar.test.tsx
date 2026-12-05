@@ -70,7 +70,7 @@ describe('RiskToolbar', () => {
 
   it('点搜索框的「×」会清掉关键词（含已生效的）', async () => {
     const onClearKeyword = vi.fn();
-    const { getByTestId } = await render(
+    await render(
       <RiskToolbar
         {...baseProps}
         keyword="交付延期"

@@ -48,6 +48,11 @@ jobs:
       #    查询表单不许回来 · 条件经 params 进 request（**order_by 行序不许丢**）·
       #    面板只有状态一个字段（不多不少）· 列定义与已上线的两个列表一行未改。
       - run: node scripts/e2e/milestone-list-toolbar.static.cjs
+      # ⚠️ **issue #295**：风险列表的搜索与筛选收进工具栏 ⇒ 钉住「不许回退」——
+      #    查询表单不许回来 · 条件经 params 进 request · 面板**四个**字段（不多不少）·
+      #    ⚠️ 页签限定的 project_id 不许丢（也不许被筛选面板顶掉）· 热力图格子的
+      #    probability/impact 不许丢 · 列定义与已上线的三个列表一行未改。
+      - run: node scripts/e2e/risk-list-toolbar.static.cjs
       # ⚠️ **issue #272**：任务页的「任务管理」标题挪到表格上方那一行 ⇒ 钉住「不许回退」——
       #    标题在 ProTable 的 headerTitle 上 · 工作台不再写一遍 · 看板/甘特不许没标题。
       - run: node scripts/e2e/task-page-title.static.cjs
