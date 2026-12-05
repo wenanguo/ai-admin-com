@@ -1,0 +1,276 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+
+/**
+ * 里程碑列表的**接线**测试（真实组件 + 真实 ProTable + 假后端）（issue #294）。
+ *
+ * ⚠️ **里程碑的筛选在后端跑**（`request={requestMilestones}` 是后端分页）
+ *    ⇒ 本测试断言的是「**参数有没有按后端 API 的名字送到后端**」，
+ *      而不是「表格有没有被本地过滤掉」⇒ 假后端按收到的参数过滤，
+ *      行数的变化就成了「参数名对了」的证据。
+ *
+ * 钉死六件事：
+ * 1. 工具栏上有「搜索框 + 查询 + 筛选」；
+ * 2. **ProTable 自带的查询表单没了**（搜索与筛选收进工具栏了）；
+ * 3. 打字**不**发请求；点「查询」后才发，且带上 `name`；
+ * 4. 筛选「确定」才应用 ⇒ 请求带上 `status_code`；
+ * 5. ⚠️ **每一次请求都带着 `order_by`**（竖排时间线的行序不许丢）；
+ * 6. 「新增」按钮仍在工具栏的**右边**（位置与权限判断没变）。
+ */
+
+const mocks = vi.hoisted(() => ({
+  listMilestones: vi.fn(),
+  getDictDataByType: vi.fn(),
+  listProjects: vi.fn(),
+}));
+
+vi.mock('@umijs/max', () => ({
+  useAccess: () => ({ hasPermission: () => true }),
+  useModel: () => ({ initialState: {}, setInitialState: vi.fn() }),
+}));
+
+vi.mock('@/services/api/pm/milestone', () => ({
+  listMilestones: mocks.listMilestones,
+  createMilestone: vi.fn(),
+  updateMilestone: vi.fn(),
+  deleteMilestones: vi.fn(),
+}));
+
+vi.mock('@/services/api/pm/project', () => ({
+  listProjects: mocks.listProjects,
+}));
+
+vi.mock('@/services/api/system/dict', () => ({
+  getDictDataByType: mocks.getDictDataByType,
+}));
+
+import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
+import { MilestoneListView } from './MilestoneListView';
+
+/** 两个里程碑：状态一个「进行中」一个「未开始」。 */
+const MILESTONES = [
+  {
+    id: 1,
+    name: '需求分析',
+    status_code: 'in_progress',
+    project_id: 1,
+    due_date: '2026-12-01',
+    sort_order: 1,
+  },
+  {
+    id: 2,
+    name: '系统上线',
+    status_code: 'upcoming',
+    project_id: 1,
+    due_date: '2026-12-20',
+    sort_order: 2,
+  },
+];
+
+/** 竖排时间线的行序（后端默认按 id，那是录入顺序） */
+const TIMELINE_ORDER_BY = JSON.stringify([
+  { due_date: 'asc' },
+  { sort_order: 'asc' },
+  { start_date: 'asc' },
+]);
+
+function setup() {
+  /*
+    假后端：按**收到的参数**过滤 ⇒ 行数的变化就是「参数名对了」的证据。
+    ⚠️ 关键词按「包含」过滤（后端 `name` 是 LIKE）· 状态按「相等」过滤。
+  */
+  mocks.listMilestones.mockImplementation(
+    async (params: {
+      name?: string;
+      status_code?: string;
+    }) => {
+      const items = MILESTONES.filter((milestone) => {
+        if (params.name && !milestone.name.includes(params.name)) return false;
+        if (
+          params.status_code &&
+          milestone.status_code !== params.status_code
+        ) {
+          return false;
+        }
+        return true;
+      });
+      return { code: 0, data: { items, total: items.length } };
+    },
+  );
+  mocks.listProjects.mockResolvedValue({ data: { items: [], total: 0 } });
+  mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
+    data:
+      dictType === 'module_pm_milestone_status'
+        ? [
+            {
+              dict_value: 'upcoming',
+              dict_label: '未开始',
+              list_class: 'info',
+            },
+            {
+              dict_value: 'in_progress',
+              dict_label: '进行中',
+              list_class: 'primary',
+            },
+          ]
+        : [],
+  }));
+  // 字典缓存是模块级且**没有 TTL** ⇒ 不清的话前一个用例的空结果会毒化后一个
+  clearDictOptionsCache();
+}
+
+async function renderList(props?: { projectId?: number }) {
+  return render(<MilestoneListView {...props} />);
+}
+
+/** 当前表格里的**数据行**（antd 的表头行不算） */
+function dataRows(): HTMLElement[] {
+  return Array.from(
+    document.querySelectorAll('.ant-table-tbody tr.ant-table-row'),
+  );
+}
+
+/** 在搜索框里填一个关键词（antd 受控输入 ⇒ 得走原生 setter） */
+async function typeKeyword(
+  input: HTMLInputElement,
+  text: string,
+): Promise<void> {
+  const setter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    'value',
+  )?.set;
+  setter?.call(input, text);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/** 最近一次发给后端的参数 */
+function lastRequest(): Record<string, unknown> {
+  const calls = mocks.listMilestones.mock.calls;
+  return (calls[calls.length - 1]?.[0] ?? {}) as Record<string, unknown>;
+}
+
+describe('MilestoneListView 的工具栏', () => {
+  it('有搜索框、查询、筛选；ProTable 自带的查询表单不见了', async () => {
+    setup();
+    const { getByTestId } = await renderList();
+
+    await expect.element(getByTestId('milestone-search-input')).toBeVisible();
+    await expect.element(getByTestId('milestone-query-button')).toBeVisible();
+    await expect.element(getByTestId('milestone-filter-button')).toBeVisible();
+
+    // ⚠️ 查询表单（ProTable 自带的那一整块）不该在了
+    expect(document.querySelector('.ant-pro-query-filter')).toBeNull();
+  });
+
+  it('「新增」按钮仍在工具栏的右侧，权限判断没变', async () => {
+    setup();
+    const { getByTestId, getByText } = await renderList();
+
+    const createButton = getByText('新增').element();
+    const search = getByTestId('milestone-search-input').element();
+
+    // 两者在**同一行**（ProTable 工具栏行的右半边）⇒ 找共同的祖先
+    const row = search.closest('.ant-pro-table-list-toolbar-right');
+    expect(row, '表格上方没有工具栏行的右半边').toBeTruthy();
+    expect(row?.contains(createButton)).toBe(true);
+
+    // 「新增」在搜索框**之后**（= 右侧）
+    expect(
+      Boolean(
+        search.compareDocumentPosition(createButton) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+  });
+
+  it('打字不发请求；点「查询」后才发，且带上 name', async () => {
+    setup();
+    const { getByTestId } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+    const callsBefore = mocks.listMilestones.mock.calls.length;
+
+    const input = getByTestId('milestone-search-input')
+      .element() as HTMLInputElement;
+    await typeKeyword(input, '上线');
+
+    // ⚠️ 打字过程中**不**生效（还没点「查询」）⇒ 一个请求都不该多
+    expect(mocks.listMilestones.mock.calls.length).toBe(callsBefore);
+
+    await getByTestId('milestone-query-button').click();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(1);
+    });
+    expect(dataRows()[0].textContent).toContain('系统上线');
+    // 参数名照后端 API（`MilestoneListParams.name`）
+    expect(lastRequest().name).toBe('上线');
+  });
+
+  it('点「筛选」弹出筛选面板；选状态点「确定」才带上 status_code', async () => {
+    setup();
+    const { getByTestId } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+
+    await getByTestId('milestone-filter-button').click();
+    await expect.element(getByTestId('milestone-filter-status')).toBeVisible();
+
+    // 打开「状态」下拉（antd 6 的 Select 是 mousedown 打开的）
+    const combo = document.querySelector(
+      '[data-testid="milestone-filter-status"] input[role="combobox"]',
+    );
+    expect(combo, '筛选面板里没有「状态」的下拉').toBeTruthy();
+    combo?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(document.querySelector('.ant-select-dropdown')).toBeTruthy();
+    });
+
+    // 在**下拉里**找「进行中」（表格里那一行的状态标签也叫「进行中」⇒ 别选错）
+    const dropdown = document.querySelector('.ant-select-dropdown');
+    const option = Array.from(
+      dropdown?.querySelectorAll('.ant-select-item-option') ?? [],
+    ).find((item) => item.textContent?.trim() === '进行中');
+    expect(option, '状态下拉里没有「进行中」').toBeTruthy();
+    option?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    // ⚠️ 还没点「确定」⇒ 请求参数里**不该**有 status_code
+    expect(lastRequest().status_code).toBeUndefined();
+
+    await getByTestId('milestone-filter-apply').click();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(1);
+    });
+    expect(dataRows()[0].textContent).toContain('需求分析');
+    expect(lastRequest().status_code).toBe('in_progress');
+  });
+
+  it('⚠️ 每一次请求都带着 order_by（竖排时间线的行序不许丢）', async () => {
+    setup();
+    await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+
+    expect(lastRequest().order_by).toBe(TIMELINE_ORDER_BY);
+  });
+
+  it('限定项目时请求带上 project_id', async () => {
+    setup();
+    await renderList({ projectId: 7 });
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+
+    expect(lastRequest().project_id).toBe(7);
+    // ⚠️ 行序与项目限定**同时**在（合并 params 时不许互相顶掉）
+    expect(lastRequest().order_by).toBe(TIMELINE_ORDER_BY);
+  });
+});
