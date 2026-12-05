@@ -18,6 +18,7 @@
 | `dispatch-dsh.static.cjs` | **静态断言**派活器（issue #123 · #168）：依赖树里没有 pi · 源码里没有 pi · 派活器不 spawn pi · **provider 归位给 dsh** · 开发资产（`.pi/prompts/**` + `.pi/skills/**`）在位 ⇒ **不联网 / 不需要依赖 / 不需要模型凭据** |
 | `node-version.static.cjs` | **静态断言**Node 版本基线（issue #128）：CI 的 Node 版本 / 各 `package.json` 的 engines / Dockerfile 的 `NODE_VERSION` / 文档里的版本说法 —— 四处不许漂移 |
 | `task-list-toolbar.static.cjs` | **静态断言**任务列表的搜索与筛选工具栏（issue #246）：查询表单不许回来 · 条件经 `params` 进 `request` · 面板五个字段 · 「重置」立即生效 · **`filterTasks.ts` 一行未改**（语义护栏） ⇒ **不需要浏览器** |
+| `project-list-toolbar.static.cjs` | **静态断言**项目列表的搜索与筛选工具栏（issue #293）：查询表单不许回来 · 条件经 `params` 进 `request` · 面板**四个**字段（不多不少）· 「重置」立即生效 · 关键词命中「名称**或**编码」 · **`filterProjects.ts` 一行未改**（语义护栏） ⇒ **不需要浏览器** |
 | `task-page-title.static.cjs` | **静态断言**任务页「任务管理」标题的**位置**与看板/甘特的**白底**（issue #272 · #277 · #282）：标题在 ProTable 的 `headerTitle` 上（表格上方那一行 · 与查询同行靠左）· 工作台不再写一遍（不许出现两个标题）· 看板/甘特不许没标题 · **看板/甘特的白底来自 `ProCard`**（不许手写 `bg-white` 模仿）· 参照物 `MilestoneListView` 一行未改 ⇒ **不需要浏览器** |
 | `task-view-switcher.static.cjs` | **静态断言**任务页「列表/看板/甘特」**视图切换器的位置**（issue #282）：切换器只有一处实现（三个视图共用）· 列表：落在 `toolBarRender` 末尾（= 「新增」之后 ⇒ 齿轮左边 ⇒ 最右）· 看板/甘特：落在 `ProCard` 的 `extra`（切过去回得来）· 工作台不再自己渲染切换器（不许两个）· 切视图只改 URL（不重新取数） ⇒ **不需要浏览器** |
 | `readme-ai-service.static.cjs` | **静态断言**README 顶部（issue #248）：简介与目录树**不许**再写已删除的 AI 服务（`backend/ai/`）· 「已在 v2.0 删除」的说明**不许被一起删掉** · `AGENTS.md` 的历史段保持现状 ⇒ **不需要浏览器** |
@@ -163,6 +164,30 @@ node scripts/e2e/task-list-toolbar.static.cjs     # 或：npm run e2e:task-list-
 | ⑥ | **语义护栏**：`filterTasks.ts` 与基线分支逐字相同（筛选语义没动） |
 
 浏览器里的真验收在 `frontend/e2e/pm-task.spec.ts`（playwright ⇒ CI 的 `e2e` job 跑）。
+
+## 项目列表的搜索与筛选工具栏（issue #293）
+
+```bash
+node scripts/e2e/project-list-toolbar.static.cjs     # 或：npm run e2e:project-list-toolbar:static
+```
+
+⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
+项目列表的搜索与筛选从 ProTable 自带的查询表单搬到了表格上方的一行工具栏
+（`[🔍 搜索框] [查询] [筛选]`）⇒ 交互约定与任务列表（#246）**一字不差**。
+
+它钉住：
+
+| # | 断言 |
+| - | ---- |
+| ① | **查询表单不许回来**（`search={false}`）· 条件经 `params` 进 `request` · 本地切片仍走 `filterProjects` · 「新增」按钮与它的权限判断还在 |
+| ② | 工具栏三个控件（搜索框 / 查询 / 筛选面板）· 搜索框有「×」· 回车即查询 |
+| ③ | 筛选面板**四个**字段（状态 / 优先级 / 负责人 / 编码，**不多不少**）· 「重置」/「确定」· 负责人远程搜索失败 ⇒ 空候选（不崩） |
+| ④ | 「重置」与「×」都是**立即生效**（草稿与已生效一起清）· 关键词走自己的参数 key（不与面板的「编码」条件打架） |
+| ⑤ | **语义护栏**：`filterProjects.ts` 与基线分支逐字相同（筛选语义没动） |
+| ⑥ | **关键词命中「名称 或 编码」**（两次 `filterProjects` 取并集 ⇒ 不是「名称**与**编码」） |
+| ⑦ | 负责人候选与任务列表**共用** `assigneeOptions` |
+
+浏览器里的真验收在 `frontend/e2e/pm-project.spec.ts`（playwright ⇒ CI 的 `e2e` job 跑）。
 
 ## 任务页「任务管理」标题的位置（issue #272）＋ 看板/甘特的白底（issue #277）
 

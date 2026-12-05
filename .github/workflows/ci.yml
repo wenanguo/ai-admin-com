@@ -40,6 +40,10 @@ jobs:
       # ⚠️ **issue #246**：任务列表的搜索与筛选收进工具栏 ⇒ 钉住「不许回退」——
       #    查询表单不许回来 · 条件经 params 进 request · filterTasks.ts 一行未改。
       - run: node scripts/e2e/task-list-toolbar.static.cjs
+      # ⚠️ **issue #293**：项目列表的搜索与筛选收进工具栏 ⇒ 钉住「不许回退」——
+      #    查询表单不许回来 · 条件经 params 进 request · 面板四个字段（不多不少）·
+      #    关键词命中「名称或编码」· filterProjects.ts 一行未改。
+      - run: node scripts/e2e/project-list-toolbar.static.cjs
       # ⚠️ **issue #272**：任务页的「任务管理」标题挪到表格上方那一行 ⇒ 钉住「不许回退」——
       #    标题在 ProTable 的 headerTitle 上 · 工作台不再写一遍 · 看板/甘特不许没标题。
       - run: node scripts/e2e/task-page-title.static.cjs

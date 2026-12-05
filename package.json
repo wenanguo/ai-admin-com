@@ -21,6 +21,7 @@
     "e2e:deploy-script": "node scripts/e2e/deploy-script.cjs",
     "e2e:node-version:static": "node scripts/e2e/node-version.static.cjs",
     "e2e:task-list-toolbar:static": "node scripts/e2e/task-list-toolbar.static.cjs",
+    "e2e:project-list-toolbar:static": "node scripts/e2e/project-list-toolbar.static.cjs",
     "e2e:task-page-title:static": "node scripts/e2e/task-page-title.static.cjs",
     "e2e:task-view-switcher:static": "node scripts/e2e/task-view-switcher.static.cjs",
     "e2e:readme-ai-service:static": "node scripts/e2e/readme-ai-service.static.cjs",

@@ -18,6 +18,11 @@
  * ⚠️ 本地筛选的语义**照抄后端**（LIKE / eq 的区别）—— 见 `./filterProjects`。
  *    自己另写一套 ⇒ 「后端筛得到、本地筛不到」的分裂会悄悄回来。
  *
+ * ⚠️ 搜索与筛选收在**表格上方的工具栏**（issue #293）：
+ *    `[🔍 搜索框] [查询] [筛选]` ⇒ ProTable 自带的查询表单**关掉**（`search={false}`）。
+ *    交互约定与任务列表**一字不差**：关键词回车/点「查询」才生效 ·
+ *    筛选「确定」才应用 · 「重置」立即清空 · 搜索框「×」立即清掉已生效关键词。
+ *
  * ⚠️ 取数有上限（10 页 × 100 条 = 1000 条）⇒ 被截断时页面**显式提示**，
  *    不静默（见下面的 ProjectTruncationNotice）。
  */
@@ -48,8 +53,43 @@ import {
 import { listUsers } from '@/services/api/system/user';
 import { filterProjects } from './filterProjects';
 import ProjectModalForm from './ProjectModalForm';
+import { ProjectToolbar } from './ProjectToolbar';
 import { ProjectTruncationNotice } from './ProjectTruncationNotice';
 import { useProjectDataset } from './useProjectDataset';
+import { useProjectFilters } from './useProjectFilters';
+
+/**
+ * 按**关键词**把数据集缩小到「名称命中**或**编码命中」的那些行。
+ *
+ * ⚠️ **为什么要这一步**（issue #293）：
+ * - 关键词是**一个**输入框 ⇒ 命中的是**名称或编码**（`name` OR `code`）；
+ * - 而 `filterProjects` 只能表达「与」（多个条件取交集）
+ *   ⇒ 把关键词同时塞给 `name` 与 `code` 会变成「名称**与**编码都要命中」
+ *   ⇒ 「搜名字搜不到」（名字里有、编码里没有的项目全被筛掉了）。
+ * - 卡片视图早就是「命中任一个」的口径（见 `ProjectCardView` 的 `matchesKeyword`）
+ *   ⇒ 两个视图对同一个关键词给出同一个结果。
+ *
+ * ⚠️ **语义仍然只有 `filterProjects` 一份**：这里做两次调用（一次按名称、一次按编码）
+ *    再取**并集** ⇒ LIKE / eq 的口径没有第二份实现，`filterProjects.ts` 一行未改。
+ *
+ * @param projects 全量项目（共享数据集）
+ * @param keyword 关键词（`useProjectFilters` 的 `params.keyword`）
+ */
+export function narrowByKeyword(
+  projects: ProjectOut[],
+  keyword: unknown,
+): ProjectOut[] {
+  const text = typeof keyword === 'string' ? keyword.trim() : '';
+  if (!text) return projects;
+
+  const matched = new Set<ProjectOut>([
+    ...filterProjects(projects, { name: text }),
+    ...filterProjects(projects, { code: text }),
+  ]);
+  if (matched.size === projects.length) return projects;
+  // ⚠️ 保持数据集原本的顺序（并集是「名称命中的在前、编码命中的在后」⇒ 直接拼会乱序）
+  return projects.filter((project) => matched.has(project));
+}
 
 /**
  * 项目列表视图。
@@ -60,6 +100,13 @@ import { useProjectDataset } from './useProjectDataset';
  */
 export function ProjectListView(): React.ReactElement {
   const access = useAccess();
+
+  /*
+    **搜索与筛选的状态**（工具栏上的搜索框 + 筛选面板）。
+    ⚠️ 关键词与筛选条件各有「草稿 / 已生效」两段：
+    点「查询」/ 回车才应用关键词，点「确定」才应用筛选条件 ⇒ 见 ./useProjectFilters。
+  */
+  const filters = useProjectFilters();
 
   /*
     **共享项目数据集** —— 与卡片视图读的是同一份数据。
@@ -102,8 +149,18 @@ export function ProjectListView(): React.ReactElement {
       pageSize?: number;
       [key: string]: unknown;
     }) => {
-      const { current, pageSize, ...filters } = params;
-      const filtered = filterProjects(dataset.projects, filters);
+      /*
+        ⚠️ `keyword`（关键词）与 `conditions`（面板的条件）**分开**：
+        关键词要命中「名称**或**编码」（见 narrowByKeyword），
+        面板的条件照旧交给 `filterProjects`（语义只有这一份）。
+        ⚠️ `__v` 是数据集的版本号 ⇒ 不在白名单里 ⇒ 本来就不会被当成筛选条件，
+           这里显式摘掉，免得以后有人以为它是条件。
+      */
+      const { current, pageSize, keyword, __v, ...conditions } = params;
+      const filtered = filterProjects(
+        narrowByKeyword(dataset.projects, keyword),
+        conditions,
+      );
       const size = pageSize ?? 10;
       const start = ((current ?? 1) - 1) * size;
       return {
@@ -255,9 +312,20 @@ export function ProjectListView(): React.ReactElement {
           `__v` 是**数据集的版本号**（react-query 的 dataUpdatedAt）：
           数据集变了（写操作后重新取数）⇒ ProTable 重跑一次本地切片 ⇒ 表格立刻是新的。
           ⚠️ 它不在可搜索字段的白名单里 ⇒ 不会被当成筛选条件（见 filterProjects）。
+
+          ⚠️ **已生效的筛选条件也走这里**（`filters.params`）：
+          ProTable 会把 `params` 合并进 `request` 的入参 ⇒ `requestLocal` 拿到的
+          就是 `keyword` / `status_code` / `priority_code` / `owner_id` / `code` …
+          ⇒ **筛选语义完全由 filterProjects 决定** ⇒ 与改造前完全一致
+          ⇒ 不另起一套筛选逻辑。
         */
-        params={{ __v: dataset.dataUpdatedAt }}
-        search={{ labelWidth: 80 }}
+        params={{ ...filters.params, __v: dataset.dataUpdatedAt }}
+        /*
+          ⚠️ **关掉 ProTable 自带的搜索表单**（issue #293）：
+          搜索与筛选都收进工具栏（搜索框 + 「查询」+ 「筛选」面板）⇒ 不要那一整块表单。
+          （与任务列表同一口径 ⇒ 见 ../task/TaskListView.tsx）
+        */
+        search={false}
         pagination={CRUD_PAGINATION}
         // 列多的时候横向滚动,不要把表头挤成竖排的一列字
         scroll={{ x: 'max-content' }}
@@ -265,6 +333,23 @@ export function ProjectListView(): React.ReactElement {
         // (ProComponents v3 在 onRequestError 未定义时会 rethrow,产生未捕获的 promise rejection)
         onRequestError={() => {}}
         toolBarRender={() => [
+          /*
+            搜索框 + 「查询」+ 「筛选」都收在这里（见 ./ProjectToolbar）。
+            ⚠️ 「新增」仍在**它的右边**（工具栏右端）⇒ 位置与权限判断都没变。
+          */
+          <ProjectToolbar
+            key="toolbar"
+            keyword={filters.keyword}
+            onKeywordChange={filters.setKeyword}
+            onQuery={filters.query}
+            onClearKeyword={filters.clearKeyword}
+            draft={filters.draft}
+            onDraftChange={filters.setDraft}
+            onApplyFilters={filters.apply}
+            onResetFilters={filters.reset}
+            statusValueEnum={statusValueEnum}
+            priorityValueEnum={priorityValueEnum}
+          />,
           <Button
             key="create"
             type="primary"
