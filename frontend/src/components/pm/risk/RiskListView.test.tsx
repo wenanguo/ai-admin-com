@@ -1,0 +1,408 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+
+/**
+ * 风险列表的**接线**测试（真实组件 + 真实 ProTable + 假后端）（issue #295）。
+ *
+ * ⚠️ **风险的筛选在后端跑**（`request={requestRisks}` 是后端分页）
+ *    ⇒ 本测试断言的是「**参数有没有按后端 API 的名字送到后端**」，
+ *      而不是「表格有没有被本地过滤掉」⇒ 假后端按收到的参数过滤，
+ *      行数的变化就成了「参数名对了」的证据。
+ *
+ * 钉死七件事：
+ * 1. 工具栏上有「搜索框 + 查询 + 筛选」；
+ * 2. **ProTable 自带的查询表单没了**（搜索与筛选收进工具栏了）；
+ * 3. 打字**不**发请求；点「查询」后才发，且带上 `title`；
+ * 4. 筛选「确定」才应用 ⇒ 请求带上 `category_code` / `project_id`；
+ * 5. 搜索框的「×」**立刻**清掉已生效的关键词；
+ * 6. ⚠️ **页签限定的 `project_id` 不许丢**（丢了就会显示全部项目的风险）；
+ * 7. ⚠️ **热力图格子的过滤不许丢**（`probability` / `impact`）。
+ */
+
+const mocks = vi.hoisted(() => ({
+  listRisks: vi.fn(),
+  getDictDataByType: vi.fn(),
+  listProjects: vi.fn(),
+  listUsers: vi.fn(),
+}));
+
+vi.mock('@umijs/max', () => ({
+  useAccess: () => ({ hasPermission: () => true }),
+  useModel: () => ({ initialState: {}, setInitialState: vi.fn() }),
+}));
+
+vi.mock('@/services/api/pm/risk', () => ({
+  listRisks: mocks.listRisks,
+  createRisk: vi.fn(),
+  updateRisk: vi.fn(),
+  deleteRisks: vi.fn(),
+}));
+
+vi.mock('@/services/api/pm/project', () => ({
+  listProjects: mocks.listProjects,
+}));
+
+vi.mock('@/services/api/system/dict', () => ({
+  getDictDataByType: mocks.getDictDataByType,
+}));
+
+vi.mock('@/services/api/system/user', () => ({
+  listUsers: mocks.listUsers,
+}));
+
+import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
+import { RiskListView } from './RiskListView';
+
+/** 两条风险：分类/状态/负责人/项目各不相同（筛选参数一改就能看出差别）。 */
+const RISKS = [
+  {
+    id: 1,
+    title: '第三方接口交付延期',
+    project_id: 1,
+    category_code: 'schedule',
+    status_code: 'identified',
+    owner_id: 1,
+    probability: 3,
+    impact: 5,
+    score: 15,
+  },
+  {
+    id: 2,
+    title: '合规审计不通过',
+    project_id: 2,
+    category_code: 'compliance',
+    status_code: 'mitigating',
+    owner_id: 2,
+    probability: 2,
+    impact: 2,
+    score: 4,
+  },
+];
+
+/** 侧载的项目列表（列里显示项目名 + 筛选面板的「所属项目」候选都来自它） */
+const PROJECTS = [
+  { id: 1, name: 'AIPM 核心项目' },
+  { id: 2, name: 'AIPM 扩展项目' },
+];
+
+function setup() {
+  /*
+    假后端：按**收到的参数**过滤 ⇒ 行数的变化就是「参数名对了」的证据。
+    ⚠️ 关键词按「包含」过滤（后端 `title` 是 LIKE）· 其余按「相等」过滤。
+    ⚠️ 这个 mock **同时**服务两处调用：
+       - 表格的请求（`page_size` = 10）
+       - 热力图的全量侧载（`page_size` = 100）
+  */
+  mocks.listRisks.mockImplementation(
+    async (params: {
+      title?: string;
+      project_id?: number;
+      category_code?: string;
+      status_code?: string;
+      owner_id?: number;
+      probability?: number;
+      impact?: number;
+    }) => {
+      const items = RISKS.filter((risk) => {
+        if (params.title && !risk.title.includes(params.title)) return false;
+        if (params.project_id && risk.project_id !== params.project_id)
+          return false;
+        if (params.category_code && risk.category_code !== params.category_code)
+          return false;
+        if (params.status_code && risk.status_code !== params.status_code)
+          return false;
+        if (params.owner_id && risk.owner_id !== params.owner_id) return false;
+        if (params.probability && risk.probability !== params.probability)
+          return false;
+        if (params.impact && risk.impact !== params.impact) return false;
+        return true;
+      });
+      return { code: 0, data: { items, total: items.length } };
+    },
+  );
+  mocks.listProjects.mockImplementation(async () => ({
+    code: 0,
+    data: { items: PROJECTS, total: PROJECTS.length },
+  }));
+  mocks.listUsers.mockResolvedValue({
+    code: 0,
+    data: {
+      items: [
+        { id: 1, name: '张三', username: 'zhangsan' },
+        { id: 2, name: '李四', username: 'lisi' },
+      ],
+      total: 2,
+    },
+  });
+  mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
+    data:
+      dictType === 'module_pm_risk_category'
+        ? [
+            { dict_value: 'schedule', dict_label: '进度', list_class: 'primary' },
+            {
+              dict_value: 'compliance',
+              dict_label: '合规',
+              list_class: 'danger',
+            },
+          ]
+        : dictType === 'module_pm_risk_status'
+          ? [
+              {
+                dict_value: 'identified',
+                dict_label: '已识别',
+                list_class: 'info',
+              },
+              {
+                dict_value: 'mitigating',
+                dict_label: '缓解中',
+                list_class: 'warning',
+              },
+            ]
+          : [],
+  }));
+  // 字典缓存是模块级且**没有 TTL** ⇒ 不清的话前一个用例的空结果会毒化后一个
+  clearDictOptionsCache();
+}
+
+async function renderList(props?: { projectId?: number }) {
+  return render(<RiskListView {...props} />);
+}
+
+/** 当前表格里的**数据行**（antd 的表头行不算） */
+function dataRows(): HTMLElement[] {
+  return Array.from(
+    document.querySelectorAll('.ant-table-tbody tr.ant-table-row'),
+  );
+}
+
+/** 在搜索框里填一个关键词（antd 受控输入 ⇒ 得走原生 setter） */
+async function typeKeyword(
+  input: HTMLInputElement,
+  text: string,
+): Promise<void> {
+  const setter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    'value',
+  )?.set;
+  setter?.call(input, text);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/**
+ * **表格**的请求参数（最近一次）。
+ *
+ * ⚠️ `listRisks` 被调了两次：一次是热力图的全量侧载（`page_size` = 100），
+ *    一次是表格的请求（`page_size` = 10）⇒ 只认后者。
+ */
+function lastRequest(): Record<string, unknown> {
+  const calls = mocks.listRisks.mock.calls.filter(
+    (call) => (call[0] as { page_size?: number })?.page_size === 10,
+  );
+  return (calls[calls.length - 1]?.[0] ?? {}) as Record<string, unknown>;
+}
+
+/** 在筛选面板的某个下拉里选一个候选（面板在 portal 里 ⇒ 按文案找选项） */
+async function pickFilterOption(
+  fieldTestId: string,
+  optionText: string,
+): Promise<void> {
+  const combo = document.querySelector(
+    `[data-testid="${fieldTestId}"] input[role="combobox"]`,
+  );
+  expect(combo, `筛选面板里没有 ${fieldTestId} 的下拉`).toBeTruthy();
+  combo?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  await vi.waitFor(() => {
+    expect(document.querySelector('.ant-select-dropdown')).toBeTruthy();
+  });
+
+  const dropdown = document.querySelector('.ant-select-dropdown');
+  const option = Array.from(
+    dropdown?.querySelectorAll('.ant-select-item-option') ?? [],
+  ).find((item) => item.textContent?.trim() === optionText);
+  expect(option, `下拉里没有「${optionText}」`).toBeTruthy();
+  option?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+}
+
+describe('RiskListView 的工具栏', () => {
+  it('有搜索框、查询、筛选；ProTable 自带的查询表单不见了', async () => {
+    setup();
+    const { getByTestId } = await renderList();
+
+    await expect.element(getByTestId('risk-search-input')).toBeVisible();
+    await expect.element(getByTestId('risk-query-button')).toBeVisible();
+    await expect.element(getByTestId('risk-filter-button')).toBeVisible();
+
+    // ⚠️ 查询表单（ProTable 自带的那一整块）不该在了
+    expect(document.querySelector('.ant-pro-query-filter')).toBeNull();
+  });
+
+  it('「新增」按钮仍在工具栏的右侧，权限判断没变', async () => {
+    setup();
+    const { getByTestId, getByText } = await renderList();
+
+    const createButton = getByText('新增').element();
+    const search = getByTestId('risk-search-input').element();
+
+    // 两者在**同一行**（ProTable 工具栏行的右半边）⇒ 找共同的祖先
+    const row = search.closest('.ant-pro-table-list-toolbar-right');
+    expect(row, '表格上方没有工具栏行的右半边').toBeTruthy();
+    expect(row?.contains(createButton)).toBe(true);
+
+    // 「新增」在搜索框**之后**（= 右侧）
+    expect(
+      Boolean(
+        search.compareDocumentPosition(createButton) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+  });
+
+  it('打字不发请求；点「查询」后才发，且带上 title', async () => {
+    setup();
+    const { getByTestId } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+    const callsBefore = mocks.listRisks.mock.calls.length;
+
+    const input = getByTestId('risk-search-input').element() as HTMLInputElement;
+    await typeKeyword(input, '交付延期');
+
+    // ⚠️ 打字过程中**不**生效（还没点「查询」）⇒ 一个请求都不该多
+    expect(mocks.listRisks.mock.calls.length).toBe(callsBefore);
+
+    await getByTestId('risk-query-button').click();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(1);
+    });
+    expect(dataRows()[0].textContent).toContain('第三方接口交付延期');
+    // 参数名照后端 API（`RiskListParams.title`）
+    expect(lastRequest().title).toBe('交付延期');
+  });
+
+  it('搜索框的「×」立刻清掉已生效的关键词', async () => {
+    setup();
+    const { getByTestId } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+
+    const input = getByTestId('risk-search-input').element() as HTMLInputElement;
+    await typeKeyword(input, '交付延期');
+    await getByTestId('risk-query-button').click();
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(1);
+    });
+
+    // ⚠️ antd 的清除按钮有值时才可见；用 class 定位（aria-label 是本地化的）
+    const clearIcon = document.querySelector('.ant-input-clear-icon');
+    expect(clearIcon, '搜索框没有清除按钮').toBeTruthy();
+    clearIcon?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    // **立刻**恢复全部（不只是清空输入框）
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+    expect(lastRequest().title).toBeUndefined();
+  });
+
+  it('筛选面板：选分类点「确定」才带上 category_code', async () => {
+    setup();
+    const { getByTestId } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+
+    await getByTestId('risk-filter-button').click();
+    await expect.element(getByTestId('risk-filter-category')).toBeVisible();
+
+    await pickFilterOption('risk-filter-category', '合规');
+
+    // ⚠️ 还没点「确定」⇒ 请求参数里**不该**有 category_code
+    expect(lastRequest().category_code).toBeUndefined();
+
+    await getByTestId('risk-filter-apply').click();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(1);
+    });
+    expect(dataRows()[0].textContent).toContain('合规审计不通过');
+    expect(lastRequest().category_code).toBe('compliance');
+  });
+
+  it('筛选面板：选「所属项目」点「确定」才带上 project_id', async () => {
+    setup();
+    const { getByTestId } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+
+    await getByTestId('risk-filter-button').click();
+    await pickFilterOption('risk-filter-project', 'AIPM 扩展项目');
+
+    expect(lastRequest().project_id).toBeUndefined();
+
+    await getByTestId('risk-filter-apply').click();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(1);
+    });
+    expect(dataRows()[0].textContent).toContain('合规审计不通过');
+    expect(lastRequest().project_id).toBe(2);
+  });
+
+  it('⚠️ 页签限定的 project_id 不许丢（丢了会显示全部项目的风险）', async () => {
+    setup();
+    const { getByTestId } = await renderList({ projectId: 7 });
+
+    // ⚠️ 假后端按 project_id 过滤 ⇒ 项目 7 名下**没有**风险 ⇒ 表格是空的
+    //    （这本身就是「页签限定生效了」的证据：丢了 project_id 就会是 2 行）
+    await vi.waitFor(() => {
+      expect(lastRequest().project_id).toBe(7);
+    });
+    expect(dataRows().length).toBe(0);
+  });
+
+  it('⚠️ 页签限定的 project_id 不许被筛选面板顶掉', async () => {
+    setup();
+    const { getByTestId } = await renderList({ projectId: 7 });
+
+    await vi.waitFor(() => {
+      expect(lastRequest().project_id).toBe(7);
+    });
+
+    await getByTestId('risk-filter-button').click();
+    await pickFilterOption('risk-filter-project', 'AIPM 扩展项目');
+    await getByTestId('risk-filter-apply').click();
+
+    // ⚠️ 页签限定**优先** ⇒ 请求里仍然是 7（不是筛选面板选的 2）
+    await vi.waitFor(() => {
+      expect(lastRequest().project_id).toBe(7);
+    });
+  });
+
+  it('⚠️ 热力图格子的过滤不许丢（probability / impact）', async () => {
+    setup();
+    await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+
+    // 点「概率 3 × 影响 5」那一格
+    const cell = document.querySelector('[data-risk-cell="3-5"]');
+    expect(cell, '热力图上没有 3-5 那一格').toBeTruthy();
+    cell?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(1);
+    });
+    expect(lastRequest().probability).toBe(3);
+    expect(lastRequest().impact).toBe(5);
+  });
+});
