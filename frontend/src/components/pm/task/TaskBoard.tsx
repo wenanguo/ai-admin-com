@@ -228,12 +228,18 @@ export function TaskBoard({
               页面就会多出一条外层滚动条）。
             - `display: flex` + `flexDirection: column` ⇒ 看板列区（`flex-1`）
               能像以前那样「吃满剩余高度、自己在列内滚」。
+
+            ⚠️ **`overflow: auto`**（issue #306）：
+              列多/卡片多时列区会**比 body 高** ⇒ 不给滚动容器就会把
+              卡片撑破 ⇒ **整页多出一条滚动条**（人 2026-12-05 反馈的同类问题）。
+              ⇒ 让溢出**留在卡片里滚**，页面自己不滚。
           */
           display: 'flex',
           flexDirection: 'column',
           gap: 16,
           flex: 1,
           minHeight: 0,
+          overflow: 'auto',
         },
       }}
     >
@@ -252,7 +258,14 @@ export function TaskBoard({
       ) : (
         <Row gutter={[16, 16]} className="min-h-0 flex-1">
           {columns.map((column) => (
-            <Col key={column.status} xs={24} sm={12} lg={8} xl={4}>
+            /*
+              ⚠️ **`h-full`**（issue #306）：
+              列的高度得**由行决定**，不能由**卡片内容**决定 ——
+              否则某一列卡片一多，列就长高 ⇒ 把卡片撑破 ⇒ **整页多一条滚动条**。
+              ⚠️ `h-full` = `height: 100%` ⇒ 相对**行**的高度（行的高度是确定的：
+              卡片高度写死 ⇒ body 吃掉剩下的 ⇒ 行拿到确定的 `flex-1` 高度）。
+            */
+            <Col key={column.status} xs={24} sm={12} lg={8} xl={4} className="h-full">
               <div
                 data-column={column.status}
                 onDragOver={handleDragOver}
