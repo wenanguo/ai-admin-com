@@ -47,29 +47,53 @@ function occupied(element: HTMLElement): number {
 }
 
 /**
- * 视图容器**下面**还占着多少高度（页脚等兄弟节点）。
+ * 一个元素**下面**还占着的高度（它的下内边距 + 下边框）。
+ *
+ * ⚠️ **为什么也要算它**（issue #306）：
+ *    视图容器**上面**的那些祖先 —— 项目详情页里 antd `Card` 的 body
+ *    （下内边距 24px）与 `Card` 自己（下边框 1px）—— 它们的**下内边距/下边框**
+ *    也是排在视图容器**下面**的。
+ *    ⚠️ 漏掉它 ⇒ 可用高度算多了（实测多 25px）⇒ 视图容器比它能放下的更高
+ *    ⇒ 内容溢出 ⇒ 页面多出一条滚动条 **且** 内层白卡溢出外层白卡。
+ */
+function bottomChrome(element: HTMLElement): number {
+  const style = window.getComputedStyle(element);
+  const paddingBottom = Number.parseFloat(style.paddingBottom) || 0;
+  const borderBottom = Number.parseFloat(style.borderBottomWidth) || 0;
+  return paddingBottom + borderBottom;
+}
+
+/** 元素**后面**的兄弟节点占的总高度（页脚等）。 */
+function followingSiblings(element: HTMLElement): number {
+  let total = 0;
+  let sibling = element.nextElementSibling as HTMLElement | null;
+  while (sibling) {
+    total += occupied(sibling);
+    sibling = sibling.nextElementSibling as HTMLElement | null;
+  }
+  return total;
+}
+
+/**
+ * 视图容器**下面**还占着多少高度（页脚等兄弟节点 + 祖先的下内边距/下边框）。
  *
  * ⚠️ app shell 的页脚是内容区里页面的**兄弟节点** ⇒ 不减掉它，
  *    内容区就会多出一条滚动条（页面自己滚了）。
+ *
+ * ⚠️ **祖先的下内边距/下边框也要减**（issue #306）—— 见 {@link bottomChrome}。
  */
 function spaceBelow(element: HTMLElement, scrollParent: HTMLElement): number {
   let total = 0;
   let node: HTMLElement = element;
   while (node.parentElement && node.parentElement !== scrollParent) {
-    let sibling = node.nextElementSibling as HTMLElement | null;
-    while (sibling) {
-      total += occupied(sibling);
-      sibling = sibling.nextElementSibling as HTMLElement | null;
-    }
+    total += followingSiblings(node);
     node = node.parentElement;
+    // ⚠️ 这一层的**下内边距 / 下边框**也排在视图容器**下面**
+    total += bottomChrome(node);
   }
   // ⚠️ node 现在是内容区的**直接子元素** ⇒ 它的后续兄弟（页脚）也要算
   //    （漏了这一段 ⇒ 页面比可用高度高 ⇒ 内容区多出一条滚动条）
-  let sibling = node.nextElementSibling as HTMLElement | null;
-  while (sibling) {
-    total += occupied(sibling);
-    sibling = sibling.nextElementSibling as HTMLElement | null;
-  }
+  total += followingSiblings(node);
   return total;
 }
 

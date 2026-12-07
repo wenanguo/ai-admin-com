@@ -109,4 +109,42 @@ describe('useContentHeight', () => {
     // 没有可滚祖先 ⇒ 保持下限 100
     await expect.poll(() => latest).toBe(100);
   });
+
+  /**
+   * **祖先的下内边距 / 下边框也要减掉**（issue #306）。
+   *
+   * 项目详情页里，视图容器上面还套着 antd `Card` 的 body（下内边距 24px）
+   * 与 `Card` 自己（下边框 1px）⇒ 它们排在视图容器**下面**
+   * ⇒ 漏掉 ⇒ 可用高度算多了 25px ⇒ 内容比容器高 ⇒ 页面多出一条滚动条。
+   */
+  it('祖先的下内边距 / 下边框也会被减掉', async () => {
+    const parent = document.createElement('div');
+    parent.style.overflowY = 'auto';
+    parent.style.height = '800px';
+    parent.style.position = 'relative';
+
+    // 中间层：下内边距 24 + 下边框 1
+    const middle = document.createElement('div');
+    middle.style.paddingBottom = '24px';
+    middle.style.borderBottom = '1px solid #000';
+    parent.appendChild(middle);
+
+    const mount = document.createElement('div');
+    middle.appendChild(mount);
+    document.body.appendChild(parent);
+
+    let latest = 0;
+    await render(
+      <Probe
+        onHeight={(h) => {
+          latest = h;
+        }}
+      />,
+      { container: mount },
+    );
+
+    // 800 - 24（下内边距）- 1（下边框）= 775
+    await expect.poll(() => latest).toBe(775);
+    parent.remove();
+  });
 });
