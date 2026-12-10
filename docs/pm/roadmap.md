@@ -827,6 +827,36 @@
 - **必须保留**（人只说了不要分组）：label 右对齐 · 控件铺满 · 96px label 宽 · 8 处长 label 缩短 · 数值限宽 160 · 里程碑「规则状态」改名
 - ⚠️ **不许**：改字段顺序 · 增删字段 · 改 `rules` · 改底部按钮居中 · 改弹窗宽度 920 · 改两列栅格 · **删其它测试**。
 
+## v2.13 · 表单控件配色线
+
+### G24 · 表单控件去掉灰底（antd 全局 variant → outlined）　`v2.13 · 表单控件配色`（milestone #33）　**状态：🟢 已开单（2026-12-10 · 人拍板「批」+ 方案甲）**
+
+- **due**：2026-12-12
+- **人 2026-12-10 的原话**：「现在录入框背景是灰色的，我不需要这个灰色，跟界面颜色一致就行」
+- **人拍板**：方案 **甲（全局改）** —— `variant: 'filled'` → `'outlined'`
+
+| # | 需求 | 规模 | 风险 | 状态 |
+| -- | ---- | ---- | ---- | ---- |
+| #322 | **表单控件去掉灰底**（antd 全局 `variant: filled → outlined`） | 小 | 中 | 🟢 **ready** |
+
+- **⭐ 根因（一行配置，实测定位）**：`frontend/config/config.ts:172-176` 的 `antd.variant: 'filled'`
+  ⇒ ⇒ antd 6 的 `filled` 变体背景 = **`colorFillTertiary`** = **`rgba(0,0,0,0.04)`（灰）**
+- **实测（computed backgroundColor）**：
+  | 控件 | class | 背景 |
+  | ---- | ----- | ---- |
+  | Select | `ant-select-filled` | `rgba(0,0,0,0.04)` **灰** |
+  | DatePicker | `ant-picker-filled` | **灰** |
+  | InputNumber | `ant-input-number` | **灰** |
+  | 搜索框（带 prefix） | `ant-input-affix-wrapper` | **灰**（focus 时才变白） |
+  | 纯 Text | `ant-input` | 透明（白，由容器提供） |
+  ⇒ ⇒ **不是某个组件写错，是全局配置** ⇒ ⇒ **全站**输入框/下拉/日期/数字框都灰
+- **方案甲的影响面（= 全部代价）**：
+  - 四个工具栏的搜索框 · 四个弹窗里的控件（Select 30 · DatePicker 11 · Digit 5 · Text 10）· 表格里的筛选下拉 · 其它页面的输入框
+  - **非表单控件不变** ⇒ ⇒ `variant` 只作用于表单类控件
+  - ⚠️ **两个视觉变化**：① **多了浅灰边框**（filled 无边框）② 焦点态从「白底突变」变成 antd 标准的「**边框高亮**」
+- ⚠️ **不许**改 `config.ts` 里 `variant` 以外的东西 · **不许用局部 CSS 覆盖假装修好** · 改筛选语义 / #246 搜索筛选 / #282 切换器位置。
+- ⚠️ **实现方改完要先把界面跑起来给人看**（本地 `npm start`）再合。
+
 ## 变更记录
 
 | 日期 | 变更 |
@@ -881,4 +911,5 @@
 | 2026-12-10 | **v2.11 收工**（milestone #31 归档 · #312 已关 · PR #314 `25f8411`）⇒ 抽出**共用布局组件** `ModalFormLayout.tsx`（`MODAL_FORM_LABEL_COL` = `flex:'96px'` + `textAlign:'right'` · `MODAL_FORM_WRAPPER_COL` = `flex:'auto'` · 数值宽 160 · `ModalFormSection` 分区组件）⇒ **四个弹窗统一用它**（⇒ 「四个一致」有结构保障）⇒ **12 个分区**（任务 3 组 · 项目 3 组 · 里程碑 2 组 · 风险 3 组，与 issue 分组方案一致）· 8 处长 label 已缩短 · 里程碑只读那个改名「**规则状态**」⇒ ⚠️ **`rules` 零改动**（0 行）· **PM 独立验收**：前端单测 **77 文件 / 611 用例**全过 · **Playwright 真浏览器 190 passed**（本地与 CI 一致）⇒ ⇒ **顺带合了 Dependabot #311**（`setup-node` 7.1.0→7.2.0 · **sha pin 保持正确** · 唯一失败是非必过的 macOS 排队超时） |
 | 2026-12-10 | **v2.12 开单**（人拍板「批」）：milestone #32 + issue #317（去掉四个弹窗的表单分区）⇒ **人 2026-12-10 原话：「不要分组」** ⇒ 对 v2.11（#312，已合并）的「⑤ 加分区」**反悔** ⇒ ⇒ 范围是**纯删除**：11 处用法 + `ModalFormSection` 组件/类型/常量 + `describe('③ 分区')` 那一组测试⇒ ⇒ **字段顺序本来就没挪过**（分区只是加横线）⇒ ⇒ 去掉它**不影响字段位置与语义**；**其余五项效果全部保留**（右对齐/铺满/96px/长 label 缩短/数值限宽/规则状态改名） |
 | 2026-12-10 | **v2.12 收工**（milestone #32 归档 · #317 已关 · PR #319 `18f6830`）⇒ **纯删除**：11 处 `<ModalFormSection>` 用法 + 组件/类型/`MODAL_FORM_SECTION_CLASS` 常量 + `describe('③ 分区')` 那一组测试⇒ ⭐ **守卫的 ② 组断言「反转」**（从「至少两个分区」改成「**一个分区都不许有**」）⇒ ⇒ 不是删掉那条断言，而是让它**钉住「不许再出现分区」**⇒ **保留项逐条仍在**：label 右对齐（`flex:'96px'`+`textAlign:'right'`）· 控件铺满（`flex:'auto'`）· 数值限宽 160 · 8 处长 label 缩短（现 6 处「开始日期/截止日期」）· 里程碑「**规则状态**」改名⇒ **PM 独立验收**：前端单测 **77 文件 / 606 用例**全过（比之前 611 少 5 条 = 删掉的那组）· **Playwright 真浏览器 190 passed**（不变） |
+| 2026-12-10 | **v2.13 开单**（人拍板「批」+ 方案**甲**）：milestone #33 + issue #322（表单控件去掉灰底 · antd 全局 `variant: filled → outlined`）⇒ **⭐ 根因一行**：`frontend/config/config.ts:172-176` 的 `antd.variant: 'filled'` ⇒ antd 6 的 filled 背景 = `colorFillTertiary` = `rgba(0,0,0,0.04)`（灰）⇒ **实测** Select `ant-select-filled` / DatePicker `ant-picker-filled` / InputNumber / 带 prefix 的搜索框 **全是灰** ⇒ ⇒ **不是组件写错，是全局配置** ⇒ ⇒ **全站**都灰⇒ ⇒ **人选甲（全局改）** ⇒ 影响：四个工具栏搜索框 · 四个弹窗的控件 · 表格筛选下拉 · 其它页面输入框（非表单控件不变）；⚠️ **多了边框** + 焦点态变「边框高亮」 ⇒ ⇒ **改完要给人看**再合 |
 | 2026-12-04 | **v2.8 收工**（milestone #28 归档 · #288 已关 · PR #290 `4b416a8`）⇒ **PM 独立验收**：① `deploy.yml` 已从 `.github/workflows/` 消失（**12 个其它 workflow 完好**）② 新守卫 `deploy-gone.static.cjs` **20 项全过** ③ **⭐ 守卫确实会红**（把 `deploy.yml` 放回 main 上跑 ⇒ 报 3 项失败：「它又回来了」+ cname + all-blocks）④ 必过 5 个 context **全绿**（`build` 来自 coverage CI） |

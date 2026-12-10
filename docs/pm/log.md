@@ -2310,3 +2310,44 @@
   - ⇒ ⇒ **代价**：一个 PR 的往返 + 一次额外的开单/派活/合并（约半小时）
   - ⇒ ⇒ **下次的做法**：**「美化」类需求里，PM 主动加的项应当单独成条**（或明确问一句「要不要」），
     ⇒ ⇒ **别把自己的偏好与人明确提的需求混在一个 PR 里** ⇒ ⇒ 否则反悔时只能整条回退。
+
+### 2026-12-10 · **v2.13 开单**（milestone #33 · issue #322）
+
+- **人 2026-12-10 的原话**：
+  > 现在录入框背景是灰色的，我不需要这个灰色，跟界面颜色一致就行
+- **人拍板**：**方案甲（全局改）** + 「批」⇒ ⇒ 建单。
+
+- **开单**：
+  | # | 需求 | 规模 | 风险 |
+  | -- | ---- | ---- | ---- |
+  | #322 | 表单控件去掉灰底（antd 全局 `variant: filled → outlined`） | 小 | 中 |
+  - milestone **#33 `v2.13 · 表单控件配色`**（due 2026-12-12）· 标签 `agent-task` + `ready`
+
+- **⭐ 根因（一行配置 + 实测定位，不是猜）**：
+  - `frontend/config/config.ts:172-176` ⇒ **`antd.variant: 'filled'`**
+  - antd 6 的 `filled` 变体背景 = **`token.colorFillTertiary`** = **`rgba(0,0,0,0.04)`（灰）**
+  - **实测（Playwright 量 computed `backgroundColor`）**：
+    | 控件 | class | 背景 |
+    | ---- | ----- | ---- |
+    | Select | `ant-select ant-select-filled` | **灰** |
+    | DatePicker | `ant-picker ant-picker-filled` | **灰** |
+    | InputNumber | `ant-input-number` | **灰** |
+    | 搜索框（带 prefix） | `ant-input-affix-wrapper` | **灰**（focus 时才变白） |
+    | 纯 Text（无 affix） | `ant-input` | 透明（白，由容器提供） |
+  - ⇒ ⇒ **不是某个组件写错了** ⇒ ⇒ 是**全局配置** ⇒ ⇒ **全站**的输入框/下拉/日期/数字框都是灰的
+
+- **两个方案（人选了甲）**：
+  | | 做法 | 影响面 |
+  | - | ---- | ------ |
+  | **甲（人选）** | `variant: 'filled'` → `'outlined'` | ⭐ **全站**所有 antd 表单控件 |
+  | 乙 | 保留全局 `filled`，只给录入类单配 `variant: 'outlined'`（`input`/`select`/`datePicker`/…） | 只改录入类 |
+  - ⇒ ⇒ **乙可行**（已查 `config-provider/context.d.ts:207-265`：各组件 Config 类型**都含 `variant`**；
+    且 `useVariants.js` 的合并顺序是 **component > global** ⇒ per-component 能压过全局）
+
+- **⚠️ 甲的两个视觉变化**（写进 issue 了）：
+  1. **多了浅灰边框**（filled 是无边框 + 灰底；outlined 是有边框 + 白底）⇒ ⇒ 密集表单里会显得「框更多」
+  2. 焦点态从「白底突变」变成 antd 标准的「**边框高亮**」
+  ⇒ ⇒ **所以 issue 里要求：实现方改完先把界面跑起来给 PM 看一眼再合**
+
+- **验收里的关键断言**：用 **computed `backgroundColor`**（不是看类名）⇒ 且断言「不再出现 `ant-*-filled`」
+  ⇒ ⇒ 因为 antd 6 的 class 不足以判灰（`ant-input` 自己是 transparent，灰在 wrapper 上）
