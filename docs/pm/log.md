@@ -2220,3 +2220,33 @@
   | 4 | 底部按钮是**居中**的（antd 默认右对齐） | 人拍板**不动**（属审美） |
   | 5 | 数值字段铺满后**一条很宽的数字框** | **限宽** ~160px（任务的预估/实际工时 · 里程碑的显示排序 · 风险的概率/影响） |
   | 6 | **里程碑弹窗里两个 label 都叫「状态」**（`MilestoneModalForm.tsx:240` 只读展示规则引擎状态 · `:261` 可编辑的 `status_code` 下拉） | 只读那个改名「**规则状态**」 |
+
+### 2026-12-10 · **v2.11 收工**（milestone #31 · issue #312 · PR #314 `25f8411`）
+
+- **落了什么**：抽出**共用布局组件** `frontend/src/components/pm/ModalFormLayout.tsx`，四个弹窗统一用它：
+  | 导出 | 内容 |
+  | ---- | ---- |
+  | `MODAL_FORM_LABEL_COL` | `{ flex: '96px', style: { textAlign: 'right' } }` ⇒ **label 右对齐** |
+  | `MODAL_FORM_WRAPPER_COL` | `{ flex: 'auto' }` ⇒ **控件铺满**自己那一格 |
+  | `MODAL_FORM_NUMERIC_WIDTH` | `160` ⇒ **数值字段限宽** |
+  | `ModalFormSection` | 分区标题组件（标题 + 横线）⇒ **四个弹窗同一套做法** |
+
+- **PM 的独立验收**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | 四个弹窗都用共用布局 | ✅ `Task` / `Project` / `Milestone` / `Risk` 四个都引 `MODAL_FORM_LABEL_COL` |
+  | **`rules` 零改动** | ✅ diff 里 `rules=` **0 行**（字段校验一字未动） |
+  | 分区覆盖 | ✅ **12 个分区**（任务 3 · 项目 3 · 里程碑 2 · 风险 3）与 issue 的分组方案一致 |
+  | 文案 | ✅ 8 处长 label 已缩短 · 里程碑只读那个改名「**规则状态**」（两个不再同名） |
+  | 前端单测 | ✅ **77 文件 / 611 用例**全过 |
+  | **Playwright 真浏览器**（★ `npm run e2e`，含 build） | ✅ **190 passed**（本地与 CI 一致） |
+
+- **⚠️ 一条「改文案 ⇒ 既有测试失配」的实况**（issue 里预告过）：
+  - 改了 label 文案后，**按文案定位**的既有 e2e 红了：`pm-milestone-…新增提交 project_id 与 status_code` · `pm-project-…新增项目提交的是后端的线上码`
+    ⇒ ⇒ 症状是 `locator.click` **超时 30 秒**（不是断言不匹配 ⇒ ⇒ 报错信息完全不指向真因 ⇒ ⇒ **难查**）
+  - ⇒ ⇒ **必须同步更新那些断言**（issue 的验收标准 7 已写「不许删测试」）⇒ ⇒ 实现者照做了 ⇒ ⇒ CI 转绿
+  - ⇒ ⇒ **教训**：改**可见文案** ⇒ ⇒ 要先 grep 哪些测试按**文案**定位 ⇒ ⇒ 否则报错会指向「点不到」而不是「文案变了」
+
+- **顺带合了 Dependabot 的 #311**（`setup-node` 7.1.0 → 7.2.0，8 个 workflow）：
+  - ✅ **sha pin 保持正确**（`@949feb24… # v7.1.0` → `@8fccf15… # v7.2.0`）⇒ ⇒ 没破坏仓里的锁 sha 规矩
+  - 唯一失败是**非必过**的 `build (24, macOS-latest)`（macOS runner 排队 15 分钟的老坑）⇒ ⇒ 按 2026-12-03 写进 `docs/pm/README.md` 的口径**不卡合并**
