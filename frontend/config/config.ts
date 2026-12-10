@@ -172,7 +172,19 @@ const config: ReturnType<typeof defineConfig> = {
   antd: {
     appConfig: {},
     configProvider: {
-      variant: 'filled',
+      /**
+       * 录入类控件（输入框 / 下拉 / 日期 / 数字框）的变体。
+       *
+       * ⚠️ **为什么是 outlined（issue #322）**：
+       * `filled` 变体的背景是 `token.colorFillTertiary`（= `rgba(0,0,0,0.04)`），
+       * 也就是人说的「录入框背景是灰色的」⇒ 全站的输入框/下拉/日期都是灰底。
+       * `outlined` 变体没有底色（背景透明 ⇒ 跟所在卡片同色）+ 一圈浅灰边框。
+       *
+       * ⇒ 这是**全局**配置 ⇒ 全站录入控件一次改齐；
+       * ⇒ **组件级 `variant` 优先于全局**（antd 的 `useVariants` 合并顺序），
+       *   所以业务组件里不要再单独写 `variant="filled"`（那会把灰底带回来）。
+       */
+      variant: 'outlined',
       theme: {
         token: {
           fontFamily: 'AlibabaSans, sans-serif',

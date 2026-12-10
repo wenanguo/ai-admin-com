@@ -83,7 +83,9 @@ const SalesCard = ({
             <RangePicker
               value={rangePickerValue}
               onChange={handleRangePickerChange}
-              variant="filled"
+              // ⚠️ **不要写 `variant="filled"`**（issue #322）：
+              // 组件级的 `variant` 优先于 `config.ts` 的全局配置
+              // ⇒ 写死了就会把灰底（colorFillTertiary）带回来。
               style={{
                 width: 256,
               }}
