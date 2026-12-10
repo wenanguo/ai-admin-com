@@ -389,8 +389,8 @@ test.describe('里程碑管理页', () => {
     await modalFormItem(page, '里程碑名称').locator('input').fill('E2E 里程碑');
 
     // 计划区间:两个日期都选今天(提交时序列化成 YYYY-MM-DD 字符串)
-    await pickToday(page, '计划开始日期');
-    await pickToday(page, '计划截止日期');
+    await pickToday(page, '开始日期');
+    await pickToday(page, '截止日期');
 
     // 状态:字典下拉,提交 dict_value
     await pickInModal(page, '状态', '进行中');

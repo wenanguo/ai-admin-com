@@ -7,6 +7,7 @@ import {
 } from '@ant-design/pro-components';
 import type React from 'react';
 import ModalFormSection, {
+  MODAL_FORM_DATE_PICKER_STYLE,
   MODAL_FORM_LABEL_COL,
   MODAL_FORM_WRAPPER_COL,
 } from '@/components/pm/ModalFormLayout';
@@ -196,11 +197,13 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         name="start_date"
         label="开始日期"
         rules={[{ required: true, message: '请选择计划开始日期' }]}
+        fieldProps={{ style: MODAL_FORM_DATE_PICKER_STYLE }}
       />
       <ProFormDatePicker
         name="due_date"
         label="截止日期"
         rules={[{ required: true, message: '请选择计划截止日期' }]}
+        fieldProps={{ style: MODAL_FORM_DATE_PICKER_STYLE }}
       />
       {/* 分区：补充（issue #312） */}
       <ModalFormSection title="补充" />

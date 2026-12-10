@@ -9,6 +9,7 @@ import {
 } from '@ant-design/pro-components';
 import type React from 'react';
 import ModalFormSection, {
+  MODAL_FORM_DATE_PICKER_STYLE,
   MODAL_FORM_LABEL_COL,
   MODAL_FORM_NUMERIC_WIDTH,
   MODAL_FORM_WRAPPER_COL,
@@ -360,13 +361,13 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
       <ProFormDatePicker
         name="due_date"
         label="缓解截止"
-        fieldProps={{ placeholder: '缓解截止日期' }}
+        fieldProps={{ placeholder: '缓解截止日期', style: MODAL_FORM_DATE_PICKER_STYLE }}
       />
       {/* 升级触发时间是 datetime(后端是 DateTime 列) */}
       <ProFormDateTimePicker
         name="trigger_date"
         label="升级触发"
-        fieldProps={{ placeholder: '升级触发时间' }}
+        fieldProps={{ placeholder: '升级触发时间', style: MODAL_FORM_DATE_PICKER_STYLE }}
       />
     </ModalForm>
   );

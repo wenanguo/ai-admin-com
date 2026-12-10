@@ -44,6 +44,16 @@ export const MODAL_FORM_WRAPPER_COL = { flex: 'auto' } as const;
  */
 export const MODAL_FORM_NUMERIC_WIDTH = 160;
 
+/**
+ * **日期框要铺满自己那一格**（四个弹窗共用）。
+ *
+ * ⚠️ antd 的日期框默认是**自适应宽**（不像输入框/下拉那样默认 100%）
+ * ⇒ 不显式给宽度，它只占一百多像素，右边空一大截
+ * ⇒ 跟旁边的输入框排在一起时**参差得很**（实测：149px vs 332px）。
+ * ⇒ 这里显式给 `100%`（= 自己那一格的全部宽度）。
+ */
+export const MODAL_FORM_DATE_PICKER_STYLE = { width: '100%' } as const;
+
 /** 分区标题的 class（e2e / 静态守卫靠它定位「分区标题」）。 */
 export const MODAL_FORM_SECTION_CLASS = 'pm-modal-form-section';
 

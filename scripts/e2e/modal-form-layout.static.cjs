@@ -1,0 +1,300 @@
+/**
+ * 四个业务弹窗的**表单布局**验收断言（issue #312）—— **静态断言**
+ * （不装任何东西、不联网、不需要浏览器）。
+ *
+ * ## 为什么要有它
+ *
+ * 这次改的是**四个弹窗（任务 / 项目 / 里程碑 / 风险）**的表单布局。
+ * 这些改动全是**结构性的**：
+ *
+ * - 把 `labelCol={{span:5}}` / `wrapperCol={{span:19}}` 换成共享的常量
+ *   ⇒ 改回去**不会有编译错误**，只会有体验回退（label 不右对齐、控件不铺满）；
+ * - 把过长的 label 改短 ⇒ 改回去也没人拦得住；
+ * - 把里程碑只读那一项改名 ⇒ 改回去就又是两个「状态」同名。
+ *
+ * ⇒ 光靠「肉眼看截图」守不住 ⇒ 用一个脚本钉死**结构**。
+ *
+ * ## 与浏览器模式单测的分工
+ *
+ * - **本脚本（静态）**：钉**结构**——四个弹窗的布局参数**必须来自同一个文件**
+ *   （不许各写各的 ⇒ 「四个一致」是结构保证）、旧文案不许回来、
+ *   `rules` 文案一字不许动、不许动的那些不许动。
+ * - **`frontend/src/components/pm/modalFormLayout.test.tsx`（浏览器模式）**：
+ *   钉**量出来的效果**——`getComputedStyle` 的 `text-align`、
+ *   `getBoundingClientRect()` 的宽度（控件铺满 / 数值限宽）。
+ *
+ * ⚠️ 本脚本**不许删断言**（要改就改）。
+ *
+ * 用法：
+ *   node scripts/e2e/modal-form-layout.static.cjs
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+
+/** 仓根（脚本在 `<root>/scripts/e2e/`）。 */
+const ROOT = path.resolve(__dirname, '..', '..');
+
+/** 共享的布局定义（四个弹窗的唯一布局来源）。 */
+const LAYOUT_FILE = 'frontend/src/components/pm/ModalFormLayout.tsx';
+
+/** 四个弹窗（顺序 = 报告里的顺序）。 */
+const MODALS = [
+  { key: '任务', file: 'frontend/src/components/pm/task/TaskModalForm.tsx' },
+  {
+    key: '项目',
+    file: 'frontend/src/components/pm/project/ProjectModalForm.tsx',
+  },
+  {
+    key: '里程碑',
+    file: 'frontend/src/components/pm/milestone/MilestoneModalForm.tsx',
+  },
+  { key: '风险', file: 'frontend/src/components/pm/risk/RiskModalForm.tsx' },
+];
+
+const failures = [];
+let passed = 0;
+
+/** 断言：条件为真。 */
+function check(label, ok, detail) {
+  if (ok) {
+    passed += 1;
+    console.log(`  ✓ ${label}`);
+    return;
+  }
+  failures.push(detail ? `${label} —— ${detail}` : label);
+  console.log(`  ✗ ${label}${detail ? ` —— ${detail}` : ''}`);
+}
+
+/** 读文件（不存在 ⇒ 抛错，由顶层统一报错退出）。 */
+function read(rel) {
+  return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+}
+
+/**
+ * 去掉注释（块注释 + 行注释）。
+ *
+ * ⚠️ **为什么要去掉注释再断言**：源码里到处是解释性注释
+ *    （比如「规则状态：规则引擎判定的状态」）⇒ 直接 `includes('状态')`
+ *    会把注释里的字当成代码。
+ * ⇒ 只看**真正被渲染出来**的东西。
+ *
+ * ⚠️ 行注释的正则不碰 `://`（`https://` 之类）⇒ 前一个字符是 `:` 就不当注释。
+ */
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
+/** 源码里 `label="xxx"` 的全部取值。 */
+function labelValues(source) {
+  return Array.from(source.matchAll(/label="([^"]*)"/g)).map((m) => m[1]);
+}
+
+/** 源码里 `message: 'xxx'` 的全部取值（校验规则文案）。 */
+function messageValues(source) {
+  return Array.from(source.matchAll(/message:\s*'([^']*)'/g)).map((m) => m[1]);
+}
+
+// ───────────────────── ① 布局参数：四个弹窗共用同一份 ─────────────────────
+console.log('① 布局参数：四个弹窗的 labelCol/wrapperCol 来自同一个文件');
+{
+  const layout = stripComments(read(LAYOUT_FILE));
+
+  check(
+    `${LAYOUT_FILE}：存在（四个弹窗的唯一布局来源）`,
+    layout.includes('MODAL_FORM_LABEL_COL') &&
+      layout.includes('MODAL_FORM_WRAPPER_COL'),
+    '共享的布局文件不见了 ⇒ 四个弹窗只能各写各的 ⇒ 「四个一致」没了保证',
+  );
+  check(
+    'label 列固定 96px（flex: 96px ⇒ antd 解析成 flex: 0 0 96px）',
+    /flex:\s*'96px'/.test(layout),
+    'label 列的宽度不是固定 96px ⇒ 长短 label 的右边线会参差',
+  );
+  check(
+    'label 列右对齐（style.textAlign = right）',
+    /textAlign:\s*'right'/.test(layout),
+    'label 没有钉死右对齐 ⇒ antd 换了默认值就会跑偏',
+  );
+  check(
+    '控件列 flex: auto（吃掉 label 之外的全部宽度）',
+    /flex:\s*'auto'/.test(layout),
+    '控件列不是 flex: auto ⇒ 控件铺不满自己那一格',
+  );
+  check(
+    '数值字段限宽 160px',
+    /MODAL_FORM_NUMERIC_WIDTH\s*=\s*160/.test(layout),
+    '限宽常量不是 160 ⇒ 数值字段的宽度没有单一来源',
+  );
+  check(
+    '日期框铺满自己那一格（width: 100% —— antd 的日期框默认是自适应宽）',
+    /MODAL_FORM_DATE_PICKER_STYLE[\s\S]{0,200}?width:\s*'100%'/.test(layout),
+    '日期框没有显式给 100% ⇒ 它只占一百多像素 ⇒ 跟输入框排在一起参差',
+  );
+
+  for (const { key, file } of MODALS) {
+    const source = stripComments(read(file));
+    check(
+      `${key}弹窗：labelCol={MODAL_FORM_LABEL_COL}`,
+      source.includes('labelCol={MODAL_FORM_LABEL_COL}'),
+      '没用共享的 labelCol ⇒ 这个弹窗的 label 又跟别人不一样了',
+    );
+    check(
+      `${key}弹窗：wrapperCol={MODAL_FORM_WRAPPER_COL}`,
+      source.includes('wrapperCol={MODAL_FORM_WRAPPER_COL}'),
+      '没用共享的 wrapperCol ⇒ 这个弹窗的控件宽度又跟别人不一样了',
+    );
+    check(
+      `${key}弹窗：不再自己写 labelCol/wrapperCol 的内联值`,
+      !/labelCol=\{\{/.test(source) && !/wrapperCol=\{\{/.test(source),
+      '这个弹窗自己写了一份布局参数 ⇒ 四个弹窗又要各写各的了',
+    );
+    check(
+      `${key}弹窗：不再写 labelAlign（antd v6.7+ 的 right 已改名 end，默认就是 end）`,
+      !source.includes('labelAlign'),
+      '还写着 labelAlign ⇒ 右/左对齐变成两处来源 ⇒ 迟早打架',
+    );
+  }
+}
+
+// ───────────────────── ② 分区：四个弹窗都分区，且共用同一个组件 ─────────────────────
+console.log('② 分区：四个弹窗都分区，分区标题走同一个共享组件');
+{
+  for (const { key, file } of MODALS) {
+    const source = stripComments(read(file));
+    const count = (source.match(/<ModalFormSection/g) || []).length;
+    check(
+      `${key}弹窗：至少两个分区（<ModalFormSection × ${count}）`,
+      count >= 2,
+      '这个弹窗没分区 ⇒ 一屏十几行字段，看不出哪块是干什么的',
+    );
+    check(
+      `${key}弹窗：分区标题走共享的 <ModalFormSection（不许各写各的样式）`,
+      source.includes('<ModalFormSection') &&
+        source.includes("from '@/components/pm/ModalFormLayout'"),
+      '分区标题不是共享组件 ⇒ 四个弹窗的分区会长得不一样',
+    );
+  }
+}
+
+// ───────────────────── ③ 过长的 label 已缩短 ─────────────────────
+console.log('③ 长 label：已缩短（旧的文案不许回来）');
+{
+  /** 每个弹窗要有的 label / 不许再有的 label。 */
+  const EXPECT = {
+    任务: { has: ['开始日期', '截止日期'], not: ['计划开始日期', '计划截止日期'] },
+    项目: { has: ['开始日期', '截止日期'], not: ['计划开始日期', '计划截止日期'] },
+    里程碑: {
+      has: ['开始日期', '截止日期'],
+      not: ['计划开始日期', '计划截止日期'],
+    },
+    风险: { has: ['缓解截止', '升级触发'], not: ['缓解措施截止', '升级触发时间'] },
+  };
+
+  for (const { key, file } of MODALS) {
+    const labels = labelValues(stripComments(read(file)));
+    for (const want of EXPECT[key].has) {
+      check(
+        `${key}弹窗：label 有「${want}」`,
+        labels.includes(want),
+        `没有这个 label（现有的：${labels.join(' / ')}）`,
+      );
+    }
+    for (const unwanted of EXPECT[key].not) {
+      check(
+        `${key}弹窗：label 不再有「${unwanted}」`,
+        !labels.includes(unwanted),
+        '旧的长 label 又回来了 ⇒ 跟 96px 的 label 列不匹配',
+      );
+    }
+  }
+}
+
+// ───────────────────── ④ 数值字段限宽 ─────────────────────
+console.log('④ 数值字段：限宽 160px（靠左，不居中）');
+{
+  /** 每个弹窗里要限宽的字段个数。 */
+  const EXPECT = { 任务: 2, 项目: 0, 里程碑: 1, 风险: 2 };
+
+  for (const { key, file } of MODALS) {
+    const source = stripComments(read(file));
+    const count = (source.match(/width=\{MODAL_FORM_NUMERIC_WIDTH\}/g) || []).length;
+    check(
+      `${key}弹窗：限宽字段 ${count} 个（期望 ${EXPECT[key]} 个）`,
+      count === EXPECT[key],
+      '限宽字段的个数对不上 ⇒ 要么漏了，要么多限了一个',
+    );
+  }
+}
+
+// ───────────────────── ⑤ 里程碑的两个「状态」不再同名 ─────────────────────
+console.log('⑤ 里程碑：规则引擎独占的那个叫「规则状态」，可编辑的还叫「状态」');
+{
+  const source = stripComments(
+    read('frontend/src/components/pm/milestone/MilestoneModalForm.tsx'),
+  );
+  const labels = labelValues(source);
+  check(
+    '里程碑弹窗：只读那一项的 label 是「规则状态」',
+    labels.includes('规则状态'),
+    '只读那一项不叫「规则状态」⇒ 跟可编辑的「状态」同名 ⇒ 用户分不清哪个能改',
+  );
+  check(
+    '里程碑弹窗：可编辑的那一项仍然叫「状态」',
+    labels.includes('状态'),
+    '可编辑的那一项不叫「状态」⇒ 字段名/文案被改动了（不该改）',
+  );
+}
+
+// ───────────────────── ⑥ 不许动的东西 ─────────────────────
+console.log('⑥ 不许动的东西：弹窗宽度 / 两列栅格 / 校验规则文案');
+{
+  for (const { key, file } of MODALS) {
+    const source = stripComments(read(file));
+    check(
+      `${key}弹窗：弹窗宽度还是 920`,
+      source.includes('width={920}'),
+      '弹窗宽度被改了（issue 不许改宽度）',
+    );
+    check(
+      `${key}弹窗：还是两列栅格（colProps={{ span: 12 }}）`,
+      source.includes('colProps={{ span: 12 }}'),
+      '两列栅格被改了（issue 不许改列数）',
+    );
+  }
+
+  // 校验规则的文案**一字不动**（label 改了，rules 没改 ⇒ 两边对不上是故意的）
+  for (const key of ['项目', '里程碑']) {
+    const messages = messageValues(
+      stripComments(
+        read(
+          key === '项目'
+            ? 'frontend/src/components/pm/project/ProjectModalForm.tsx'
+            : 'frontend/src/components/pm/milestone/MilestoneModalForm.tsx',
+        ),
+      ),
+    );
+    check(
+      `${key}弹窗：rules 文案「请选择计划开始日期」一字不动`,
+      messages.includes('请选择计划开始日期'),
+      `rules 文案被改了（现有的：${messages.join(' / ')}）`,
+    );
+    check(
+      `${key}弹窗：rules 文案「请选择计划截止日期」一字不动`,
+      messages.includes('请选择计划截止日期'),
+      `rules 文案被改了（现有的：${messages.join(' / ')}）`,
+    );
+  }
+}
+
+// ───────────────────────────── 汇总 ─────────────────────────────
+console.log('');
+if (failures.length > 0) {
+  console.error(
+    `❌ 四个业务弹窗表单布局的验收断言失败：${failures.length} 项（通过 ${passed} 项）`,
+  );
+  for (const f of failures) console.error(`   - ${f}`);
+  process.exit(1);
+}
+console.log(`✅ 四个业务弹窗表单布局的验收断言全部通过（${passed} 项）`);

@@ -757,8 +757,8 @@ test.describe('项目管理列表页', () => {
     await pickInModal(page, '可见性', '公开');
 
     // 计划区间:两个日期都选今天(提交时序列化成 YYYY-MM-DD 字符串)
-    await pickToday(page, '计划开始日期');
-    await pickToday(page, '计划截止日期');
+    await pickToday(page, '开始日期');
+    await pickToday(page, '截止日期');
 
     // 标签:后端存的就是 JSON 数组字符串,表单原样提交
     await modalFormItem(page, '标签')

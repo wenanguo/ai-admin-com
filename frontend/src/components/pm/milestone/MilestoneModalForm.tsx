@@ -11,6 +11,7 @@ import { Col, Tooltip } from 'antd';
 import type React from 'react';
 import { DictTag } from '@/components/pm/DictTag';
 import ModalFormSection, {
+  MODAL_FORM_DATE_PICKER_STYLE,
   MODAL_FORM_LABEL_COL,
   MODAL_FORM_NUMERIC_WIDTH,
   MODAL_FORM_WRAPPER_COL,
@@ -231,11 +232,13 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         name="start_date"
         label="开始日期"
         rules={[{ required: true, message: '请选择计划开始日期' }]}
+        fieldProps={{ style: MODAL_FORM_DATE_PICKER_STYLE }}
       />
       <ProFormDatePicker
         name="due_date"
         label="截止日期"
         rules={[{ required: true, message: '请选择计划截止日期' }]}
+        fieldProps={{ style: MODAL_FORM_DATE_PICKER_STYLE }}
       />
       {ruleEngineStatus ? (
         /*
