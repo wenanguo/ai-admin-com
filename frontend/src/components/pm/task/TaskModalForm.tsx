@@ -12,6 +12,12 @@ import { useModel } from '@umijs/max';
 import { Alert, Spin } from 'antd';
 import type React from 'react';
 import { DictSelect } from '@/components/pm/DictSelect';
+import ModalFormSection, {
+  MODAL_FORM_DATE_PICKER_STYLE,
+  MODAL_FORM_LABEL_COL,
+  MODAL_FORM_NUMERIC_WIDTH,
+  MODAL_FORM_WRAPPER_COL,
+} from '@/components/pm/ModalFormLayout';
 import { toProSelectRequest } from '@/components/pm/useDictOptions';
 import type { ProjectOption } from '@/components/pm/useProjectNames';
 import { listMilestones } from '@/services/api/pm/milestone';
@@ -263,6 +269,13 @@ const FULL_WIDTH = { span: 24 } as const;
  * 字段有十多个，一列排下来要滚很久 ⇒ 用 `ProForm` 自带的栅格
  * （`grid` + `rowProps` + `colProps`）排成**两列**，标题/描述这类长字段占整行。
  * 标签在**左边**（`labelCol`/`wrapperCol`），和原型一致。
+ *
+ * ## 布局：label 右对齐 + 控件铺满（issue #312）
+ *
+ * 以前是 `labelCol={{span:5}}` + `wrapperCol={{span:19}}` + `labelAlign="start"`
+ * ⇒ label 左对齐、控件右边永远空一截 ⇒ 看着参差。
+ * ⇒ 现在统一成 `ModalFormLayout` 里的那套（label 固定 96px 右对齐、
+ * 控件吃满剩下的宽度），**四个业务弹窗一模一样**。
  */
 const TaskModalForm: React.FC<TaskModalProps> = ({
   open,
@@ -306,9 +319,11 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
       colProps={{ span: 12 }}
       // 标签在**左边**（原型就是左标签）：ProForm v3 默认是竖排，要显式改
       layout="horizontal"
-      labelCol={{ span: 5 }}
-      wrapperCol={{ span: 19 }}
-      labelAlign="start"
+      // label 固定 96px + 右对齐、控件吃满剩下的宽度（issue #312）
+      // ⇒ 参数在 `ModalFormLayout` 里**只写一遍**，四个弹窗共用
+      // ⇒ 「四个弹窗一致」是结构保证，不是靠自觉
+      labelCol={MODAL_FORM_LABEL_COL}
+      wrapperCol={MODAL_FORM_WRAPPER_COL}
       // 表单值直接来自列表行(编辑)或空(新增)—— 同步就有,不用等详情
       initialValues={toFormValues(record)}
       onOpenChange={onOpenChange}
@@ -326,6 +341,8 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
     >
       {formReady ? (
         <>
+          {/* 分区：基本信息（issue #312）—— 字段多 ⇒ 按内容分组，不然看不出结构 */}
+          <ModalFormSection title="基本信息" />
           {/* 标题占整行 */}
           <ProFormText
             name="title"
@@ -459,30 +476,37 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
             // 负责人不在那一页里时,编辑框里就只是个裸 id
             request={(params) => fetchUserOptions(params, record?.assignee_by)}
           />
+          {/* 分区：计划与工时（issue #312） */}
+          <ModalFormSection title="计划与工时" />
           {/* 工时是数字(后端是 Decimal,不是字符串) */}
           <ProFormDigit
             name="estimate_hours"
             label="预估工时"
             min={0}
+            // 数字只占几个字符 ⇒ 铺满一格反而更难看 ⇒ 限宽（issue #312）
+            width={MODAL_FORM_NUMERIC_WIDTH}
             fieldProps={{ placeholder: '预估工时(>= 0)' }}
           />
           <ProFormDigit
             name="actual_hours"
             label="实际工时"
             min={0}
+            width={MODAL_FORM_NUMERIC_WIDTH}
             fieldProps={{ placeholder: '实际工时(>= 0)' }}
           />
           {/* ModalForm 默认 dateFormatter='string',提交的就是 YYYY-MM-DD 字符串 */}
           <ProFormDatePicker
             name="start_date"
-            label="计划开始日期"
-            fieldProps={{ placeholder: '计划开始日期' }}
+            label="开始日期"
+            fieldProps={{ placeholder: '开始日期', style: MODAL_FORM_DATE_PICKER_STYLE }}
           />
           <ProFormDatePicker
             name="due_date"
-            label="计划截止日期"
-            fieldProps={{ placeholder: '计划截止日期' }}
+            label="截止日期"
+            fieldProps={{ placeholder: '截止日期', style: MODAL_FORM_DATE_PICKER_STYLE }}
           />
+          {/* 分区：补充（issue #312） */}
+          <ModalFormSection title="补充" />
           <ProFormText
             name="reviewers"
             label="评审人"

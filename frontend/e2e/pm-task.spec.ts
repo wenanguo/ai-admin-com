@@ -757,8 +757,8 @@ test.describe('任务管理页', () => {
       .locator('textarea')
       .fill('["财务","合规"]');
 
-    await pickToday(page, '计划开始日期');
-    await pickToday(page, '计划截止日期');
+    await pickToday(page, '开始日期');
+    await pickToday(page, '截止日期');
 
     await modalFormItem(page, '阻塞原因')
       .locator('textarea')

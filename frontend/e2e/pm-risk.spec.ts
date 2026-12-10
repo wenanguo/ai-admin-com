@@ -448,7 +448,7 @@ test.describe('风险登记册页', () => {
     await expect(row).toContainText('张三');
     // 项目名来自侧载列表(风险响应里没有 project_by)
     await expect(row).toContainText('AIPM 核心项目');
-    // 缓解措施截止
+    // 缓解截止
     await expect(row).toContainText('2026-11-20');
     // 创建方式没有字典(库里只有 manual / ai_suggested),显示原值
     await expect(row).toContainText('manual');
@@ -641,8 +641,8 @@ test.describe('风险登记册页', () => {
       .locator('textarea')
       .fill('启用备用供应商');
 
-    await pickToday(page, '缓解措施截止');
-    await pickTodayDateTime(page, '升级触发时间');
+    await pickToday(page, '缓解截止');
+    await pickTodayDateTime(page, '升级触发');
 
     await page.locator('.ant-modal-footer button.ant-btn-primary').click();
 

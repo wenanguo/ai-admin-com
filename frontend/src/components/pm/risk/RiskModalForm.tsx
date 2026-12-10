@@ -8,6 +8,12 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import type React from 'react';
+import ModalFormSection, {
+  MODAL_FORM_DATE_PICKER_STYLE,
+  MODAL_FORM_LABEL_COL,
+  MODAL_FORM_NUMERIC_WIDTH,
+  MODAL_FORM_WRAPPER_COL,
+} from '@/components/pm/ModalFormLayout';
 import { toProSelectRequest } from '@/components/pm/useDictOptions';
 import { listProjects } from '@/services/api/pm/project';
 import type { RiskCreateParams, RiskOut } from '@/services/api/pm/risk';
@@ -245,9 +251,10 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
       colProps={{ span: 12 }}
       // 标签在左边（原型就是左标签）：ProForm v3 默认竖排
       layout="horizontal"
-      labelCol={{ span: 5 }}
-      wrapperCol={{ span: 19 }}
-      labelAlign="start"
+      // label 固定 96px + 右对齐、控件吃满剩下的宽度（issue #312）
+      // ⇒ 参数在 `ModalFormLayout` 里**只写一遍**，四个弹窗共用
+      labelCol={MODAL_FORM_LABEL_COL}
+      wrapperCol={MODAL_FORM_WRAPPER_COL}
       // 表单值直接来自列表行(编辑)或空(新增)—— 同步就有,不用等详情
       initialValues={toFormValues(record)}
       onOpenChange={onOpenChange}
@@ -260,6 +267,8 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         return onSubmit(toPayload(values, createdViaCode));
       }}
     >
+      {/* 分区：基本信息（issue #312）—— 字段多 ⇒ 按内容分组，不然看不出结构 */}
+      <ModalFormSection title="基本信息" />
       <ProFormSelect
         name="project_id"
         label="所属项目"
@@ -285,6 +294,8 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         colProps={{ span: 24 }}
         fieldProps={{ rows: 3, placeholder: '支持 Markdown' }}
       />
+      {/* 分区：评估（issue #312） */}
+      <ModalFormSection title="评估" />
       {/*
         字典下拉。
 
@@ -302,6 +313,8 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         name="probability"
         label="概率"
         options={SCALE_OPTIONS}
+        // 数字只占几个字符 ⇒ 铺满一格反而更难看 ⇒ 限宽（issue #312）
+        width={MODAL_FORM_NUMERIC_WIDTH}
         fieldProps={{ placeholder: '选择概率(1-5)' }}
         rules={[{ required: true, message: '请选择概率' }]}
       />
@@ -309,6 +322,7 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         name="impact"
         label="影响"
         options={SCALE_OPTIONS}
+        width={MODAL_FORM_NUMERIC_WIDTH}
         fieldProps={{ placeholder: '选择影响(1-5)' }}
         rules={[{ required: true, message: '请选择影响' }]}
       />
@@ -329,6 +343,8 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         // 负责人不在那一页里时,编辑框里就只是个裸 id
         request={(params) => fetchUserOptions(params, record?.owner_by)}
       />
+      {/* 分区：应对（issue #312） */}
+      <ModalFormSection title="应对" />
       <ProFormTextArea
         name="mitigation_plan"
         label="缓解措施"
@@ -344,14 +360,14 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
       {/* ModalForm 默认 dateFormatter='string',提交的就是 YYYY-MM-DD 字符串 */}
       <ProFormDatePicker
         name="due_date"
-        label="缓解措施截止"
-        fieldProps={{ placeholder: '缓解措施截止日期' }}
+        label="缓解截止"
+        fieldProps={{ placeholder: '缓解截止日期', style: MODAL_FORM_DATE_PICKER_STYLE }}
       />
       {/* 升级触发时间是 datetime(后端是 DateTime 列) */}
       <ProFormDateTimePicker
         name="trigger_date"
-        label="升级触发时间"
-        fieldProps={{ placeholder: '升级触发时间' }}
+        label="升级触发"
+        fieldProps={{ placeholder: '升级触发时间', style: MODAL_FORM_DATE_PICKER_STYLE }}
       />
     </ModalForm>
   );

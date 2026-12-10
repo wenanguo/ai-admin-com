@@ -6,6 +6,11 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import type React from 'react';
+import ModalFormSection, {
+  MODAL_FORM_DATE_PICKER_STYLE,
+  MODAL_FORM_LABEL_COL,
+  MODAL_FORM_WRAPPER_COL,
+} from '@/components/pm/ModalFormLayout';
 import { toProSelectRequest } from '@/components/pm/useDictOptions';
 import type {
   ProjectCreateParams,
@@ -75,15 +80,18 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
       colProps={{ span: 12 }}
       // 标签在左边（原型就是左标签）：ProForm v3 默认竖排
       layout="horizontal"
-      labelCol={{ span: 5 }}
-      wrapperCol={{ span: 19 }}
-      labelAlign="start"
+      // label 固定 96px + 右对齐、控件吃满剩下的宽度（issue #312）
+      // ⇒ 参数在 `ModalFormLayout` 里**只写一遍**，四个弹窗共用
+      labelCol={MODAL_FORM_LABEL_COL}
+      wrapperCol={MODAL_FORM_WRAPPER_COL}
       onOpenChange={onOpenChange}
       onFinish={async (values) => {
         // 成功提示由请求层统一弹(后端信封里的 msg),这里返回 true/false 决定是否关闭弹窗
         return onSubmit(values);
       }}
     >
+      {/* 分区：基本信息（issue #312）—— 字段多 ⇒ 按内容分组，不然看不出结构 */}
+      <ModalFormSection title="基本信息" />
       <ProFormText
         name="code"
         label="项目编码"
@@ -108,6 +116,8 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         colProps={{ span: 24 }}
         fieldProps={{ rows: 3 }}
       />
+      {/* 分区：计划与归属（issue #312） */}
+      <ModalFormSection title="计划与归属" />
       <ProFormSelect
         name="owner_id"
         label="负责人"
@@ -182,16 +192,21 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         rules={[{ required: true, message: '请选择可见性' }]}
       />
       {/* ModalForm 默认 dateFormatter='string',提交的就是 YYYY-MM-DD 字符串 */}
+      {/* ⚠️ label 缩短了（issue #312），但 `rules` 的文案**一字不动**（不许改校验规则） */}
       <ProFormDatePicker
         name="start_date"
-        label="计划开始日期"
+        label="开始日期"
         rules={[{ required: true, message: '请选择计划开始日期' }]}
+        fieldProps={{ style: MODAL_FORM_DATE_PICKER_STYLE }}
       />
       <ProFormDatePicker
         name="due_date"
-        label="计划截止日期"
+        label="截止日期"
         rules={[{ required: true, message: '请选择计划截止日期' }]}
+        fieldProps={{ style: MODAL_FORM_DATE_PICKER_STYLE }}
       />
+      {/* 分区：补充（issue #312） */}
+      <ModalFormSection title="补充" />
       <ProFormTextArea
         name="tags"
         label="标签"
