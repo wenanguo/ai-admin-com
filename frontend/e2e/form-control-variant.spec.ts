@@ -143,6 +143,9 @@ async function setupPmPage(page: Page, listUrl: string): Promise<void> {
 /** 量出来的颜色（RGB 三通道）。 */
 type Rgb = { r: number; g: number; b: number };
 
+/** 一层背景色（RGB + alpha）—— 合成时用。 */
+type Layer = { r: number; g: number; b: number; a: number };
+
 /** 一个控件的测量结果。 */
 type Measurement = {
   /** 控件自己画出来的那层背景（computed 原值） */
@@ -160,7 +163,7 @@ type Measurement = {
  */
 async function measure(root: Locator): Promise<Measurement> {
   return root.evaluate((element) => {
-    const parse = (value: string) => {
+    const parse = (value: string): Layer | null => {
       const match = value.match(/rgba?\(([^)]+)\)/);
       if (!match) return null;
       const parts = match[1]
@@ -174,35 +177,41 @@ async function measure(root: Locator): Promise<Measurement> {
     /**
      * 逐层往上合成 ⇒ 不透明的颜色（眼睛看到的那层）。
      *
-     * ⚠️ **合成顺序**：越往上（越靠近元素）的那层画在**上面** ⇒
-     *    `acc`（已经攒起来的、更靠上的层）要**盖在**新遇到的祖先层**上面**。
+     * ⚠️ **合成顺序**：越往上（越靠近元素）的那层画在**上面**
+     *    ⇒ 合成时是「上层盖在下层上面」。
      *    顺序反了会把 `rgba(0,0,0,0.04)` 的灰底算成白色（实测踩过）。
+     *
+     * ⚠️ 实现上把每一层的颜色**先收集成数组**再从上层往下合成：
+     *    直接在 `let acc = null` 上累加会让 TS 的控制流分析绕成圈
+     *    （TS7022：隐式 any）。
      */
-    const resolve = (start: Element | null) => {
-      let acc: { r: number; g: number; b: number; a: number } | null = null;
+    const resolve = (start: Element | null): Layer => {
+      const layers: Layer[] = [];
       let node: Element | null = start;
       while (node) {
         const color = parse(getComputedStyle(node).backgroundColor);
         if (color && color.a > 0) {
-          if (acc === null) {
-            acc = color;
-          } else {
-            // acc 盖在 color 上面
-            const outA = acc.a + color.a * (1 - acc.a);
-            acc = {
-              r: (acc.r * acc.a + color.r * color.a * (1 - acc.a)) / outA,
-              g: (acc.g * acc.a + color.g * color.a * (1 - acc.a)) / outA,
-              b: (acc.b * acc.a + color.b * color.a * (1 - acc.a)) / outA,
-              a: outA,
-            };
-          }
-          if (acc.a >= 1) break;
+          layers.push(color);
+          if (color.a >= 1) break;
         }
         node = node.parentElement;
       }
+      const first = layers[0];
       // 一路透明到底 ⇒ 兜底白（页面底色）
-      if (acc === null) return { r: 255, g: 255, b: 255, a: 1 };
-      return acc;
+      if (!first) return { r: 255, g: 255, b: 255, a: 1 };
+      let result: Layer = first;
+      for (let index = 1; index < layers.length; index += 1) {
+        const top = result;
+        const bottom = layers[index];
+        const outA: number = top.a + bottom.a * (1 - top.a);
+        result = {
+          r: (top.r * top.a + bottom.r * bottom.a * (1 - top.a)) / outA,
+          g: (top.g * top.a + bottom.g * bottom.a * (1 - top.a)) / outA,
+          b: (top.b * top.a + bottom.b * bottom.a * (1 - top.a)) / outA,
+          a: outA,
+        };
+      }
+      return result;
     };
 
     // 子树里**最深**的那个「有背景」的节点 —— filled 时它才是画灰底的那个
