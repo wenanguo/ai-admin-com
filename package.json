@@ -27,6 +27,7 @@
     "e2e:task-page-title:static": "node scripts/e2e/task-page-title.static.cjs",
     "e2e:modal-form-layout:static": "node scripts/e2e/modal-form-layout.static.cjs",
     "e2e:task-view-switcher:static": "node scripts/e2e/task-view-switcher.static.cjs",
+    "e2e:form-control-variant:static": "node scripts/e2e/form-control-variant.static.cjs",
     "e2e:readme-ai-service:static": "node scripts/e2e/readme-ai-service.static.cjs",
     "e2e:flaky-off-pr:static": "node scripts/e2e/flaky-off-pr.static.cjs",
     "e2e:deploy-gone:static": "node scripts/e2e/deploy-gone.static.cjs",

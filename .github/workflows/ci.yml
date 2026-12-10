@@ -60,6 +60,12 @@ jobs:
       #    列表：切换器在 toolBarRender 末尾（= 齿轮左边 ⇒ 最右）· 看板/甘特：在 ProCard 的 extra
       #    （切过去回得来）· 工作台不再自己渲染切换器（不许两个切换器）· 切视图不重新取数。
       - run: node scripts/e2e/task-view-switcher.static.cjs
+      # ⚠️ **issue #322**：表单控件去掉灰底 —— 全局 `antd.configProvider.variant`
+      #    必须是 `'outlined'`（`'filled'` 的背景是 `colorFillTertiary` = 灰），
+      #    且全站不许有组件级的 `variant="filled"` 把灰底带回来，
+      #    也不许用局部 CSS 覆盖去「假装」改好。
+      #    ⇒ 「实际算不算白底」由 Playwright e2e 量 computed 值（frontend/e2e/form-control-variant.spec.ts）。
+      - run: node scripts/e2e/form-control-variant.static.cjs
       # ⚠️ **issue #248**：README 顶部不许再写已删除的 AI 服务（`backend/ai/`）——
       #    简介与目录树都不许提它，且「已在 v2.0 删除」的说明**不许被一起删掉**。
       - run: node scripts/e2e/readme-ai-service.static.cjs
