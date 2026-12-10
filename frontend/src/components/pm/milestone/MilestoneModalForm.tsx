@@ -10,6 +10,11 @@ import {
 import { Col, Tooltip } from 'antd';
 import type React from 'react';
 import { DictTag } from '@/components/pm/DictTag';
+import ModalFormSection, {
+  MODAL_FORM_LABEL_COL,
+  MODAL_FORM_NUMERIC_WIDTH,
+  MODAL_FORM_WRAPPER_COL,
+} from '@/components/pm/ModalFormLayout';
 import {
   RULE_ENGINE_STATUSES,
   RULE_ENGINE_TOOLTIP,
@@ -151,9 +156,10 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
       colProps={{ span: 12 }}
       // 标签在左边（原型就是左标签）：ProForm v3 默认竖排
       layout="horizontal"
-      labelCol={{ span: 5 }}
-      wrapperCol={{ span: 19 }}
-      labelAlign="start"
+      // label 固定 96px + 右对齐、控件吃满剩下的宽度（issue #312）
+      // ⇒ 参数在 `ModalFormLayout` 里**只写一遍**，四个弹窗共用
+      labelCol={MODAL_FORM_LABEL_COL}
+      wrapperCol={MODAL_FORM_WRAPPER_COL}
       onOpenChange={onOpenChange}
       onFinish={async (values) => {
         // 交付物:JSON 文本 → dict(后端是 JSON 列)
@@ -173,6 +179,8 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         return onSubmit(payload);
       }}
     >
+      {/* 分区：基本信息（issue #312）—— 字段多 ⇒ 按内容分组，不然看不出结构 */}
+      <ModalFormSection title="基本信息" />
       <ProFormSelect
         name="project_id"
         label="所属项目"
@@ -215,15 +223,18 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         colProps={{ span: 24 }}
         fieldProps={{ rows: 3 }}
       />
+      {/* 分区：计划与状态（issue #312） */}
+      <ModalFormSection title="计划与状态" />
       {/* ModalForm 默认 dateFormatter='string',提交的就是 YYYY-MM-DD 字符串 */}
+      {/* ⚠️ label 缩短了（issue #312），但 `rules` 的文案**一字不动**（不许改校验规则） */}
       <ProFormDatePicker
         name="start_date"
-        label="计划开始日期"
+        label="开始日期"
         rules={[{ required: true, message: '请选择计划开始日期' }]}
       />
       <ProFormDatePicker
         name="due_date"
-        label="计划截止日期"
+        label="截止日期"
         rules={[{ required: true, message: '请选择计划截止日期' }]}
       />
       {ruleEngineStatus ? (
@@ -237,7 +248,11 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
           ⇒ 直接躺在 `Row` 里会被压成一条窄缝 ⇒ 外面手写一个 `Col`。
         */
         <Col span={12}>
-          <ProForm.Item label="状态">
+          {/*
+            ⚠️ **只读那个叫「规则状态」，可编辑的叫「状态」**（issue #312）：
+            两个同名 label 并排 ⇒ 用户分不清哪个能改。
+          */}
+          <ProForm.Item label="规则状态">
             <Tooltip title={RULE_ENGINE_TOOLTIP}>
               <span>
                 <DictTag
@@ -284,6 +299,8 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         name="sort_order"
         label="显示排序"
         min={0}
+        // 数字只占几个字符 ⇒ 铺满一格反而更难看 ⇒ 限宽（issue #312）
+        width={MODAL_FORM_NUMERIC_WIDTH}
         fieldProps={{ placeholder: '越小越靠前' }}
         rules={[{ required: true, message: '请输入显示排序' }]}
       />
