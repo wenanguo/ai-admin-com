@@ -12,7 +12,7 @@ import { useModel } from '@umijs/max';
 import { Alert, Spin } from 'antd';
 import type React from 'react';
 import { DictSelect } from '@/components/pm/DictSelect';
-import ModalFormSection, {
+import {
   MODAL_FORM_DATE_PICKER_STYLE,
   MODAL_FORM_LABEL_COL,
   MODAL_FORM_NUMERIC_WIDTH,
@@ -341,8 +341,6 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
     >
       {formReady ? (
         <>
-          {/* 分区：基本信息（issue #312）—— 字段多 ⇒ 按内容分组，不然看不出结构 */}
-          <ModalFormSection title="基本信息" />
           {/* 标题占整行 */}
           <ProFormText
             name="title"
@@ -476,8 +474,6 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
             // 负责人不在那一页里时,编辑框里就只是个裸 id
             request={(params) => fetchUserOptions(params, record?.assignee_by)}
           />
-          {/* 分区：计划与工时（issue #312） */}
-          <ModalFormSection title="计划与工时" />
           {/* 工时是数字(后端是 Decimal,不是字符串) */}
           <ProFormDigit
             name="estimate_hours"
@@ -505,8 +501,6 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
             label="截止日期"
             fieldProps={{ placeholder: '截止日期', style: MODAL_FORM_DATE_PICKER_STYLE }}
           />
-          {/* 分区：补充（issue #312） */}
-          <ModalFormSection title="补充" />
           <ProFormText
             name="reviewers"
             label="评审人"

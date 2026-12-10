@@ -8,7 +8,7 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import type React from 'react';
-import ModalFormSection, {
+import {
   MODAL_FORM_DATE_PICKER_STYLE,
   MODAL_FORM_LABEL_COL,
   MODAL_FORM_NUMERIC_WIDTH,
@@ -267,8 +267,6 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         return onSubmit(toPayload(values, createdViaCode));
       }}
     >
-      {/* 分区：基本信息（issue #312）—— 字段多 ⇒ 按内容分组，不然看不出结构 */}
-      <ModalFormSection title="基本信息" />
       <ProFormSelect
         name="project_id"
         label="所属项目"
@@ -294,8 +292,6 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         colProps={{ span: 24 }}
         fieldProps={{ rows: 3, placeholder: '支持 Markdown' }}
       />
-      {/* 分区：评估（issue #312） */}
-      <ModalFormSection title="评估" />
       {/*
         字典下拉。
 
@@ -343,8 +339,6 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         // 负责人不在那一页里时,编辑框里就只是个裸 id
         request={(params) => fetchUserOptions(params, record?.owner_by)}
       />
-      {/* 分区：应对（issue #312） */}
-      <ModalFormSection title="应对" />
       <ProFormTextArea
         name="mitigation_plan"
         label="缓解措施"

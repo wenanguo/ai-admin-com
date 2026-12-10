@@ -1,6 +1,11 @@
 /**
  * 四个业务弹窗（任务 / 项目 / 里程碑 / 风险）的**表单布局**验收（issue #312）。
  *
+ * ⚠️ **issue #317 更新**：人 2026-12-10 说「**不要分组**」⇒ 四个弹窗的**分区**
+ * （标题 + 横线）全部去掉 ⇒ 分区组件 `ModalFormSection` 与它的 11 处用法
+ * **已删** ⇒ 本文件里 `describe('③ 分区')` 那一组（测的是一个**已不存在的功能**）
+ * **随之删掉** ⇒ **其余各组（①②④⑤⑥）一条都不许少**。
+ *
  * ## 为什么是「浏览器模式」的测试
  *
  * 验收标准要的是**计算样式**与**实际盒子宽度**：
@@ -16,7 +21,8 @@
  *
  * 1. 四个弹窗的 label **右对齐**（不是看类名，是看计算样式）
  * 2. 四个弹窗的控件**铺满**自己那一格（容差 ≤ 4px）
- * 3. 四个弹窗都有**分区**，且分区标题**四个一致**（同一个组件 ⇒ 同款同源）
+ * 3. ~~四个弹窗都有**分区**，且分区标题**四个一致**~~ ⇒ **已作废**（issue #317：
+ *    人说「不要分组」⇒ 分区组件与用法全删 ⇒ 这一组测试**随之删掉**）
  * 4. 过长的 label **已缩短**（旧的文案不许再出现）
  * 5. 数值字段**限宽**（≤ 160px），且**靠左**（不居中）
  * 6. 里程碑的两个「状态」**不再同名**（只读那个叫「规则状态」）
@@ -129,13 +135,6 @@ async function waitForModal(): Promise<void> {
   );
 }
 
-/** 分区标题（共享组件 `ModalFormSection` 渲染的）。 */
-function sectionTitles(): string[] {
-  return Array.from(
-    document.querySelectorAll<HTMLElement>('.ant-modal .pm-modal-form-section'),
-  ).map((node) => (node.textContent ?? '').trim());
-}
-
 /* -------------------------------------------------------------------------- */
 /* 四个弹窗的渲染入口                                                          */
 /* -------------------------------------------------------------------------- */
@@ -244,68 +243,6 @@ describe('四个业务弹窗的表单布局（issue #312）', () => {
         }
       });
     }
-  });
-
-  describe('③ 分区', () => {
-    it('四个弹窗都有分区，且分区标题四个一致', async () => {
-      /** 每个弹窗的分区标题样式（用来比对「四个一致」）。 */
-      const styles: Array<{ fontSize: string; fontWeight: string; color: string }> =
-        [];
-
-      for (const { render: renderModal } of RENDERERS) {
-        await renderModal();
-        await waitForModal();
-
-        const titles = sectionTitles();
-        expect(titles.length, '弹窗里要有分区').toBeGreaterThanOrEqual(2);
-        // 分区标题不许是空的
-        for (const title of titles) {
-          expect(title.length).toBeGreaterThan(0);
-        }
-
-        const first = document.querySelector<HTMLElement>(
-          '.ant-modal .pm-modal-form-section > div',
-        );
-        expect(first, '分区标题要有一个样式载体').toBeTruthy();
-        const computed = getComputedStyle(first as HTMLElement);
-        styles.push({
-          fontSize: computed.fontSize,
-          fontWeight: computed.fontWeight,
-          color: computed.color,
-        });
-
-        await cleanup();
-      }
-
-      // 四个弹窗的分区标题**样式一致**（同一套做法）
-      for (const style of styles) {
-        expect(style).toEqual(styles[0]);
-      }
-    });
-
-    it('任务弹窗分三组：基本信息 / 计划与工时 / 补充', async () => {
-      await renderTask();
-      await waitForModal();
-      expect(sectionTitles()).toEqual(['基本信息', '计划与工时', '补充']);
-    });
-
-    it('项目弹窗分三组：基本信息 / 计划与归属 / 补充', async () => {
-      await renderProject();
-      await waitForModal();
-      expect(sectionTitles()).toEqual(['基本信息', '计划与归属', '补充']);
-    });
-
-    it('里程碑弹窗分两组：基本信息 / 计划与状态', async () => {
-      await renderMilestone();
-      await waitForModal();
-      expect(sectionTitles()).toEqual(['基本信息', '计划与状态']);
-    });
-
-    it('风险弹窗分三组：基本信息 / 评估 / 应对', async () => {
-      await renderRisk();
-      await waitForModal();
-      expect(sectionTitles()).toEqual(['基本信息', '评估', '应对']);
-    });
   });
 
   describe('④ 长 label 已缩短', () => {
