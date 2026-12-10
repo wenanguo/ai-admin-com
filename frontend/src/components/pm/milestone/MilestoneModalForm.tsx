@@ -10,7 +10,7 @@ import {
 import { Col, Tooltip } from 'antd';
 import type React from 'react';
 import { DictTag } from '@/components/pm/DictTag';
-import ModalFormSection, {
+import {
   MODAL_FORM_DATE_PICKER_STYLE,
   MODAL_FORM_LABEL_COL,
   MODAL_FORM_NUMERIC_WIDTH,
@@ -180,8 +180,6 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         return onSubmit(payload);
       }}
     >
-      {/* 分区：基本信息（issue #312）—— 字段多 ⇒ 按内容分组，不然看不出结构 */}
-      <ModalFormSection title="基本信息" />
       <ProFormSelect
         name="project_id"
         label="所属项目"
@@ -224,8 +222,6 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         colProps={{ span: 24 }}
         fieldProps={{ rows: 3 }}
       />
-      {/* 分区：计划与状态（issue #312） */}
-      <ModalFormSection title="计划与状态" />
       {/* ModalForm 默认 dateFormatter='string',提交的就是 YYYY-MM-DD 字符串 */}
       {/* ⚠️ label 缩短了（issue #312），但 `rules` 的文案**一字不动**（不许改校验规则） */}
       <ProFormDatePicker

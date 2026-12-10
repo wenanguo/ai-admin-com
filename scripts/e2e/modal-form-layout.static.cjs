@@ -2,6 +2,10 @@
  * 四个业务弹窗的**表单布局**验收断言（issue #312）—— **静态断言**
  * （不装任何东西、不联网、不需要浏览器）。
  *
+ * ⚠️ **issue #317 更新**：人 2026-12-10 说「**不要分组**」⇒ ② 那组断言
+ * **反转**（从「每个弹窗至少两个分区」改成「一个分区都不许有」），
+ * 并钉死「分区组件 / 类型 / class 常量**不留死代码**」⇒ 其余各组**一条不许动**。
+ *
  * ## 为什么要有它
  *
  * 这次改的是**四个弹窗（任务 / 项目 / 里程碑 / 风险）**的表单布局。
@@ -158,22 +162,23 @@ console.log('① 布局参数：四个弹窗的 labelCol/wrapperCol 来自同一
   }
 }
 
-// ───────────────────── ② 分区：四个弹窗都分区，且共用同一个组件 ─────────────────────
-console.log('② 分区：四个弹窗都分区，分区标题走同一个共享组件');
+// ───────────────────── ② 分区：已去掉（issue #317） ─────────────────────
+console.log('② 分区：四个弹窗都不再分区（issue #317：人「不要分组」）');
 {
+  const layout = stripComments(read(LAYOUT_FILE));
+  check(
+    `${LAYOUT_FILE}：分区组件 / 类型 / class 常量都已删（不留死代码）`,
+    !layout.includes('ModalFormSection') &&
+      !layout.includes('MODAL_FORM_SECTION_CLASS'),
+    '分区组件还在共享布局文件里 ⇒ 人说「不要分组」但分区还留着 ⇒ 死代码',
+  );
+
   for (const { key, file } of MODALS) {
     const source = stripComments(read(file));
-    const count = (source.match(/<ModalFormSection/g) || []).length;
     check(
-      `${key}弹窗：至少两个分区（<ModalFormSection × ${count}）`,
-      count >= 2,
-      '这个弹窗没分区 ⇒ 一屏十几行字段，看不出哪块是干什么的',
-    );
-    check(
-      `${key}弹窗：分区标题走共享的 <ModalFormSection（不许各写各的样式）`,
-      source.includes('<ModalFormSection') &&
-        source.includes("from '@/components/pm/ModalFormLayout'"),
-      '分区标题不是共享组件 ⇒ 四个弹窗的分区会长得不一样',
+      `${key}弹窗：不再有 <ModalFormSection 用法`,
+      !source.includes('<ModalFormSection'),
+      '这个弹窗还在用分区组件 ⇒ 分区没去掉',
     );
   }
 }

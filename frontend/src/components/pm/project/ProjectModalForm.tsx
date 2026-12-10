@@ -6,7 +6,7 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import type React from 'react';
-import ModalFormSection, {
+import {
   MODAL_FORM_DATE_PICKER_STYLE,
   MODAL_FORM_LABEL_COL,
   MODAL_FORM_WRAPPER_COL,
@@ -90,8 +90,6 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         return onSubmit(values);
       }}
     >
-      {/* 分区：基本信息（issue #312）—— 字段多 ⇒ 按内容分组，不然看不出结构 */}
-      <ModalFormSection title="基本信息" />
       <ProFormText
         name="code"
         label="项目编码"
@@ -116,8 +114,6 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         colProps={{ span: 24 }}
         fieldProps={{ rows: 3 }}
       />
-      {/* 分区：计划与归属（issue #312） */}
-      <ModalFormSection title="计划与归属" />
       <ProFormSelect
         name="owner_id"
         label="负责人"
@@ -205,8 +201,6 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         rules={[{ required: true, message: '请选择计划截止日期' }]}
         fieldProps={{ style: MODAL_FORM_DATE_PICKER_STYLE }}
       />
-      {/* 分区：补充（issue #312） */}
-      <ModalFormSection title="补充" />
       <ProFormTextArea
         name="tags"
         label="标签"
