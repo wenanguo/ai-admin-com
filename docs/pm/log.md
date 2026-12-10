@@ -2351,3 +2351,42 @@
 
 - **验收里的关键断言**：用 **computed `backgroundColor`**（不是看类名）⇒ 且断言「不再出现 `ant-*-filled`」
   ⇒ ⇒ 因为 antd 6 的 class 不足以判灰（`ant-input` 自己是 transparent，灰在 wrapper 上）
+
+### 2026-12-10 · **v2.13 收工**（milestone #33 · issue #322 · PR #324 `eab5b3a`）
+
+- **落了什么**：
+  | 文件 | 改动 |
+  | ---- | ---- |
+  | `frontend/config/config.ts` | `antd.variant`：`filled` → **`outlined`**（**只改这一处**，主题/token/其它配置一字未动） |
+  | `SalesCard.tsx` · `basic-list/index.tsx` | **去掉两处组件级 `variant="filled"`** |
+  | `scripts/e2e/form-control-variant.static.cjs`（新） | 静态守卫 **4 组** |
+  | `frontend/e2e/form-control-variant.spec.ts`（新） | **实测 computed 背景色** == 卡片背景 |
+  | `docs/notes/assets/form-control-variant/*.png`（10 张） | ⭐ **改前/改后截图各 5 张** |
+
+- **⭐ 两件做得好的事**：
+  1. **顺手清掉两处组件级 `variant="filled"`**
+     ⇒ antd 的合并顺序是「组件级 > 全局」⇒ ⇒ 只改全局的话，那两个控件（`SalesCard` 的 `RangePicker` ·
+     `basic-list` 的 `Search`）的**灰底会带回来** ⇒ ⇒ 不去掉就过不了验收标准 2（「不再出现 `ant-*-filled`」）
+  2. **贴了改前/改后的截图（10 张）** ⇒ ⇒ 把 issue 里「**改完给 PM 看一眼再合**」那一步**真正落了地**
+
+- **新静态守卫的 4 组**（`form-control-variant.static.cjs`）：
+  | # | 钉住什么 |
+  | - | -------- |
+  | ① | 全局 `antd.variant` 必须是 `'outlined'` |
+  | ② | `config.ts` 里**除了 variant 别的 antd 配置一个字没动**（跟基线分支逐字比对） |
+  | ③ | 全站**没有**录入控件写死 `variant="filled"` |
+  | ④ | **没有用局部 CSS 覆盖去「假装」改掉灰底** |
+
+- **PM 的独立验收**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | `config.ts` 的 variant | ✅ `outlined` |
+  | 全站还有没有写死 `filled` | ✅ **没有**（只剩注释里提醒别写） |
+  | 新 e2e（**实测 computed 背景色**） | ✅ 通过 |
+  | **Playwright 真浏览器**（★ `npm run e2e`，含 build） | ✅ **195 passed**（比之前 190 **+5** = 新增的背景色断言） |
+
+- **⚠️ 又踩了一次同一个坑（本地验收）**：直接 `npx playwright test e2e/form-control-variant.spec.ts` ⇒ **红 5 条**
+  ⇒ ⇒ 原因：**没 build** ⇒ ⇒ 跑的是**旧 dist**（config 还是 `filled`）⇒ ⇒ 断言「背景是白」自然红
+  ⇒ ⇒ ⇒ **同一个坑第四次**（#261 收工时踩过一次、v2.9 踩过一次、这次又踩）⇒ ⇒ **必须 `npm run e2e`**（含 build）
+  ⇒ ⇒ ⇒ **建议**（还没做，可另开一条）：把「本地跑 e2e 前先 build」写进 `docs/pm/README.md` 的验收口径里 ⇒
+    ⇒ ⇒ 否则**每个接手的 PM/开发 agent 都可能再踩一次**。

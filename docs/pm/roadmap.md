@@ -829,7 +829,7 @@
 
 ## v2.13 · 表单控件配色线
 
-### G24 · 表单控件去掉灰底（antd 全局 variant → outlined）　`v2.13 · 表单控件配色`（milestone #33）　**状态：🟢 已开单（2026-12-10 · 人拍板「批」+ 方案甲）**
+### G24 · 表单控件去掉灰底（antd 全局 variant → outlined）　`v2.13 · 表单控件配色`（milestone #33，**已关闭归档**）　**状态：✅ 已完成（2026-12-10 · PR #324）**
 
 - **due**：2026-12-12
 - **人 2026-12-10 的原话**：「现在录入框背景是灰色的，我不需要这个灰色，跟界面颜色一致就行」
@@ -837,7 +837,7 @@
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
-| #322 | **表单控件去掉灰底**（antd 全局 `variant: filled → outlined`） | 小 | 中 | 🟢 **ready** |
+| #322 | **表单控件去掉灰底**（antd 全局 `variant: filled → outlined`） | 小 | 中 | ✅ **已完成**（PR #324 `eab5b3a`） |
 
 - **⭐ 根因（一行配置，实测定位）**：`frontend/config/config.ts:172-176` 的 `antd.variant: 'filled'`
   ⇒ ⇒ antd 6 的 `filled` 变体背景 = **`colorFillTertiary`** = **`rgba(0,0,0,0.04)`（灰）**
@@ -912,4 +912,5 @@
 | 2026-12-10 | **v2.12 开单**（人拍板「批」）：milestone #32 + issue #317（去掉四个弹窗的表单分区）⇒ **人 2026-12-10 原话：「不要分组」** ⇒ 对 v2.11（#312，已合并）的「⑤ 加分区」**反悔** ⇒ ⇒ 范围是**纯删除**：11 处用法 + `ModalFormSection` 组件/类型/常量 + `describe('③ 分区')` 那一组测试⇒ ⇒ **字段顺序本来就没挪过**（分区只是加横线）⇒ ⇒ 去掉它**不影响字段位置与语义**；**其余五项效果全部保留**（右对齐/铺满/96px/长 label 缩短/数值限宽/规则状态改名） |
 | 2026-12-10 | **v2.12 收工**（milestone #32 归档 · #317 已关 · PR #319 `18f6830`）⇒ **纯删除**：11 处 `<ModalFormSection>` 用法 + 组件/类型/`MODAL_FORM_SECTION_CLASS` 常量 + `describe('③ 分区')` 那一组测试⇒ ⭐ **守卫的 ② 组断言「反转」**（从「至少两个分区」改成「**一个分区都不许有**」）⇒ ⇒ 不是删掉那条断言，而是让它**钉住「不许再出现分区」**⇒ **保留项逐条仍在**：label 右对齐（`flex:'96px'`+`textAlign:'right'`）· 控件铺满（`flex:'auto'`）· 数值限宽 160 · 8 处长 label 缩短（现 6 处「开始日期/截止日期」）· 里程碑「**规则状态**」改名⇒ **PM 独立验收**：前端单测 **77 文件 / 606 用例**全过（比之前 611 少 5 条 = 删掉的那组）· **Playwright 真浏览器 190 passed**（不变） |
 | 2026-12-10 | **v2.13 开单**（人拍板「批」+ 方案**甲**）：milestone #33 + issue #322（表单控件去掉灰底 · antd 全局 `variant: filled → outlined`）⇒ **⭐ 根因一行**：`frontend/config/config.ts:172-176` 的 `antd.variant: 'filled'` ⇒ antd 6 的 filled 背景 = `colorFillTertiary` = `rgba(0,0,0,0.04)`（灰）⇒ **实测** Select `ant-select-filled` / DatePicker `ant-picker-filled` / InputNumber / 带 prefix 的搜索框 **全是灰** ⇒ ⇒ **不是组件写错，是全局配置** ⇒ ⇒ **全站**都灰⇒ ⇒ **人选甲（全局改）** ⇒ 影响：四个工具栏搜索框 · 四个弹窗的控件 · 表格筛选下拉 · 其它页面输入框（非表单控件不变）；⚠️ **多了边框** + 焦点态变「边框高亮」 ⇒ ⇒ **改完要给人看**再合 |
+| 2026-12-10 | **v2.13 收工**（milestone #33 归档 · #322 已关 · PR #324 `eab5b3a`）⇒ **全局改法**：`config.ts` 的 `antd.variant` `filled` → **`outlined`**（**只改这一处**）⇒ **顺手清掉两处组件级 `variant="filled"`**（`SalesCard.tsx` 的 RangePicker · `basic-list/index.tsx` 的 Search）⇒ 否则那两个控件的灰底会**带回来**⇒ ⭐ **贴了改前/改后的截图各 5 张**（`docs/notes/assets/form-control-variant/`）⇒ ⇒ 就是「给你看」那一步⇒ **新守卫** `form-control-variant.static.cjs`（4 组：全局 outlined · config.ts 其它没动 · 全站无写死 filled · **无局部 CSS 假装**）+ **新 e2e** `form-control-variant.spec.ts`（**实测 computed 背景色** == 卡片背景）⇒ **PM 独立验收**：**Playwright 真浏览器 195 passed**（+5）⇒ ⚠️ 本地直接 `npx playwright test` 会因**旧 dist** 红 5 条 ⇒ 必须 `npm run e2e`（含 build） |
 | 2026-12-04 | **v2.8 收工**（milestone #28 归档 · #288 已关 · PR #290 `4b416a8`）⇒ **PM 独立验收**：① `deploy.yml` 已从 `.github/workflows/` 消失（**12 个其它 workflow 完好**）② 新守卫 `deploy-gone.static.cjs` **20 项全过** ③ **⭐ 守卫确实会红**（把 `deploy.yml` 放回 main 上跑 ⇒ 报 3 项失败：「它又回来了」+ cname + all-blocks）④ 必过 5 个 context **全绿**（`build` 来自 coverage CI） |
