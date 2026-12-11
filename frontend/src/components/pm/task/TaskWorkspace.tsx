@@ -49,7 +49,8 @@ export interface TaskWorkspaceProps {
    *    靠 projectId 判就会**误判**）⇒ 语义要清楚 ⇒ 由详情页显式传。
    *
    * - `true` ⇒ 页签里**不套白卡**（列表 `cardProps={false}` + 看板/甘特去掉 `ProCard`）
-   *   ⇒ 表格直接贴在详情页的 Card body 里（左右留白只剩 12px）。
+   *   ⇒ 表格直接贴在详情页的 Card body 里（**页面的**左右留白 = 18 + 1 + 12 = 31px，
+   *   改之前是 18 + 1 + 24 + 24 = 67px）。
    * - 不传（独立页 `/pm/task`）⇒ **保持现状**（仍有白卡）。
    */
   embedded?: boolean;

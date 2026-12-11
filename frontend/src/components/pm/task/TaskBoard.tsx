@@ -128,7 +128,8 @@ export interface TaskBoardProps {
    *    靠 projectId 判就会**误判**）⇒ 语义要清楚 ⇒ 由详情页显式传。
    *
    * - `true` ⇒ **不套白卡**（不要那张 `ProCard`）⇒ 看板直接贴在详情页的
-   *   Card body 里 ⇒ 左右留白只剩 12px（不再是 12 + 24 = 36px）。
+   *   Card body 里 ⇒ **页面的**左右留白 = ProLayout 18 + Card 边框 1 + Card body 12
+   *   = **31px**（改之前是 18 + 1 + 24 + 24 = **67px**）。
    * - 不传（独立页 `/pm/task`）⇒ **保持现状**（仍有白卡）。
    */
   embedded?: boolean;
