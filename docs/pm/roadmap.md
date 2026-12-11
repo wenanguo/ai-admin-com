@@ -879,6 +879,28 @@
   ② **编辑回填的半截日期**（只存了开始日期的任务 ⇒ 不能报错、不能丢）
 - ⚠️ **不许**改 `services/api/pm/task.ts`（后端契约）· 改必填校验 · 改整行字段的 `FULL_WIDTH` · 改筛选语义/搜索筛选/切换器位置/antd 配色。
 
+## v2.15 · 界面清理线
+
+### G26 · 去掉底部模板页脚（AiAdmin © / ver / Umi / Utoo / GitHub）　`v2.15 · 界面清理`（milestone #35）　**状态：🟢 已开单（2026-12-11 · 人拍板「批」+ 方案甲）**
+
+- **due**：2026-12-12
+- **人 2026-12-11 的原话**：「现在界面里面有底部有大量空白，显示 AiAdmin © 2026 ver [6.0.3] [1ec8ba0] Umi [4.7.43] Utoo [1.6.10] [GitHub] 这些我不想要」
+- **人拍板**：方案 **甲**（**只删页脚**；卡片仍撑满可用高度 ⇒ ⇒ **切视图不跳动**，v2.10 的成果保住）
+
+| # | 需求 | 规模 | 风险 | 状态 |
+| -- | ---- | ---- | ---- | ---- |
+| #331 | **去掉底部模板页脚**（含登录页）+ 处理底部留白 | 小～中 | 低 | 🟢 **ready** |
+
+- **那块是什么**：`frontend/src/components/Footer/index.tsx` —— **ant-design-pro 模板遗留**
+  （版本号来自根 `package.json` · commit 来自 `COMMIT_HASH` · `Umi`/`Utoo` 是模板写的 · 链接**指回 ant 官方仓**）⇒ ⇒ 对我们零信息价值
+- **两处渲染**：`app.tsx:360`（**所有页面**）+ **`login/index.tsx:373`（登录页也有一份）**
+- ⭐ **实测布局（视口 900）**：内容区 56→900 · 页面内容 **72→810** · **页脚 810→884（74px）** · 下方余量 16px（页脚自己的 padding）
+- ⚠️ **⭐ 关键（写进 issue 了）**：**删掉页脚，那 74px 不会消失**
+  ⇒ `useContentHeight.ts:94-96` 的 `spaceBelow()` **减的就是页脚那 74px** ⇒ ⇒ 删页脚 ⇒ 卡片**变高 74px**
+  ⇒ ⇒ 那 74px **从「页脚」挪进「卡片内部」** ⇒ ⇒ 「底部空白」其实**两段**：① 页脚（消失）② 卡片内部留白（变大 74px）
+  ⇒ ⇒ ② 是 **v2.10「三个视图高度一致」**的**设计取舍**（切视图不跳动）⇒ ⇒ **不是 bug** ⇒ ⇒ 方案甲就是接受它
+- ⚠️ **不许**改 `useContentHeight` 的 `spaceBelow` 逻辑 · 改 v2.10 的「三视图高度一致」· 改页面 padding/布局 · 改侧边栏/顶栏 · 改登录页其它部分 · 删测试 · 动 log.md。
+
 ## 变更记录
 
 | 日期 | 变更 |
@@ -937,4 +959,5 @@
 | 2026-12-10 | **v2.13 收工**（milestone #33 归档 · #322 已关 · PR #324 `eab5b3a`）⇒ **全局改法**：`config.ts` 的 `antd.variant` `filled` → **`outlined`**（**只改这一处**）⇒ **顺手清掉两处组件级 `variant="filled"`**（`SalesCard.tsx` 的 RangePicker · `basic-list/index.tsx` 的 Search）⇒ 否则那两个控件的灰底会**带回来**⇒ ⭐ **贴了改前/改后的截图各 5 张**（`docs/notes/assets/form-control-variant/`）⇒ ⇒ 就是「给你看」那一步⇒ **新守卫** `form-control-variant.static.cjs`（4 组：全局 outlined · config.ts 其它没动 · 全站无写死 filled · **无局部 CSS 假装**）+ **新 e2e** `form-control-variant.spec.ts`（**实测 computed 背景色** == 卡片背景）⇒ **PM 独立验收**：**Playwright 真浏览器 195 passed**（+5）⇒ ⚠️ 本地直接 `npx playwright test` 会因**旧 dist** 红 5 条 ⇒ 必须 `npm run e2e`（含 build） |
 | 2026-12-10 | **v2.14 开单**（人拍板「批」+ 方案**乙**）：milestone #34 + issue #327（任务弹窗：类型/状态/优先级三列并排 · 计划区间合成一个时间范围选择器）⇒ **⭐ 两个好消息**（决定可做且风险可控）：① **提交链路已有转换层** `toBasePayload`（`:204`）⇒ ⇒ RangePicker 的数组**在这里拆**成 `start_date`/`due_date` ⇒ ⇒ **后端零改动**；编辑回填同理走 `toFormValues`（`:175`）② **ProComponents 自带 `ProFormDateRangePicker`**⇒ **连带**：类型/状态/优先级/负责人本是**连续四个半行字段** ⇒ 改三列后**「负责人」落到下一行**（保持 `span:12`）⇒ **其余字段栅格一律不动**（方案乙）⇒ ⚠️ **两个必验点**：RangePicker 的**日期格式**（必须仍 `YYYY-MM-DD`）· **编辑回填的半截日期**（只存开始日期的任务） |
 | 2026-12-11 | **v2.14 收工**（milestone #34 归档 · #327 已关 · PR #329 `6bfeb26`）⇒ 类型/状态/优先级 → **一行三列**（`span: 8`）+ 开始/截止 → **一个 `ProFormDateRangePicker`**⇒ ⭐ **`date_range` 是纯前端字段**，提交时在 `toBasePayload` 拆成 `start_date`/`due_date`，编辑回填在 `toFormValues` 拼回 ⇒ ⇒ **`services/api/pm/task.ts` 零改动**（后端契约没动）⇒ **PM 独立验收**：后端契约零 diff ✔ · 前端单测 **78 文件 / 615 用例**全过（+4）· **Playwright 真浏览器 195 passed**（本地与 CI 一致）⇒ ⇒ ⚠️ 过程中**漏改一处既有 e2e**（#322 的 `form-control-variant.spec.ts` 也按「开始日期」定位）⇒ ⇒ **同一处语义变化散落在两个文件 ⇒ 容易漏** |
+| 2026-12-11 | **v2.15 开单**（人拍板「批」+ 方案**甲**）：milestone #35 + issue #331（去掉底部模板页脚 · 含登录页）⇒ 那块是 **ant-design-pro 模板遗留**（版本号/commit/Umi/Utoo 都是模板的 · 链接指回 ant 官方仓）⇒ **两处渲染**（`app.tsx:360` + **`login/index.tsx:373`**）⇒ ⭐ **实测（视口 900）**：页面内容 72→810 · **页脚 810→884（74px）** · 下方余量 16px⇒ ⇒ **⭐ 关键**：**删页脚那 74px 不会消失** —— `useContentHeight` 的 `spaceBelow()` **减的就是它** ⇒ ⇒ 卡片**变高 74px** ⇒ ⇒ 空白只是**从「页脚」挪进「卡片内部」**⇒ ⇒ 「底部空白」**两段**：① 页脚（会消失）② 卡片内部留白（会变大）—— ② 是 **v2.10「三视图高度一致」的设计取舍**（切视图不跳动）⇒ ⇒ **人选甲**（接受 ②，保住 v2.10 成果） |
 | 2026-12-04 | **v2.8 收工**（milestone #28 归档 · #288 已关 · PR #290 `4b416a8`）⇒ **PM 独立验收**：① `deploy.yml` 已从 `.github/workflows/` 消失（**12 个其它 workflow 完好**）② 新守卫 `deploy-gone.static.cjs` **20 项全过** ③ **⭐ 守卫确实会红**（把 `deploy.yml` 放回 main 上跑 ⇒ 报 3 项失败：「它又回来了」+ cname + all-blocks）④ 必过 5 个 context **全绿**（`build` 来自 coverage CI） |
