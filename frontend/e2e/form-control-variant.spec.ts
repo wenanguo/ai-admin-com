@@ -215,12 +215,23 @@ async function measure(root: Locator): Promise<Measurement> {
     };
 
     // 子树里**最深**的那个「有背景」的节点 —— filled 时它才是画灰底的那个
+    //
+    // ⚠️ **零尺寸的元素要跳过**（issue #327 的范围框踩到过）：
+    //    范围选择器（RangePicker）里有一条 `.ant-picker-active-bar`
+    //    （选中日期时贴着输入框的那条蓝线），它是**装饰**的 ——
+    //    没选中日期时宽度是 0 ⇒ 眼睛看不见，但它的 background-color
+    //    是 primary 蓝 ⇒ 不跳过的话会把它当成「控件画的背景」⇒ 误报。
+    //    （单日期框也有这条蓝线，只是它排在输入框后面，靠「同深度取第一个」
+    //     才没出错 —— 那是运气，不是道理。）
     const all = [element, ...element.querySelectorAll('*')];
     let deepest: Element = element;
     let deepestDepth = -1;
     for (const candidate of all) {
       const color = parse(getComputedStyle(candidate).backgroundColor);
       if (!color || color.a <= 0) continue;
+      // 看不见的东西（零尺寸）不算「画出来的背景」
+      const rect = candidate.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
       let depth = 0;
       let node: Element | null = candidate;
       while (node && node !== element) {
@@ -343,10 +354,10 @@ test.describe('表单控件的配色（issue #322）', () => {
       '弹窗里的下拉（所属项目）',
       modalFormItem(page, '所属项目').locator('.ant-select'),
     );
-    // 日期
+    // 日期（**一个**范围框 —— issue #327：开始日期与截止日期合成一个输入口）
     await expectSameColorAsBehind(
-      '弹窗里的日期（开始日期）',
-      modalFormItem(page, '开始日期').locator('.ant-picker'),
+      '弹窗里的日期范围（计划起止）',
+      modalFormItem(page, '计划起止').locator('.ant-picker'),
     );
     // 数字
     await expectSameColorAsBehind(
