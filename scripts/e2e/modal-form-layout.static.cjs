@@ -6,6 +6,10 @@
  * **反转**（从「每个弹窗至少两个分区」改成「一个分区都不许有」），
  * 并钉死「分区组件 / 类型 / class 常量**不留死代码**」⇒ 其余各组**一条不许动**。
  *
+ * ⚠️ **issue #327 更新**：**任务**弹窗的两处改动 ⇒ ③ 里「任务」那一行改了
+ * （两个日期框合成一个「计划起止」）⇒ 并**新增 ⑦**（三列并排 + 范围框 +
+ * 后端契约零改动）⇒ 其余各组**一条不许动**。
+ *
  * ## 为什么要有它
  *
  * 这次改的是**四个弹窗（任务 / 项目 / 里程碑 / 风险）**的表单布局。
@@ -188,7 +192,12 @@ console.log('③ 长 label：已缩短（旧的文案不许回来）');
 {
   /** 每个弹窗要有的 label / 不许再有的 label。 */
   const EXPECT = {
-    任务: { has: ['开始日期', '截止日期'], not: ['计划开始日期', '计划截止日期'] },
+    // ⚠️ 任务弹窗的两个日期框**合成一个**了（issue #327）
+    //    ⇒ 不再是「开始日期」「截止日期」两个表单项
+    任务: {
+      has: ['计划起止'],
+      not: ['开始日期', '截止日期', '计划开始日期', '计划截止日期'],
+    },
     项目: { has: ['开始日期', '截止日期'], not: ['计划开始日期', '计划截止日期'] },
     里程碑: {
       has: ['开始日期', '截止日期'],
@@ -291,6 +300,63 @@ console.log('⑥ 不许动的东西：弹窗宽度 / 两列栅格 / 校验规则
       `rules 文案被改了（现有的：${messages.join(' / ')}）`,
     );
   }
+}
+
+// ───────────────────── ⑦ 任务弹窗：三列并排 + 计划起止一个范围框（issue #327） ─────────────────────
+console.log('⑦ 任务弹窗：类型/状态/优先级一行三列 + 计划起止一个范围框（issue #327）');
+{
+  const TASK_FILE = 'frontend/src/components/pm/task/TaskModalForm.tsx';
+  const source = stripComments(read(TASK_FILE));
+
+  check(
+    '任务弹窗：三列常量是 { span: 8 }（8 + 8 + 8 = 24 栅格 = 正好一行）',
+    /THIRD_WIDTH\s*=\s*\{\s*span:\s*8\s*\}/.test(source),
+    '三列常量不是 span: 8 ⇒ 类型/状态/优先级放不满一行',
+  );
+  check(
+    '任务弹窗：类型/状态/优先级三个字段都用 colProps={THIRD_WIDTH}',
+    (source.match(/colProps=\{THIRD_WIDTH\}/g) || []).length === 3,
+    '三个字典下拉没有**都**改成三列（数出来的个数对不上）',
+  );
+  check(
+    '任务弹窗：不再有独立的 ProFormDatePicker（两个日期框已经合成一个）',
+    !source.includes('ProFormDatePicker'),
+    '还有 ProFormDatePicker ⇒ 开始/截止还是两个独立日期框',
+  );
+  check(
+    '任务弹窗：有一个 ProFormDateRangePicker（name="date_range"）',
+    /ProFormDateRangePicker[\s\S]{0,400}?name="date_range"/.test(source),
+    '没有范围选择器 ⇒ 不是「一个输入口选时间范围」',
+  );
+  check(
+    '任务弹窗：表单里不再有 start_date / due_date 两个字段',
+    !/name="start_date"/.test(source) && !/name="due_date"/.test(source),
+    '表单里还有两个日期字段 ⇒ 还是两个输入口',
+  );
+  check(
+    '任务弹窗：编辑回填把两个日期合成一个范围（toDateRange）',
+    /date_range:\s*toDateRange\(/.test(source),
+    '回填没走 toDateRange ⇒ 编辑时范围框里是空的',
+  );
+  check(
+    '任务弹窗：提交时把范围**拆成**后端的 start_date / due_date 两个字段',
+    /start_date:\s*values\.date_range\?\.\[0\]\s*\?\?\s*null/.test(source) &&
+      /due_date:\s*values\.date_range\?\.\[1\]\s*\?\?\s*null/.test(source),
+    '提交没把范围拆成 start_date / due_date ⇒ 后端收不到日期',
+  );
+
+  // ⭐ **后端契约零改动**（issue 不许改 services/api/pm/task.ts）
+  const service = read('frontend/src/services/api/pm/task.ts');
+  check(
+    '后端契约零改动：services/api/pm/task.ts 里没有 date_range',
+    !service.includes('date_range'),
+    'service 层出现了 date_range ⇒ 后端契约被改了（issue 明令不许改）',
+  );
+  check(
+    '后端契约零改动：start_date / due_date 两个字段照旧',
+    service.includes('start_date?:') && service.includes('due_date?:'),
+    'service 层的两个日期字段不见了',
+  );
 }
 
 // ───────────────────────────── 汇总 ─────────────────────────────
