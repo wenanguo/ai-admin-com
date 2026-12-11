@@ -17,7 +17,6 @@ import {
   AppMessageBridge,
   AvatarDropdown,
   ErrorBoundary,
-  Footer,
   LangDropdown,
   OfflineBanner,
   VersionDropdown,
@@ -350,14 +349,20 @@ export const layout: RunTimeLayoutConfig = ({
           >
             {children}
             {/*
-              页脚。
+              ⚠️ **这里没有页脚**（issue #331）。
 
-              ⚠️ 为什么不用 ProLayout 的 `footerRender`：它渲染出来的东西是
+              以前这里渲染的是 **ant-design-pro 模板遗留**的页脚
+              （`AiAdmin © 2026` / `ver 6.0.3` / commit / `Umi` / `Utoo` / `GitHub`）
+              ⇒ 人 2026-12-11 说不要 ⇒ 连组件文件一起删了。
+
+              ⚠️ **为什么不用 ProLayout 的 `footerRender`**：它渲染出来的东西是
               **内容区的另一个 flex 子项** ⇒ 在「内容区 = 纵向 flex 列」的结构里，
-              它会被挤到内容下面去。
-              ⇒ 放回主内容那一格，跟着内容一起滚（位置和以前一样：在页面内容下面）。
+              它会被挤到内容下面去 ⇒ 那块 74px 的**页面级**空白又回来了。
+
+              ⚠️ **删掉页脚不会多出一条滚动条**：`useContentHeight` 的 `spaceBelow`
+              是通用的（「减掉视图容器下面的一切」）⇒ 页脚没了就少减 74px
+              ⇒ 视图容器正好占满内容区 ⇒ 内容区仍然只有一条滚动条（表格体那条）。
             */}
-            <Footer />
           </div>
           <SettingDrawer
             disableUrlParams

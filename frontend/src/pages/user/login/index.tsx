@@ -23,7 +23,6 @@ import React, {
 } from 'react';
 import { loginWithSession } from '@/auth/session';
 import { setTokens } from '@/auth/token';
-import { Footer } from '@/components';
 import { getCaptcha } from '@/services/api/system/auth';
 import type { CaptchaOut } from '@/services/api/system/types';
 import { API_BASE_URL } from '@/services/http';
@@ -370,7 +369,13 @@ const Login: React.FC = () => {
           </div>
         </LoginForm>
       </div>
-      <Footer />
+      {/*
+        ⚠️ **这里没有页脚**（issue #331）。
+
+        登录页以前也渲染那一块 ant-design-pro 模板遗留的字
+        （`AiAdmin © 2026` / `ver` / `Umi` / `Utoo` / `GitHub`）
+        ⇒ 人说不要 ⇒ **两个入口都要删**（只删 app shell 那一处，登录页还留着）。
+      */}
     </div>
   );
 };
