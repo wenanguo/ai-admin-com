@@ -21,8 +21,8 @@
 | `project-list-toolbar.static.cjs` | **静态断言**项目列表的搜索与筛选工具栏（issue #293）：查询表单不许回来 · 条件经 `params` 进 `request` · 面板**四个**字段（不多不少）· 「重置」立即生效 · 关键词命中「名称**或**编码」 · **`filterProjects.ts` 一行未改**（语义护栏） ⇒ **不需要浏览器** |
 | `milestone-list-toolbar.static.cjs` | **静态断言**里程碑列表的搜索与筛选工具栏（issue #294）：查询表单不许回来 · 条件经 `params` 进 `request`（**`order_by` 行序不许丢**）· 面板**只有状态一个**字段（不多不少）· 「重置」立即生效 · 参数名照后端 API（`name` / `status_code`）· **`columns/milestone.tsx` 与已上线的两个列表一行未改**（边界护栏） ⇒ **不需要浏览器** |
 | `risk-list-toolbar.static.cjs` | **静态断言**风险列表的搜索与筛选工具栏（issue #295）：查询表单不许回来 · 条件经 `params` 进 `request`（**页签限定的 `project_id` 不许丢**·**热力图的 `probability`/`impact` 不许丢**）· 面板**四个**字段（不多不少）· 「重置」立即生效 · 参数名照后端 API（`title` / `project_id` / `category_code` / `status_code` / `owner_id`）· **`columns/risk.tsx` 与已上线的三个列表一行未改**（边界护栏） ⇒ **不需要浏览器** |
-| `task-page-title.static.cjs` | **静态断言**任务页「任务管理」标题的**位置**与看板/甘特的**白底**（issue #272 · #277 · #282）：标题在 ProTable 的 `headerTitle` 上（表格上方那一行 · 与查询同行靠左）· 工作台不再写一遍（不许出现两个标题）· 看板/甘特不许没标题 · **看板/甘特的白底来自 `ProCard`**（不许手写 `bg-white` 模仿）· 参照物 `MilestoneListView` 一行未改 ⇒ **不需要浏览器** |
-| `task-view-switcher.static.cjs` | **静态断言**任务页「列表/看板/甘特」**视图切换器的位置**（issue #282）：切换器只有一处实现（三个视图共用）· 列表：落在 `toolBarRender` 末尾（= 「新增」之后 ⇒ 齿轮左边 ⇒ 最右）· 看板/甘特：落在 `ProCard` 的 `extra`（切过去回得来）· 工作台不再自己渲染切换器（不许两个）· 切视图只改 URL（不重新取数） ⇒ **不需要浏览器** |
+| `task-page-title.static.cjs` | **静态断言**任务页「任务管理」标题的**位置**与看板/甘特的**白底**（issue #272 · #277 · #282 · #336）：标题在 ProTable 的 `headerTitle` 上（表格上方那一行 · 与查询同行靠左）· 工作台不再写一遍（不许出现两个标题）· 看板/甘特不许没标题 · **独立页**的白底来自 `ProCard`（不许手写 `bg-white` 模仿）· **详情页的页签不套白卡**（三个视图一致）· 参照物 `MilestoneListView` 一行未改 ⇒ **不需要浏览器** |
+| `task-view-switcher.static.cjs` | **静态断言**任务页「列表/看板/甘特」**视图切换器的位置**（issue #282 · #336）：切换器只有一处实现（三个视图共用）· 列表：落在 `toolBarRender` 末尾（= 「新增」之后 ⇒ 齿轮左边 ⇒ 最右）· 看板/甘特：落在 `ProCard` 的 `extra`（独立页）或自己那一行（详情页）⇒ 都切得回来 · 工作台不再自己渲染切换器（不许两个）· 切视图只改 URL（不重新取数） ⇒ **不需要浏览器** |
 | `readme-ai-service.static.cjs` | **静态断言**README 顶部（issue #248）：简介与目录树**不许**再写已删除的 AI 服务（`backend/ai/`）· 「已在 v2.0 删除」的说明**不许被一起删掉** · `AGENTS.md` 的历史段保持现状 ⇒ **不需要浏览器** |
 | `flaky-off-pr.static.cjs` | **静态断言**「前端抗 flaky（连跑）」**不许回到 PR 路径**（issue #266）：`flaky-frontend.yml` 的 `on:` 段里没有 `pull_request` · `schedule` / `workflow_dispatch` 保留 · **main 兜底**（`ci.yml` 的 `frontend-flaky-nightly`）还在且仍只认 push→main · 连跑脚本还在 · 五个必过检查还在 ⇒ **不需要浏览器** |
 | `deploy-gone.static.cjs` | **静态断言**模板遗留的 Pages 部署链**不许复活**（issue #288）：`deploy.yml` 不存在 · workflow 里不许再出现那个 cname 域名 / 那个**远端不存在**的触发分支 · 五个必过检查还在 · 别的既有 workflow 一个都不许少 ⇒ **不需要浏览器** |
@@ -260,16 +260,23 @@ node scripts/e2e/task-page-title.static.cjs     # 或：npm run e2e:task-page-ti
 | - | ---- |
 | ① | **列表视图**：ProTable 有 `headerTitle="任务管理"` · 工具栏还在（标题与查询同一行）· 旧的「别加标题」那条注释已经不在了 |
 | ② | **工作台**：不再渲染「任务管理」（同一个标题只出现一次）· **不再自己渲染 `Segmented`**（#282：切换器搬进各个视图了 ⇒ 不许两个切换器） |
-| ③ | **看板 / 甘特**：各有「任务管理」标题（带 `data-testid="task-view-title"`）⇒ 切过去标题不消失；**标题走 `ProCard` 的 `title`**（#277：标题与白底同一个组件提供 ⇒ 一处来源） |
+| ③ | **看板 / 甘特**：各有「任务管理」标题（带 `data-testid="task-view-title"`）⇒ 切过去标题不消失；**独立页那种外皮**里标题走 `ProCard` 的 `title`（#277：标题与白底同一个组件提供 ⇒ 一处来源）；**详情页那种外皮**（`embedded`）里也有标题（#336） |
 | ④ | **参照物只读**：`MilestoneListView.tsx` 与基线分支**逐字相同**（任务页要与它同构） |
 | ⑤ | **两个入口共用同一个工作台**：独立任务页 + 项目详情页的「任务」页签都挂 `TaskWorkspace` ⇒ 标题行为一致 |
-| ⑥ | **白底同款同源**（#277）：看板/甘特的根容器是 `<ProCard>`（白底/圆角/内边距与列表视图**同一个组件**）· 没有手写 `bg-white` 去模仿 · 卡片带 `data-testid="task-view-card"` |
+| ⑥ | **白底同款同源**（#277）：**独立页那种外皮**的根容器是 `<ProCard>`（白底/圆角/内边距与列表视图**同一个组件**）· 没有手写 `bg-white` 去模仿 · 卡片带 `data-testid="task-view-card"` |
+| ⑦ | **详情页的页签**（#336）：三个视图（任务 / 里程碑 / 风险）**都不套白卡**，且**三个视图一致** ⇒ 列表 `cardProps={embedded ? false : undefined}` · 看板/甘特的 `embedded` 分支里**没有 `ProCard`**（但标题与切换器都还在）· **独立页不传 `embedded`** ⇒ 保持现状（仍有白卡） |
 
 ⚠️ **筛选语义不在本脚本里** —— 它由上面那个 `task-list-toolbar.static.cjs`（issue #246）钉着。
+
+⚠️ **「有没有白卡」分两种场景**（issue #336）：**独立页**有白卡（#277 的成果）·
+**详情页的页签**没有白卡（人拍板的方案「乙」）⇒ 断言**按场景**写（**改断言，不许删断言**）。
 
 浏览器里的真验收在 `frontend/e2e/task-workspace.spec.ts`（看板/甘特的白底卡片）
 与 `frontend/e2e/pm-task-gantt.spec.ts`（甘特图在白卡里正常铺开）
 · `frontend/e2e/pm-project.spec.ts`（playwright ⇒ CI 的 `e2e` job 跑）。
+
+⚠️ **详情页的页签**（#336）的真验收在 `frontend/e2e/task-tab-layout.spec.ts`：
+**实测像素**（左右留白 ≤ 32px）· 三个视图都不套白卡且一致 · 独立页**留白没变**。
 
 ## 任务页「列表 / 看板 / 甘特」视图切换器的位置（issue #282）
 
@@ -283,7 +290,7 @@ node scripts/e2e/task-view-switcher.static.cjs     # 或：npm run e2e:task-view
 | 视图 | 切换器落点 |
 | ---- | ---------- |
 | 列表 | ProTable 的 **`toolBarRender` 末尾**（= 「新增」之后 ⇒ 齿轮左边 ⇒ 那一行的最右） |
-| 看板 / 甘特 | 各自 **`ProCard` 的 `extra`**（标题行右侧）⇒ 切过去**回得来** |
+| 看板 / 甘特 | **独立页那种外皮**：`ProCard` 的 **`extra`**（标题行右侧）⇒ 切过去**回得来**；**详情页那种外皮**（`embedded`）：自己那一行的右侧（#336 ⇒ 那里没有 `ProCard`） |
 
 它钉住：
 
@@ -291,8 +298,8 @@ node scripts/e2e/task-view-switcher.static.cjs     # 或：npm run e2e:task-view
 | - | ---- |
 | ① | **切换器只有一处实现**（`TaskViewSwitcher`）⇒ 三个视图共用一份选项与图标 |
 | ② | **列表**：切换器在 `toolBarRender` 里，且在**「新增」之后**（= 最右）· 接上了 `view` / `onViewChange` |
-| ③ | **看板 / 甘特**：切换器在 `ProCard` 的 `extra` 里（切过去回得来）· 接上了 `view` / `onViewChange` |
-| ④ | **工作台不再自己渲染切换器**（页面上不许有两个切换器）· 三个视图都接到了 `view` / `onViewChange` |
+| ③ | **看板 / 甘特**：**独立页那种外皮**里切换器在 `ProCard` 的 `extra` 里（切过去回得来）· **详情页那种外皮**（`embedded`）里也有切换器（#336）· 两种外皮都接上了 `view` / `onViewChange` |
+| ④ | **工作台不再自己渲染切换器**（页面上不许有两个切换器）· 三个视图都接到了 `view` / `onViewChange` · 三个视图都接到了 `embedded`（#336：详情页里不套白卡） |
 | ⑤ | **切视图只改 URL**（`setSearchParams`）⇒ 不重新取数 |
 
 ⚠️ **「最右」有个物理上限**：ProTable 工具栏行**最右固定是齿轮**（列设置 + 密度）
