@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { waitForSubmitButtonReady } from '@root/tests/modal-submit';
 import type {
@@ -123,7 +123,7 @@ async function pickOption(
   expect(item, `要能找到表单项「${label}」`).toBeTruthy();
   const input = item?.querySelector<HTMLInputElement>('input[role="combobox"]');
   expect(input, `表单项「${label}」里要有下拉输入框`).toBeTruthy();
-  await page.elementLocator(input as HTMLInputElement).click();
+  await page.elementLocator(input as HTMLInputElement).click({ timeout: 20_000 });
 
   await vi.waitFor(() => {
     const options = Array.from(
@@ -142,18 +142,77 @@ async function pickOption(
       '.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option',
     ),
   ).find((it) => it.textContent?.trim() === optionText) as HTMLElement;
-  await page.elementLocator(option).click();
+  await page.elementLocator(option).click({ timeout: 20_000 });
 }
 
-/** 在范围选择器里输入一个日期（`YYYY-MM-DD`）并回车。 */
-async function typeRangeDate(
-  index: number,
-  value: string,
-): Promise<void> {
-  const input = rangeInputs()[index];
-  expect(input, `范围选择器要的第 ${index + 1} 个输入框`).toBeTruthy();
-  await userEvent.fill(input as HTMLInputElement, value);
-  await userEvent.keyboard('{Enter}');
+/**
+ * 打开范围选择器的日期面板（点开始日期那个输入框）。
+ *
+ * ⚠️ **为什么用「DOM 层的 click」而不是 Playwright 的 locator.click()**：
+ * 范围选择器的输入框一被点开就会**弹出面板**（面板是 portal，挂在 document 上）
+ * ⇒ Playwright 的可操作性检查（元素要「静止」「不被遮挡」）在并行跑、
+ * 机器卡的时候会一直等（实测并行跑会超时，单跑不会）⇒ flaky。
+ * DOM 层的 `click()` 没有这些检查 ⇒ 稳。
+ *
+ * ⚠️ **为什么是「点日历格子」而不是往输入框里打字**：
+ * 打字会让选择器在打字过程中**重渲染**（输入框节点被换掉）⇒ 同样会卡住。
+ * 点日历格子是真人做的事，也不会换节点。
+ */
+async function openRangePanel(): Promise<void> {
+  const inputs = rangeInputs();
+  expect(inputs.length, '范围选择器有两个输入框').toBe(2);
+  inputs[0].click();
+  await vi.waitFor(
+    () => {
+      expect(
+        document.querySelector(
+          '.ant-picker-dropdown:not(.ant-picker-dropdown-hidden)',
+        ),
+        '日期面板要打开',
+      ).toBeTruthy();
+    },
+    { timeout: 10_000 },
+  );
+}
+
+/**
+ * 面板里那一格（按 `title` 找 —— rc-picker 的格子 `title` 就是 `YYYY-MM-DD`）。
+ *
+ * ⚠️ 面板是 **portal**（挂在 document 上，不在弹窗里）⇒ 要在整个 document 里找。
+ */
+function rangeCell(title: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
+    `.ant-picker-dropdown:not(.ant-picker-dropdown-hidden) td.ant-picker-cell[title="${title}"]`,
+  );
+}
+
+/** 点面板里那一格（选日期）。 */
+async function pickRangeCell(title: string): Promise<void> {
+  await vi.waitFor(
+    () => {
+      expect(rangeCell(title), `面板里要有 ${title} 那一格`).toBeTruthy();
+    },
+    { timeout: 10_000 },
+  );
+  (rangeCell(title) as HTMLElement).click();
+}
+
+/** 面板里「今天」那一格的日期（`YYYY-MM-DD`）。 */
+function todayTitle(): string {
+  const cell = document.querySelector<HTMLElement>(
+    '.ant-picker-dropdown:not(.ant-picker-dropdown-hidden) td.ant-picker-cell-today',
+  );
+  expect(cell, '面板里要有「今天」那一格').toBeTruthy();
+  return (cell as HTMLElement).getAttribute('title') as string;
+}
+
+/** `YYYY-MM-DD` 加 n 天（还是 `YYYY-MM-DD`）。 */
+function plusDays(title: string, days: number): string {
+  const date = new Date(`${title}T00:00:00`);
+  date.setDate(date.getDate() + days);
+  const month = `${date.getMonth() + 1}`.padStart(2, '0');
+  const day = `${date.getDate()}`.padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -335,69 +394,93 @@ describe('任务弹窗：计划起止是一个范围选择器（issue #327）', 
     expect(inputs[1].value, '没有截止日期就是空的').toBe('');
   });
 
-  it('提交给后端的仍是 start_date / due_date 两个字段（YYYY-MM-DD）', async () => {
-    const { onSubmit, getByLabelText, getByRole } = await renderTask();
+  it(
+    '提交给后端的仍是 start_date / due_date 两个字段（YYYY-MM-DD）',
+    async () => {
+      const { onSubmit, getByLabelText, getByRole } = await renderTask();
 
-    // 必填项填上（不然表单校验过不去，onFinish 不会触发）
-    await pickOption('所属项目', 'AIPM 核心项目');
-    await getByLabelText('任务标题').fill('E2E 任务');
-    await pickOption('类型', '功能');
-    await pickOption('状态', '进行中');
-    await pickOption('优先级', '高');
+      // 必填项填上（不然表单校验过不去，onFinish 不会触发）
+      await pickOption('所属项目', 'AIPM 核心项目');
+      await getByLabelText('任务标题').fill('E2E 任务', { timeout: 20_000 });
+      await pickOption('类型', '功能');
+      await pickOption('状态', '进行中');
+      await pickOption('优先级', '高');
 
-    // 计划起止：一个范围框里选两个日期
-    await typeRangeDate(0, '2026-01-05');
-    await typeRangeDate(1, '2026-01-20');
+      // 计划起止：一个范围框里选两个日期（点日历格子，像真人那样）
+      await openRangePanel();
+      const start = todayTitle();
+      const end = plusDays(start, 7);
+      expect(start, '格子上的日期是 YYYY-MM-DD').toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
-    await waitForSubmitButtonReady();
-    await getByRole('button', { name: /确\s*认/ }).click();
+      await pickRangeCell(start);
+      // 选完开始日期**面板不关**（在等结束日期）⇒ 再点结束日期那一格
+      await vi.waitFor(() => {
+        expect(rangeInputs()[0].value, '开始日期要选中').toBe(start);
+      });
+      await pickRangeCell(end);
+      await vi.waitFor(() => {
+        expect(rangeInputs()[1].value, '截止日期要选中').toBe(end);
+      });
 
-    await vi.waitFor(() => {
-      expect(onSubmit).toHaveBeenCalled();
-    });
+      await waitForSubmitButtonReady();
+      // ⚠️ 超时给足：并行跑的时候浏览器可能卡住好几秒（实测卡过 3.5 秒）
+      await getByRole('button', { name: /确\s*认/ }).click({ timeout: 30_000 });
 
-    const values = onSubmit.mock.calls[0][0] as Record<string, unknown>;
+      await vi.waitFor(() => {
+        expect(onSubmit).toHaveBeenCalled();
+      });
 
-    // ⭐ 后端契约：两个字段，格式 YYYY-MM-DD
-    expect(values.start_date).toBe('2026-01-05');
-    expect(values.due_date).toBe('2026-01-20');
-    // 表单里那个纯前端字段**不许**漏到后端去
-    expect(values).not.toHaveProperty('date_range');
-  });
+      const values = onSubmit.mock.calls[0][0] as Record<string, unknown>;
 
-  it('清空范围 ⇒ 提交的两个字段都是 null', async () => {
-    const { onSubmit, getByLabelText, getByRole } = await renderTask(
-      taskRow(),
-    );
+      // ⭐ 后端契约：两个字段，格式 YYYY-MM-DD
+      expect(values.start_date).toBe(start);
+      expect(values.due_date).toBe(end);
+      // 表单里那个纯前端字段**不许**漏到后端去
+      expect(values).not.toHaveProperty('date_range');
+    },
+    // ⚠️ 这个用例最重（填 5 个必填项 + 开日期面板 + 提交 + 校验）
+    //    ⇒ 单独放宽**用例预算**（不是断言的等待时长）。
+    60_000,
+  );
 
-    await pickOption('所属项目', 'AIPM 核心项目');
-    await getByLabelText('任务标题').fill('E2E 任务');
-    await pickOption('类型', '功能');
-    await pickOption('状态', '进行中');
-    await pickOption('优先级', '高');
+  it(
+    '清空范围 ⇒ 提交的两个字段都是 null',
+    async () => {
+      const { onSubmit, getByLabelText, getByRole } = await renderTask(
+        taskRow(),
+      );
 
-    // 点范围选择器上的「清除」（antd 的清除按钮在 hover 时才显形）
-    const clear = document.querySelector<HTMLElement>(
-      '.ant-modal .ant-picker-range .ant-picker-clear',
-    );
-    expect(clear, '范围选择器要有清除按钮').toBeTruthy();
-    (clear as HTMLElement).click();
+      await pickOption('所属项目', 'AIPM 核心项目');
+      await getByLabelText('任务标题').fill('E2E 任务', { timeout: 20_000 });
+      await pickOption('类型', '功能');
+      await pickOption('状态', '进行中');
+      await pickOption('优先级', '高');
 
-    await vi.waitFor(() => {
-      expect(rangeInputs()[0].value).toBe('');
-    });
+      // 点范围选择器上的「清除」（antd 的清除按钮在 hover 时才显形）
+      const clear = document.querySelector<HTMLElement>(
+        '.ant-modal .ant-picker-range .ant-picker-clear',
+      );
+      expect(clear, '范围选择器要有清除按钮').toBeTruthy();
+      (clear as HTMLElement).click();
 
-    await waitForSubmitButtonReady();
-    await getByRole('button', { name: /确\s*认/ }).click();
+      await vi.waitFor(() => {
+        expect(rangeInputs()[0].value).toBe('');
+      });
 
-    await vi.waitFor(() => {
-      expect(onSubmit).toHaveBeenCalled();
-    });
+      await waitForSubmitButtonReady();
+      await getByRole('button', { name: /确\s*认/ }).click({ timeout: 30_000 });
 
-    const values = onSubmit.mock.calls[0][0] as Record<string, unknown>;
+      await vi.waitFor(() => {
+        expect(onSubmit).toHaveBeenCalled();
+      });
 
-    // 清空 ⇒ 两个都是 null（不是 undefined、不是旧值）
-    expect(values.start_date).toBeNull();
-    expect(values.due_date).toBeNull();
-  });
+      const values = onSubmit.mock.calls[0][0] as Record<string, unknown>;
+
+      // 清空 ⇒ 两个都是 null（不是 undefined、不是旧值）
+      expect(values.start_date).toBeNull();
+      expect(values.due_date).toBeNull();
+    },
+    // ⚠️ 同上：填 5 个必填项 + 提交 + 校验 ⇒ 单独放宽用例预算
+    60_000,
+  );
 });
