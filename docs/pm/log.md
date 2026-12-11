@@ -2415,3 +2415,35 @@
   - ⚠️ **日期格式**：RangePicker 在 `dateFormatter='string'` 下也必须产出 `YYYY-MM-DD` ⇒ 否则**提交给后端的格式变了**
   - ⚠️ **编辑回填的半截日期**：后端允许 `start_date`/`due_date` 为 null ⇒ 只存了开始日期的任务 ⇒ ⇒ 范围选择器**不能报错、也不能丢**开始日期
   - ⚠️ **后端契约零改动**（`services/api/pm/task.ts` 一个字不动）⇒ ⇒ 只在前端转换层拆/拼
+
+### 2026-12-11 · **v2.14 收工**（milestone #34 · issue #327 · PR #329 `6bfeb26`）
+
+- **落了什么**：
+  | 文件 | 改动 |
+  | ---- | ---- |
+  | `TaskModalForm.tsx` | 类型/状态/优先级 → **`colProps={{ span: 8 }}`**（一行三列）· 两个 `ProFormDatePicker` → **一个 `ProFormDateRangePicker`** · `toFormValues` 拼 `date_range` · `toBasePayload` 拆回两个字段 |
+  | `TaskModalForm.test.tsx`（新） | 覆盖：提交体两个字段 · 半截日期回填 · 清空为 null · 日期格式 |
+  | `modal-form-layout.static.cjs` / `modalFormLayout.test.tsx` | 守卫与断言同步更新 |
+  | `frontend/e2e/form-control-variant.spec.ts` | **#322 留下的那条 e2e**（它按「开始日期」定位）⇒ 同步更新 |
+
+- **⭐ 实现上的关键设计（值得记）**：
+  | 设计 | 为什么 |
+  | ---- | ------ |
+  | 表单里用**新字段 `date_range`**（`[start, end]`） | 让 UI 是「一个输入口」 |
+  | 提交时在 **`toBasePayload` 拆**成 `start_date`/`due_date` | ⇒ ⇒ **后端契约零改动**（`services/api/pm/task.ts` 一个字没动）✔ |
+  | 编辑回填在 **`toFormValues` 拼**回 `date_range` | ⇒ ⇒ 半截日期（只存了开始日期）也能正确回显 |
+
+- **PM 的独立验收**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | 后端契约零改动 | ✅ `git diff --stat -- frontend/src/services/api/` **空** |
+  | 三列 + RangePicker | ✅ `THIRD_WIDTH = { span: 8 }` · `ProFormDateRangePicker` · `date_range` 拆/拼都在 |
+  | 前端单测 | ✅ **78 文件 / 615 用例**全过（比之前 611 **+4**） |
+  | **Playwright 真浏览器**（★ `npm run e2e`，含 build） | ✅ **195 passed**（本地与 CI 一致） |
+
+- **⚠️ 一条「漏改」的实况（值得记）**：
+  - #327 把「开始日期 / 截止日期」两个日期框合成一个范围选择器 ⇒ ⇒ **「开始日期」这个 label 不存在了**
+  - ⇒ ⇒ **#322 留下的 e2e**（`form-control-variant.spec.ts:264`，用 `modalFormItem(page, '开始日期')` 定位）⇒ ⇒ **元素找不到 ⇒ CI 红**
+  - ⇒ ⇒ **实现方第一次只改了静态守卫（`modal-form-layout.static.cjs`），漏了这条 e2e** ⇒ ⇒ CI 继续红 ⇒ ⇒ 补改后才绿
+  - ⇒ ⇒ **教训**：**同一处语义变化往往散落在多个文件**（静态守卫 / 组件测试 / e2e / 别的模块的 e2e）
+    ⇒ ⇒ 改 label 或改字段结构前，**先 grep 全仓哪些地方按这个 label/字段定位** ⇒ ⇒ 别只改「自己写的那几个」。
