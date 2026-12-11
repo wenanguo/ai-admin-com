@@ -91,6 +91,15 @@ const emptyDictResponse = {
   success: true,
 };
 
+/** 空列表（形状对齐后端的分页返回）—— 风险页签要的是这个，不是空数组。 */
+const emptyListResponse = {
+  code: 0,
+  msg: '查询成功',
+  data: { items: [], total: 0, page_no: 1, page_size: 10 },
+  status_code: 200,
+  success: true,
+};
+
 export const projectRow = {
   id: 1,
   code: 'AIPM-CORE',
@@ -191,7 +200,7 @@ export async function setupTaskPage(page: Page): Promise<void> {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(emptyDictResponse),
+      body: JSON.stringify(emptyListResponse),
     }),
   );
 

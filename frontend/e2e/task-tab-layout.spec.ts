@@ -117,7 +117,15 @@ async function measureGaps(
 ): Promise<{ left: number; right: number; bottom: number }> {
   return page.evaluate(() => {
     const content = document.querySelector('[data-testid="app-content"]');
-    const table = document.querySelector('.ant-table-wrapper');
+    /*
+      ⚠️ **限定在「当前那个页签」里**：antd 的 Tabs 不销毁切走的面板
+      ⇒ 页面里同时躺着好几个页签的表格 ⇒ 不限定就会量到**上一个页签**的。
+      ⚠️ **antd 6 的当前面板类名是 `ant-tabs-content-active`**（见上面那条）。
+      （独立页没有 Tabs ⇒ 退回整篇文档。）
+    */
+    const scope =
+      document.querySelector('.ant-tabs-content-active') ?? document.body;
+    const table = scope.querySelector('.ant-table-wrapper');
     if (!(content instanceof HTMLElement) || !(table instanceof HTMLElement)) {
       throw new Error('量不到：内容区或表格不在');
     }
@@ -287,43 +295,76 @@ test.describe('项目详情页的页签留白（issue #336）', () => {
 
     await gotoModulePage(page, '/pm/project/1', page.getByText('AIPM 核心项目'));
 
+    /*
+      ⚠️ **断言要限定在「当前那个页签」里**：
+      antd 的 Tabs **不销毁**切走的面板 ⇒ 页面里同时躺着好几个页签的内容
+      ⇒ `page.locator('.ant-table-thead').first()` 命中的可能是**上一个页签**的
+      （切走后它 `display:none` ⇒ `toBeVisible()` 永远等不到 ⇒ 超时）。
+      ⚠️ **antd 6 里「当前那个面板」的类名是 `ant-tabs-content-active`**
+      （不是 antd 5 的 `ant-tabs-tabpane-active` ⇒ 那个选择器在本仓**一个都选不到**）。
+    */
+    const active = page.locator('.ant-tabs-content-active');
+
     // ① 里程碑页签
+    //    ⚠️ **里程碑不是表格，是竖排时间线** ⇒ 用工具栏的搜索框当「加载好了」的锚点
     await page.getByRole('tab', { name: '里程碑' }).click();
-    await expect(page.locator('.ant-table-thead').first()).toBeVisible();
+    await expect(active.getByTestId('milestone-search-input')).toBeVisible();
     expect(
-      await page.locator('.ant-pro-card').count(),
+      await active.locator('.ant-pro-card').count(),
       '里程碑页签不该有白卡',
     ).toBe(0);
 
     // ② 任务页签（列表 / 看板 / 甘特）
     await page.getByRole('tab', { name: '任务' }).click();
-    await expect(page.locator('.ant-table-body')).toBeVisible();
-    expect(await page.locator('.ant-pro-card').count(), '列表不该有白卡').toBe(
+    await expect(active.locator('.ant-table-body')).toBeVisible();
+    expect(await active.locator('.ant-pro-card').count(), '列表不该有白卡').toBe(
       0,
     );
 
     for (const view of ['看板', '甘特'] as const) {
-      await page
+      await active
         .locator('.ant-segmented-item', { hasText: view })
         .first()
         .click();
-      await expect(page.getByTestId('task-view-container')).toBeVisible();
+      await expect(active.getByTestId('task-view-container')).toBeVisible();
       expect(
-        await page.locator('.ant-pro-card').count(),
+        await active.locator('.ant-pro-card').count(),
         `${view} 不该有白卡`,
       ).toBe(0);
       // 标题与切换器都还在（切过去回得来）
-      await expect(page.getByTestId('task-view-title')).toBeVisible();
+      await expect(active.getByTestId('task-view-title')).toBeVisible();
       await expect(
-        page.locator('.ant-segmented-item', { hasText: '列表' }).first(),
+        active.locator('.ant-segmented-item', { hasText: '列表' }).first(),
       ).toBeVisible();
     }
 
     // ③ 风险页签
     await page.getByRole('tab', { name: '风险' }).click();
-    await expect(page.locator('.ant-table-thead').first()).toBeVisible();
-    expect(await page.locator('.ant-pro-card').count(), '风险页签不该有白卡').toBe(
+    await expect(active.getByTestId('risk-filter-button')).toBeVisible();
+    expect(await active.locator('.ant-pro-card').count(), '风险页签不该有白卡').toBe(
       0,
     );
+  });
+
+  test('独立页：留白没变（仍有白卡 · 不许被这次改动波及）', async ({ page }) => {
+    await setupTaskPage(page);
+
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+    await expect(page.locator('.ant-table-body')).toBeVisible();
+    await waitForStableLayout(page);
+
+    const gaps = await measureGaps(page);
+    console.log(
+      `[issue #336] 独立页留白：左 ${gaps.left}px · 右 ${gaps.right}px · 下 ${gaps.bottom}px`,
+    );
+
+    // ① 仍有白卡（#277 的成果不许被这次改动顺手带走）
+    expect(
+      await page.locator('.ant-pro-table .ant-pro-card').count(),
+      '独立页的白底被这次改动波及了',
+    ).toBe(1);
+    // ② 留白**没有被收窄**（独立页保持现状）
+    expect(gaps.left).toBeGreaterThan(32);
+    expect(gaps.right).toBeGreaterThan(32);
   });
 });
