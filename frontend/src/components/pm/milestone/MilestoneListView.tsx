@@ -73,6 +73,18 @@ export interface MilestoneListViewProps {
    *    （项目详情页的「里程碑」页签）。
    */
   projectId?: number;
+  /**
+   * **嵌在项目详情页的页签里**（issue #336）。
+   *
+   * ⚠️ **判据是这个显式标记，不是「有没有 projectId」**——
+   *    「有 projectId」不等于「在详情页里」（将来独立页若支持按项目过滤，
+   *    靠 projectId 判就会**误判**）⇒ 语义要清楚 ⇒ 由详情页显式传。
+   *
+   * - `true` ⇒ **不套白卡**（`cardProps={false}`）⇒ 表格直接贴在详情页的
+   *   Card body 里 ⇒ 左右留白只剩 12px。
+   * - 不传（独立页 `/pm/milestone`）⇒ **保持现状**（仍有白卡）。
+   */
+  embedded?: boolean;
 }
 
 /**
@@ -85,6 +97,7 @@ export interface MilestoneListViewProps {
  */
 export function MilestoneListView({
   projectId,
+  embedded,
 }: MilestoneListViewProps): React.ReactElement {
   const access = useAccess();
 
@@ -135,6 +148,14 @@ export function MilestoneListView({
         actionRef={crud.actionRef}
         columns={[...columns, ...operationColumns]}
         request={requestMilestones}
+        /*
+          ⚠️ **`cardProps={false}` = 不套白卡**（issue #336 · 详情页的页签）：
+          ProTable 内部默认用一张 `ProCard` 包着表格 ⇒ 那张卡左右各 24px
+          ⇒ 详情页里左右留白 = 18（页面容器）+ 12（Card body）+ 24（这张卡）= 54px。
+          ⇒ 详情页里**不要这张卡** ⇒ 表格直接贴在 Card body 里 ⇒ 左右 30px。
+          ⚠️ **独立页不传** ⇒ 保持现状（仍有白卡）⇒ 别做成全局行为。
+        */
+        cardProps={embedded ? false : undefined}
         // ⚠️ **项目限定**：项目详情页的页签传了 projectId ⇒ 只看这个项目；
         //    菜单里的入口不传 ⇒ 全部项目。
         /*
