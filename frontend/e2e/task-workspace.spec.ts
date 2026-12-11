@@ -728,3 +728,35 @@ test.describe('看板 / 甘特的白底卡片（issue #277）', () => {
     }
   });
 });
+
+// ── TEMP-PROBE（跑完就删）──
+test('TEMP 量：内容区与 ProTable 卡的间距', async ({ page }) => {
+  await setupWorkspace(page);
+  await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+  await page.waitForTimeout(1500);
+  const info = await page.evaluate(() => {
+    const cs = (el: Element | null) => {
+      if (!el) return null;
+      const s = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return {
+        cls: el.className.toString().slice(0, 46),
+        left: Math.round(r.left),
+        right: Math.round(r.right),
+        pad: `${s.paddingTop}/${s.paddingRight}/${s.paddingBottom}/${s.paddingLeft}`,
+        mar: `${s.marginTop}/${s.marginRight}/${s.marginBottom}/${s.marginLeft}`,
+      };
+    };
+    const q = (sel: string) => document.querySelector(sel);
+    const content = q('.ant-pro-layout-content');
+    return {
+      content: cs(content),
+      contentFirst: cs(content?.firstElementChild as Element | null),
+      card: cs(q('.ant-pro-card')),
+      cardBody: cs(q('.ant-pro-card .ant-pro-card-body')),
+      table: cs(q('[data-testid="pro-table"]')),
+    };
+  });
+  console.log('=== PROBE-PAD2 ===');
+  console.log(JSON.stringify(info, null, 2));
+});
