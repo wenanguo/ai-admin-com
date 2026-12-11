@@ -859,7 +859,7 @@
 
 ## v2.14 · 任务弹窗布局线
 
-### G25 · 任务弹窗三列并排 + 计划区间合成时间范围选择器　`v2.14 · 任务弹窗布局`（milestone #34）　**状态：🟢 已开单（2026-12-10 · 人拍板「批」+ 方案乙）**
+### G25 · 任务弹窗三列并排 + 计划区间合成时间范围选择器　`v2.14 · 任务弹窗布局`（milestone #34，**已关闭归档**）　**状态：✅ 已完成（2026-12-11 · PR #329）**
 
 - **due**：2026-12-12
 - **人 2026-12-10 的原话**：「优化新增任务输入框，类型，任务，优先级三个放到一行里面的三个列，开始日期和截止日期使用一个输入口选择时间范围的输入」
@@ -867,7 +867,7 @@
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
-| #327 | **任务弹窗：类型/状态/优先级三列并排 + 计划区间合成一个时间范围选择器** | 中 | 中 | 🟢 **ready** |
+| #327 | **任务弹窗：类型/状态/优先级三列并排 + 计划区间合成一个时间范围选择器** | 中 | 中 | ✅ **已完成**（PR #329 `6bfeb26`） |
 
 - **⭐ 两个「好消息」（决定了这件事可做且风险可控）**：
   1. **提交链路里已有转换层** `toBasePayload(values)`（`TaskModalForm.tsx:204`）
@@ -936,4 +936,5 @@
 | 2026-12-10 | **v2.13 开单**（人拍板「批」+ 方案**甲**）：milestone #33 + issue #322（表单控件去掉灰底 · antd 全局 `variant: filled → outlined`）⇒ **⭐ 根因一行**：`frontend/config/config.ts:172-176` 的 `antd.variant: 'filled'` ⇒ antd 6 的 filled 背景 = `colorFillTertiary` = `rgba(0,0,0,0.04)`（灰）⇒ **实测** Select `ant-select-filled` / DatePicker `ant-picker-filled` / InputNumber / 带 prefix 的搜索框 **全是灰** ⇒ ⇒ **不是组件写错，是全局配置** ⇒ ⇒ **全站**都灰⇒ ⇒ **人选甲（全局改）** ⇒ 影响：四个工具栏搜索框 · 四个弹窗的控件 · 表格筛选下拉 · 其它页面输入框（非表单控件不变）；⚠️ **多了边框** + 焦点态变「边框高亮」 ⇒ ⇒ **改完要给人看**再合 |
 | 2026-12-10 | **v2.13 收工**（milestone #33 归档 · #322 已关 · PR #324 `eab5b3a`）⇒ **全局改法**：`config.ts` 的 `antd.variant` `filled` → **`outlined`**（**只改这一处**）⇒ **顺手清掉两处组件级 `variant="filled"`**（`SalesCard.tsx` 的 RangePicker · `basic-list/index.tsx` 的 Search）⇒ 否则那两个控件的灰底会**带回来**⇒ ⭐ **贴了改前/改后的截图各 5 张**（`docs/notes/assets/form-control-variant/`）⇒ ⇒ 就是「给你看」那一步⇒ **新守卫** `form-control-variant.static.cjs`（4 组：全局 outlined · config.ts 其它没动 · 全站无写死 filled · **无局部 CSS 假装**）+ **新 e2e** `form-control-variant.spec.ts`（**实测 computed 背景色** == 卡片背景）⇒ **PM 独立验收**：**Playwright 真浏览器 195 passed**（+5）⇒ ⚠️ 本地直接 `npx playwright test` 会因**旧 dist** 红 5 条 ⇒ 必须 `npm run e2e`（含 build） |
 | 2026-12-10 | **v2.14 开单**（人拍板「批」+ 方案**乙**）：milestone #34 + issue #327（任务弹窗：类型/状态/优先级三列并排 · 计划区间合成一个时间范围选择器）⇒ **⭐ 两个好消息**（决定可做且风险可控）：① **提交链路已有转换层** `toBasePayload`（`:204`）⇒ ⇒ RangePicker 的数组**在这里拆**成 `start_date`/`due_date` ⇒ ⇒ **后端零改动**；编辑回填同理走 `toFormValues`（`:175`）② **ProComponents 自带 `ProFormDateRangePicker`**⇒ **连带**：类型/状态/优先级/负责人本是**连续四个半行字段** ⇒ 改三列后**「负责人」落到下一行**（保持 `span:12`）⇒ **其余字段栅格一律不动**（方案乙）⇒ ⚠️ **两个必验点**：RangePicker 的**日期格式**（必须仍 `YYYY-MM-DD`）· **编辑回填的半截日期**（只存开始日期的任务） |
+| 2026-12-11 | **v2.14 收工**（milestone #34 归档 · #327 已关 · PR #329 `6bfeb26`）⇒ 类型/状态/优先级 → **一行三列**（`span: 8`）+ 开始/截止 → **一个 `ProFormDateRangePicker`**⇒ ⭐ **`date_range` 是纯前端字段**，提交时在 `toBasePayload` 拆成 `start_date`/`due_date`，编辑回填在 `toFormValues` 拼回 ⇒ ⇒ **`services/api/pm/task.ts` 零改动**（后端契约没动）⇒ **PM 独立验收**：后端契约零 diff ✔ · 前端单测 **78 文件 / 615 用例**全过（+4）· **Playwright 真浏览器 195 passed**（本地与 CI 一致）⇒ ⇒ ⚠️ 过程中**漏改一处既有 e2e**（#322 的 `form-control-variant.spec.ts` 也按「开始日期」定位）⇒ ⇒ **同一处语义变化散落在两个文件 ⇒ 容易漏** |
 | 2026-12-04 | **v2.8 收工**（milestone #28 归档 · #288 已关 · PR #290 `4b416a8`）⇒ **PM 独立验收**：① `deploy.yml` 已从 `.github/workflows/` 消失（**12 个其它 workflow 完好**）② 新守卫 `deploy-gone.static.cjs` **20 项全过** ③ **⭐ 守卫确实会红**（把 `deploy.yml` 放回 main 上跑 ⇒ 报 3 项失败：「它又回来了」+ cname + all-blocks）④ 必过 5 个 context **全绿**（`build` 来自 coverage CI） |
