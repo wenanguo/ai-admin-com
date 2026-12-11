@@ -10,7 +10,7 @@ import {
   mainContent,
   modalFormItem,
   pickInModal,
-  pickToday,
+  pickTodayRange,
   setupModulePage,
   tableRows,
 } from './helpers';
@@ -24,6 +24,8 @@ import {
  * - 新增提交的是**线上码**(type_code='feature' / status_code='in_progress' /
  *   priority_code='P1'),不是中文标签
  * - 表单提交**全部必填字段**(project_id/title/type_code/status_code/priority_code)
+ * - 计划起止是**一个范围框**，提交给后端的仍是 `start_date` / `due_date`
+ *   **两个字段**（issue #327 —— 后端契约零改动）
  * - 新增还要带上后端 NOT NULL 的三列(创建人/排序/创建方式)—— 后端 create 不兜底
  * - 编辑**直接用列表行填表**:不发详情请求,PUT 不带那三列
  *
@@ -698,7 +700,7 @@ test.describe('任务管理页', () => {
   test('任务表单提交全部必填字段', async ({ page }) => {
     /*
       这个用例最重:连开 6 个下拉(项目/里程碑/类型/状态/优先级/负责人)
-      + 2 个日期面板,每次开下一个之前还要等上一个关完。
+      + 1 个日期面板(计划起止的范围框),每次开下一个之前还要等上一个关完。
       默认 30s 的用例超时在机器并行跑的时候不够(实测会超时),
       这里单独放宽 —— 放宽的是**用例预算**,不是断言的等待时长。
     */
@@ -757,8 +759,7 @@ test.describe('任务管理页', () => {
       .locator('textarea')
       .fill('["财务","合规"]');
 
-    await pickToday(page, '开始日期');
-    await pickToday(page, '截止日期');
+    await pickTodayRange(page, '计划起止');
 
     await modalFormItem(page, '阻塞原因')
       .locator('textarea')
@@ -799,6 +800,11 @@ test.describe('任务管理页', () => {
     // 日期提交为 YYYY-MM-DD 字符串(后端 date 协议),不是时间戳
     expect(String(body.start_date)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(body.start_date).toBe(body.due_date);
+    // ⭐ **计划起止是一个范围框，但提交给后端的仍是两个字段**（issue #327）
+    //    ⇒ 后端契约一个字都没改（表单里那个 `date_range` 是纯前端字段）
+    expect(body).toHaveProperty('start_date');
+    expect(body).toHaveProperty('due_date');
+    expect(body).not.toHaveProperty('date_range');
     // 后端 NOT NULL 的三列:创建人(当前登录用户)/排序/创建方式
     expect(body).toMatchObject({
       reporter_id: 1,
@@ -927,6 +933,13 @@ test.describe('任务管理页', () => {
       modalFormItem(page, '所属里程碑').locator('.ant-select-content'),
     ).toContainText('需求分析完成');
 
+    // ⭐ 计划起止：**一个**范围框里显示这两个日期（issue #327）
+    const planRange = modalFormItem(page, '计划起止').locator(
+      '.ant-picker-range input',
+    );
+    await expect(planRange.first()).toHaveValue('2026-11-06');
+    await expect(planRange.last()).toHaveValue('2026-11-15');
+
     // 没有详情请求:后端的详情接口要 `…:detail` 权限,编辑只要 `…:update` ——
     // 发了详情请求,有 update 没 detail 的角色就会打开一个用不了的弹窗
     expect(detailRequests).toHaveLength(0);
@@ -965,6 +978,8 @@ test.describe('任务管理页', () => {
     expect(body).not.toHaveProperty('reporter_id');
     expect(body).not.toHaveProperty('sort_order');
     expect(body).not.toHaveProperty('created_via_code');
+    // ⭐ 计划起止是一个范围框,但请求体里仍是**两个字段**（issue #327）
+    expect(body).not.toHaveProperty('date_range');
   });
 });
 
