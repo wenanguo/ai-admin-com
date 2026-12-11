@@ -41,6 +41,19 @@ export interface TaskWorkspaceProps {
    *    （项目详情页的「任务」页签）。
    */
   projectId?: number;
+  /**
+   * **嵌在项目详情页的页签里**（issue #336）。
+   *
+   * ⚠️ **判据是这个显式标记，不是「有没有 projectId」**——
+   *    「有 projectId」不等于「在详情页里」（将来独立页若支持按项目过滤，
+   *    靠 projectId 判就会**误判**）⇒ 语义要清楚 ⇒ 由详情页显式传。
+   *
+   * - `true` ⇒ 页签里**不套白卡**（列表 `cardProps={false}` + 看板/甘特去掉 `ProCard`）
+   *   ⇒ 表格直接贴在详情页的 Card body 里（**页面的**左右留白 = 18 + 1 + 12 = 31px，
+   *   改之前是 18 + 1 + 24 + 24 = 67px）。
+   * - 不传（独立页 `/pm/task`）⇒ **保持现状**（仍有白卡）。
+   */
+  embedded?: boolean;
 }
 
 /**
@@ -56,9 +69,11 @@ export interface TaskWorkspaceProps {
  *    数据是共享的 ⇒ 切过去不用重新取数。
  *
  * @param props `projectId` 限定项目；不传就是全部
+ * @param props `embedded` 嵌在详情页页签里（不套白卡，issue #336）
  */
 export function TaskWorkspace({
   projectId,
+  embedded,
 }: TaskWorkspaceProps): React.ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
   const view = parseTaskView(searchParams.get('view'));
@@ -89,6 +104,7 @@ export function TaskWorkspace({
           projectId={projectId}
           view={view}
           onViewChange={changeView}
+          embedded={embedded}
         />
       ) : null}
       {view === 'board' ? (
@@ -96,6 +112,7 @@ export function TaskWorkspace({
           projectId={projectId}
           view={view}
           onViewChange={changeView}
+          embedded={embedded}
         />
       ) : null}
       {view === 'gantt' ? (
@@ -103,6 +120,7 @@ export function TaskWorkspace({
           projectId={projectId}
           view={view}
           onViewChange={changeView}
+          embedded={embedded}
         />
       ) : null}
     </div>

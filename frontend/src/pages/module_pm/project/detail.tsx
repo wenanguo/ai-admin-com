@@ -145,13 +145,21 @@ const ProjectDetail: React.FC = () => {
         </Space>
       }
       /*
-        ⚠️ **只把 body 的**上**padding 收窄**（24 → 12）：
-        子标签（概览/里程碑/任务/风险/成员）那一排的**上方**空白全靠它
-        （实测：Tabs 自己 margin-top = 0 ⇒ 空白 100% 来自 Card body 的 padding-top）。
-        24px 时标签栏离标题栏明显偏远 ⇒ 收到 12px。
-        ⚠️ 左右与下方的 padding 不动（仍是 24px）⇒ 只动「上面」这一处。
+        ⚠️ **页签内容区四周的留白收窄**（issue #336 · 人拍板的方案「乙」）：
+
+        - **上**：12px（#247 特意收窄的那一处 ⇒ 值不变）
+        - **左 / 右 / 下**：24 → **12**（#247 时代只动了「上面」这一处，
+          左右与下方还是 24 ⇒ 页签内容区四周的留白太大 ⇒ 这次一起收）
+
+        ⚠️ **实测的间距账**（issue #336 · playwright 量出来的，改前 → 改后）：
+          详情页左右 = ProLayout 页面容器 **18** + Card 边框 **1** + 本层 Card body **12**
+                    + 页签里**不再套白卡**（0）= **31px**（改前 67px · ≤ 32px ✅）
+          独立页左右 = ProLayout **18** + ProTable 的 ProCard **24** = **42px**（**不变**）
+          详情页底部 = 页面容器 **16** + Card 边框 **1** + Card body **12** = **29px**（改前 57px）
+
+        ⚠️ 本层**只管这个页面** ⇒ 全站的 18px（ProLayout 页面容器）不许动。
       */
-      styles={{ body: { paddingTop: 12 } }}
+      styles={{ body: { padding: 12 } }}
       extra={
         <Space size="small">
           {project?.status_code ? (
@@ -185,17 +193,22 @@ const ProjectDetail: React.FC = () => {
           {
             key: 'milestones',
             label: '里程碑',
-            children: <MilestoneListView projectId={projectId} />,
+            /*
+              ⚠️ **`embedded`**（issue #336）：页签里**不套白卡**
+              ⇒ 表格直接贴在 Card body 里（左右留白 12px，而不是再套 24px）。
+              ⇒ 独立页（`/pm/milestone`）**不传** ⇒ 保持现状（仍有白卡）。
+            */
+            children: <MilestoneListView projectId={projectId} embedded />,
           },
           {
             key: 'tasks',
             label: '任务',
-            children: <TaskWorkspace projectId={projectId} />,
+            children: <TaskWorkspace projectId={projectId} embedded />,
           },
           {
             key: 'risks',
             label: '风险',
-            children: <RiskListView projectId={projectId} />,
+            children: <RiskListView projectId={projectId} embedded />,
           },
           {
             key: 'members',

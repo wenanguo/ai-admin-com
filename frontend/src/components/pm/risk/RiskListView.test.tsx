@@ -164,7 +164,7 @@ function setup() {
   clearDictOptionsCache();
 }
 
-async function renderList(props?: { projectId?: number }) {
+async function renderList(props?: { projectId?: number; embedded?: boolean }) {
   return render(<RiskListView {...props} />);
 }
 
@@ -404,5 +404,34 @@ describe('RiskListView 的工具栏', () => {
     });
     expect(lastRequest().probability).toBe(3);
     expect(lastRequest().impact).toBe(5);
+  });
+});
+
+/**
+ * **详情页的页签里不套白卡**（issue #336 · 人拍板的方案「乙」）。
+ *
+ * ⚠️ **判据是显式的 `embedded` prop**（不是「有没有 projectId」）：
+ *    详情页里三个视图**都不套白卡** ⇒ 三个视图**一致**；
+ *    独立页**保持现状**（仍有白卡）。
+ */
+describe('RiskListView · 详情页的页签（issue #336）', () => {
+  it('embedded：ProTable 不再包那张 ProCard（没有白卡）', async () => {
+    setup();
+    const { container } = await renderList({ embedded: true });
+
+    expect(
+      container.querySelector('.ant-pro-card'),
+      '详情页的页签里不该有白卡（否则三个视图不一致）',
+    ).toBeFalsy();
+  });
+
+  it('不传 embedded：仍有白卡（独立页保持现状）', async () => {
+    setup();
+    const { container } = await renderList();
+
+    expect(
+      container.querySelector('.ant-pro-card'),
+      '独立页的白卡被这次改动波及了',
+    ).toBeTruthy();
   });
 });

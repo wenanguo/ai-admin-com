@@ -45,6 +45,34 @@ function isOverdue(dueDate?: string | null): boolean {
   return dueDate < today();
 }
 
+/**
+ * 内容区的样式（两种外皮共用）。
+ *
+ * ⚠️ **body 吃掉外层剩下的高度**（外层高度写死 ⇒ body 必须自己撑满）：
+ * - `flex: 1` ⇒ body 占满「外层高度 − 标题行高度」；
+ * - `minHeight: 0` ⇒ 允许 body **缩到比内容小**（否则列区会把外层撑破，
+ *   页面就会多出一条外层滚动条）。
+ * - `display: flex` + `flexDirection: column` ⇒ 看板列区（`flex-1`）
+ *   能像以前那样「吃满剩余高度、自己在列内滚」。
+ *
+ * ⚠️ **`overflow: auto`**（issue #306）：
+ *   列多/卡片多时列区会**比 body 高** ⇒ 不给滚动容器就会把
+ *   外层撑破 ⇒ **整页多出一条滚动条**（人 2026-12-05 反馈的同类问题）。
+ *   ⇒ 让溢出**留在里面滚**，页面自己不滚。
+ *
+ * ⚠️ **放在模块作用域**（不在组件里）：它**不依赖任何 state/props**
+ *   ⇒ 放组件里每次渲染都**新建一个对象**（看起来像新的 ⇒ 打断 memo 化的子组件）
+ *   ⇒ React Doctor 会报 `prefer-module-scope-static-value` ⇒ 所以放上面。
+ */
+const BODY_STYLE: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 16,
+  flex: 1,
+  minHeight: 0,
+  overflow: 'auto',
+};
+
 /** 看板卡片:标题 + 优先级标签 + 负责人 + 估时 + 截止日(逾期标红) */
 function TaskCard({
   task,
@@ -120,6 +148,19 @@ export interface TaskBoardProps {
   view: TaskView;
   /** 切视图（只改 URL ⇒ 不重新取数） */
   onViewChange(next: TaskView): void;
+  /**
+   * **嵌在项目详情页的页签里**（issue #336）。
+   *
+   * ⚠️ **判据是这个显式标记，不是「有没有 projectId」**——
+   *    「有 projectId」不等于「在详情页里」（将来独立页若支持按项目过滤，
+   *    靠 projectId 判就会**误判**）⇒ 语义要清楚 ⇒ 由详情页显式传。
+   *
+   * - `true` ⇒ **不套白卡**（不要那张 `ProCard`）⇒ 看板直接贴在详情页的
+   *   Card body 里 ⇒ **页面的**左右留白 = ProLayout 18 + Card 边框 1 + Card body 12
+   *   = **31px**（改之前是 18 + 1 + 24 + 24 = **67px**）。
+   * - 不传（独立页 `/pm/task`）⇒ **保持现状**（仍有白卡）。
+   */
+  embedded?: boolean;
 }
 
 /**
@@ -131,6 +172,7 @@ export function TaskBoard({
   projectId,
   view,
   onViewChange,
+  embedded,
 }: TaskBoardProps): React.ReactElement {
   const access = useAccess();
   const { columns, loading, total, truncated, moveTask } = useBoardColumns({
@@ -188,61 +230,11 @@ export function TaskBoard({
     void moveTask(taskId, status);
   };
 
-  return (
-    <ProCard
-      /*
-        ⚠️ **白底与标题都来自 `ProCard`**（issue #277）——
-        列表视图的白底是 **ProTable 内部那个 `ProCard`**
-        ⇒ ⇒ 看板用**同一个组件**包一层 ⇒ 圆角 / 内边距 / 底色**完全同款**
-        ⇒ ⇒ **不手写 `bg-white` / `rounded` 去「模仿」白底**（那是长得像，不是同款）。
-
-        ⚠️ **`variant="borderless"`**：列表视图那张卡也是 borderless
-        （ProTable 的 `cardBordered` 没设 ⇒ `variant` 走 borderless 分支）
-        ⇒ ⇒ 两边**边框一致**（都没有边框，只有白底 + 圆角）。
-
-        ⚠️ **标题走 `ProCard` 的 `title`**（issue #277 的决策点 ①）：
-        标题与白底**同一个组件提供** ⇒ 一处来源 ⇒ 三个视图都有「任务管理」。
-      */
-      ref={boardRef}
-      variant="borderless"
-      data-testid="task-view-card"
-      title={<span data-testid="task-view-title">任务管理</span>}
-      /*
-        ⚠️ **视图切换器在卡片的标题行右侧**（issue #282）：
-        切换器从工作台挪下来后，**每个视图都得有一个**
-        ⇒ 看板/甘特不过 ProTable ⇒ 没有工具栏行 ⇒ 落在 `ProCard` 的
-        **`extra`**（= 标题行右侧 ⇒ 同一行、靠右）
-        ⇒ 否则切到看板/甘特就**回不来**了。
-
-        ⚠️ `ProCard` **原生支持 `extra`**（`card/typing.d.ts` 的 `extra?: React.ReactNode`）
-        ⇒ 不用自己画一行。
-      */
-      extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
-      style={{ height: boardHeight }}
-      styles={{
-        body: {
-          /*
-            ⚠️ **body 吃掉卡片剩下的高度**（卡片高度写死 ⇒ body 必须自己撑满）：
-            - `flex: 1` ⇒ body 占满「卡片高度 − 标题栏高度」；
-            - `minHeight: 0` ⇒ 允许 body **缩到比内容小**（否则列区会把卡片撑破，
-              页面就会多出一条外层滚动条）。
-            - `display: flex` + `flexDirection: column` ⇒ 看板列区（`flex-1`）
-              能像以前那样「吃满剩余高度、自己在列内滚」。
-
-            ⚠️ **`overflow: auto`**（issue #306）：
-              列多/卡片多时列区会**比 body 高** ⇒ 不给滚动容器就会把
-              卡片撑破 ⇒ **整页多出一条滚动条**（人 2026-12-05 反馈的同类问题）。
-              ⇒ 让溢出**留在卡片里滚**，页面自己不滚。
-          */
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 16,
-          flex: 1,
-          minHeight: 0,
-          overflow: 'auto',
-        },
-      }}
-    >
+  /**
+   * 看板的**内容**（两种外皮共用一份 ⇒ 内容只有一处，不会走偏）。
+   */
+  const body = (
+    <>
       {truncated ? (
         <Alert
           type="info"
@@ -265,7 +257,14 @@ export function TaskBoard({
               ⚠️ `h-full` = `height: 100%` ⇒ 相对**行**的高度（行的高度是确定的：
               卡片高度写死 ⇒ body 吃掉剩下的 ⇒ 行拿到确定的 `flex-1` 高度）。
             */
-            <Col key={column.status} xs={24} sm={12} lg={8} xl={4} className="h-full">
+            <Col
+              key={column.status}
+              xs={24}
+              sm={12}
+              lg={8}
+              xl={4}
+              className="h-full"
+            >
               <div
                 data-column={column.status}
                 onDragOver={handleDragOver}
@@ -307,6 +306,87 @@ export function TaskBoard({
           ))}
         </Row>
       )}
+    </>
+  );
+
+  /**
+   * 内容区的样式（两种外皮共用）。
+   *
+   * ⚠️ **body 吃掉外层剩下的高度**（外层高度写死 ⇒ body 必须自己撑满）：
+   * - `flex: 1` ⇒ body 占满「外层高度 − 标题行高度」；
+   * - `minHeight: 0` ⇒ 允许 body **缩到比内容小**（否则列区会把外层撑破，
+   *   页面就会多出一条外层滚动条）。
+   * - `display: flex` + `flexDirection: column` ⇒ 看板列区（`flex-1`）
+   *   能像以前那样「吃满剩余高度、自己在列内滚」。
+   *
+   * ⚠️ **`overflow: auto`**（issue #306）：
+   *   列多/卡片多时列区会**比 body 高** ⇒ 不给滚动容器就会把
+   *   外层撑破 ⇒ **整页多出一条滚动条**（人 2026-12-05 反馈的同类问题）。
+   *   ⇒ 让溢出**留在里面滚**，页面自己不滚。
+   */
+  /*
+    ⚠️ **详情页的页签里不套白卡**（issue #336 · 人拍板的方案「乙」）：
+    详情页里**三个视图都不套白卡**（列表 `cardProps={false}` + 看板/甘特去掉
+    `ProCard`）⇒ 三个视图**一致** ⇒ 看着像「内嵌页面」，而不是「卡片里套卡片」。
+
+    ⇒ 这里不用 `ProCard` ⇒ 标题与切换器**自己一行**（放在最上面，靠左标题、
+      靠右切换器）⇒ 与列表视图的「标题在工具栏行靠左、切换器在最右」同一口径。
+
+    ⚠️ **独立页（`/pm/task`）不传 `embedded`** ⇒ 保持现状（仍有白卡）。
+  */
+  if (embedded) {
+    return (
+      <div
+        ref={boardRef}
+        data-testid="task-view-container"
+        style={{ height: boardHeight }}
+        className="flex flex-col gap-4"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <span data-testid="task-view-title" className="text-base font-semibold">
+            任务管理
+          </span>
+          <TaskViewSwitcher value={view} onChange={onViewChange} />
+        </div>
+        <div style={BODY_STYLE}>{body}</div>
+      </div>
+    );
+  }
+
+  return (
+    <ProCard
+      /*
+        ⚠️ **白底与标题都来自 `ProCard`**（issue #277）——
+        列表视图的白底是 **ProTable 内部那个 `ProCard`**
+        ⇒ ⇒ 看板用**同一个组件**包一层 ⇒ 圆角 / 内边距 / 底色**完全同款**
+        ⇒ ⇒ **不手写 `bg-white` / `rounded` 去「模仿」白底**（那是长得像，不是同款）。
+
+        ⚠️ **`variant="borderless"`**：列表视图那张卡也是 borderless
+        （ProTable 的 `cardBordered` 没设 ⇒ `variant` 走 borderless 分支）
+        ⇒ ⇒ 两边**边框一致**（都没有边框，只有白底 + 圆角）。
+
+        ⚠️ **标题走 `ProCard` 的 `title`**（issue #277 的决策点 ①）：
+        标题与白底**同一个组件提供** ⇒ 一处来源 ⇒ 三个视图都有「任务管理」。
+      */
+      ref={boardRef}
+      variant="borderless"
+      data-testid="task-view-card"
+      title={<span data-testid="task-view-title">任务管理</span>}
+      /*
+        ⚠️ **视图切换器在卡片的标题行右侧**（issue #282）：
+        切换器从工作台挪下来后，**每个视图都得有一个**
+        ⇒ 看板/甘特不过 ProTable ⇒ 没有工具栏行 ⇒ 落在 `ProCard` 的
+        **`extra`**（= 标题行右侧 ⇒ 同一行、靠右）
+        ⇒ 否则切到看板/甘特就**回不来**了。
+
+        ⚠️ `ProCard` **原生支持 `extra`**（`card/typing.d.ts` 的 `extra?: React.ReactNode`）
+        ⇒ 不用自己画一行。
+      */
+      extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
+      style={{ height: boardHeight }}
+      styles={{ body: BODY_STYLE }}
+    >
+      {body}
     </ProCard>
   );
 }

@@ -87,7 +87,7 @@ function setup() {
   clearDictOptionsCache();
 }
 
-async function renderList(onViewChange = vi.fn()) {
+async function renderList(onViewChange = vi.fn(), embedded = false) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -97,7 +97,11 @@ async function renderList(onViewChange = vi.fn()) {
         ⚠️ `view` / `onViewChange` **必传**（issue #282）：
         切换器住在列表视图的工具栏行里 ⇒ 它得知道当前是哪个视图。
       */}
-      <TaskListView view="list" onViewChange={onViewChange} />
+      <TaskListView
+        view="list"
+        onViewChange={onViewChange}
+        embedded={embedded}
+      />
     </QueryClientProvider>,
   );
 }
@@ -283,5 +287,34 @@ describe('TaskListView 的视图切换器（issue #282）', () => {
     await getByText('看板').click();
 
     expect(onViewChange).toHaveBeenCalledWith('board');
+  });
+});
+
+/**
+ * **详情页的页签里不套白卡**（issue #336 · 人拍板的方案「乙」）。
+ *
+ * ⚠️ **判据是显式的 `embedded` prop**（不是「有没有 projectId」）：
+ *    详情页里三个视图**都不套白卡**（列表 `cardProps={false}` + 看板/甘特
+ *    去掉 `ProCard`）⇒ 三个视图**一致**；独立页**保持现状**（仍有白卡）。
+ */
+describe('TaskListView · 详情页的页签（issue #336）', () => {
+  it('embedded：ProTable 不再包那张 ProCard（没有白卡）', async () => {
+    setup();
+    const { container } = await renderList(vi.fn(), true);
+
+    expect(
+      container.querySelector('.ant-pro-card'),
+      '详情页的页签里不该有白卡（否则三个视图不一致）',
+    ).toBeFalsy();
+  });
+
+  it('不传 embedded：仍有白卡（独立页保持现状）', async () => {
+    setup();
+    const { container } = await renderList();
+
+    expect(
+      container.querySelector('.ant-pro-card'),
+      '独立页的白卡被这次改动波及了',
+    ).toBeTruthy();
   });
 });

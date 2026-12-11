@@ -75,6 +75,19 @@ export interface TaskListViewProps {
   view: TaskView;
   /** 切视图（只改 URL ⇒ 不重新取数） */
   onViewChange(next: TaskView): void;
+  /**
+   * **嵌在项目详情页的页签里**（issue #336）。
+   *
+   * ⚠️ **判据是这个显式标记，不是「有没有 projectId」**——
+   *    「有 projectId」不等于「在详情页里」（将来独立页若支持按项目过滤，
+   *    靠 projectId 判就会**误判**）⇒ 语义要清楚 ⇒ 由详情页显式传。
+   *
+   * - `true` ⇒ **不套白卡**（`cardProps={false}`）⇒ 表格直接贴在详情页的
+   *   Card body 里 ⇒ **页面的**左右留白 = ProLayout 18 + Card 边框 1 + Card body 12
+   *   = **31px**（改之前是 18 + 1 + 24 + 24 = **67px**）。
+   * - 不传（独立页 `/pm/task`）⇒ **保持现状**（仍有白卡）。
+   */
+  embedded?: boolean;
 }
 
 /**
@@ -93,6 +106,7 @@ export function TaskListView({
   projectId,
   view,
   onViewChange,
+  embedded,
 }: TaskListViewProps): React.ReactElement {
   const access = useAccess();
 
@@ -304,6 +318,15 @@ export function TaskListView({
         actionRef={crud.actionRef}
         columns={[...columns, ...operationColumns]}
         request={requestLocal}
+        /*
+          ⚠️ **`cardProps={false}` = 不套白卡**（issue #336 · 详情页的页签）：
+          ProTable 内部默认用一张 `ProCard` 包着表格 ⇒ 那张卡左右各 24px
+          ⇒ 详情页里左右留白 = 18（页面容器）+ 12（Card body）+ 24（这张卡）= 54px
+          ⇒ 页签内容区看着很小。
+          ⇒ 详情页里**不要这张卡** ⇒ 表格直接贴在 Card body 里 ⇒ 左右 30px。
+          ⚠️ **独立页不传** ⇒ 保持现状（仍有白卡）⇒ 别做成全局行为。
+        */
+        cardProps={embedded ? false : undefined}
         /*
           ⚠️ **项目限定不在这里**：数据集取数时就已经限定了项目
           （useTaskDataset({ projectId })）⇒ 这里再传一遍是多余的。

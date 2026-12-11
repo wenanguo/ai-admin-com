@@ -23,6 +23,14 @@
  *    ⇒ `toolBarRender` 的内容渲染在**齿轮之前** ⇒ 切换器最多到「齿轮左边」
  *    ⇒ **字面意义的「绝对最右」做不到**（除非放弃齿轮 ⇒ 不可接受）⇒ 断言按「齿轮左边」写。
  *
+ * ## issue #336 追加的：**按场景区分**（详情页 vs 独立页）
+ *
+ * 详情页的页签里三个视图**都不套白卡**（人拍板的方案「乙」）⇒
+ * 看板/甘特在详情页里**没有那张 `ProCard`** ⇒ 切换器**不再落在 `ProCard` 的 `extra`**
+ * ⇒ ⇒ 第 ③ 组那条断言**按场景改**（**改断言，不许删断言**）：
+ *   - **独立页**（不传 `embedded`）⇒ 仍在 `ProCard` 的 `extra`（#282 的成果不许丢）
+ *   - **详情页**（传 `embedded`）⇒ 落在自己那一行里（**切过去仍然回得来**）
+ *
  * 用法：
  *   node scripts/e2e/task-view-switcher.static.cjs
  *   # 或：npm run e2e:task-view-switcher:static
@@ -149,6 +157,23 @@ console.log('② 列表视图：切换器在「查询/新增」那一行的最�
   }
 }
 
+/**
+ * 取「embedded 分支」的源码（`if (embedded)` 之后、`<ProCard` 之前）。
+ *
+ * ⚠️ **为什么要按分支切**：issue #336 之后，看板/甘特**有两种外皮**——
+ *   独立页用 `ProCard`（切换器在它的 `extra` 里），详情页的页签**不用**
+ *   ⇒ ⇒ 「切换器在不在 `ProCard` 的 `extra` 里」这句话**只对其中一个场景成立**。
+ *
+ * @param source **去掉注释后**的源码
+ * @returns 分支源码；没有这个分支 ⇒ null
+ */
+function embeddedBranch(source) {
+  const start = source.indexOf('if (embedded)');
+  if (start === -1) return null;
+  const end = source.indexOf('<ProCard', start);
+  return end === -1 ? source.slice(start) : source.slice(start, end);
+}
+
 // ───────────────────── ③ 看板 / 甘特：切换器在卡片标题行右侧 ─────────────────────
 console.log('③ 看板 / 甘特：切换器仍然可见可点（切过去回得来）');
 for (const [label, file] of [
@@ -156,15 +181,37 @@ for (const [label, file] of [
   ['TaskGantt', FILES.gantt],
 ]) {
   const source = stripComments(read(file));
+  /*
+    ⚠️ **#336 之后这条只管「独立页那种外皮」**（有白卡的那种）：
+    详情页的页签里没有那张 ProCard ⇒ 切换器改落在自己那一行里
+    ⇒ ⇒ 下面两条断言钉「详情页那种外皮里也有切换器」。
+  */
+  const cardBranch = source.slice(source.indexOf('<ProCard'));
   check(
-    `${label}：切换器在 ProCard 的 extra（标题行右侧）`,
-    /extra=\{<TaskViewSwitcher/.test(source),
+    `${label}：独立页那种外皮里，切换器在 ProCard 的 extra（标题行右侧）`,
+    /extra=\{<TaskViewSwitcher/.test(cardBranch),
     '切换器不在 ProCard 的 extra 里 ⇒ 切到这个视图就回不来了',
   );
   check(
     `${label}：切换器拿到了当前视图与切视图的回调`,
     source.includes('value={view}') && source.includes('onChange={onViewChange}'),
     '切换器没接上 view / onViewChange ⇒ 选中项不对 / 点了没反应',
+  );
+  /*
+    ⚠️ **#336 追加**：详情页那种外皮里**也**得有切换器（否则切过去回不来）。
+  */
+  const embedded = embeddedBranch(source);
+  check(
+    `${label}：详情页那种外皮（embedded）里也有切换器（切过去回得来）`,
+    embedded !== null && embedded.includes('<TaskViewSwitcher'),
+    'embedded 分支里没有切换器 ⇒ 详情页里切到看板/甘特就回不来了',
+  );
+  check(
+    `${label}：详情页那种外皮（embedded）里，切换器也接上了 view / onViewChange`,
+    embedded !== null &&
+      embedded.includes('value={view}') &&
+      embedded.includes('onChange={onViewChange}'),
+    'embedded 分支里的切换器没接上 view / onViewChange ⇒ 选中项不对 / 点了没反应',
   );
 }
 
@@ -188,6 +235,15 @@ console.log('④ 工作台：不再自己渲染切换器（页面上只有一个
         `<${tag}[\\s\\S]{0,200}?view=\\{view\\}[\\s\\S]{0,200}?onViewChange=\\{changeView\\}`,
       ).test(workspace),
       `${label}视图没拿到 view / onViewChange ⇒ 切换器不知道当前是哪个视图`,
+    );
+    /*
+      ⚠️ **#336 追加**：工作台要把「嵌在详情页页签里」这个标记**传给三个视图**
+      ⇒ 否则详情页里它们不知道该不套白卡（⇒ 详情页又有白卡了）。
+    */
+    check(
+      `TaskWorkspace：${label}视图接到了 embedded（详情页里不套白卡）`,
+      new RegExp(`<${tag}[\\s\\S]{0,300}?embedded=\\{embedded\\}`).test(workspace),
+      `${label}视图没拿到 embedded ⇒ 详情页里它还会套白卡 ⇒ 三个视图不一致`,
     );
   }
 }
