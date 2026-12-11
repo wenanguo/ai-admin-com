@@ -45,6 +45,34 @@ function isOverdue(dueDate?: string | null): boolean {
   return dueDate < today();
 }
 
+/**
+ * 内容区的样式（两种外皮共用）。
+ *
+ * ⚠️ **body 吃掉外层剩下的高度**（外层高度写死 ⇒ body 必须自己撑满）：
+ * - `flex: 1` ⇒ body 占满「外层高度 − 标题行高度」；
+ * - `minHeight: 0` ⇒ 允许 body **缩到比内容小**（否则列区会把外层撑破，
+ *   页面就会多出一条外层滚动条）。
+ * - `display: flex` + `flexDirection: column` ⇒ 看板列区（`flex-1`）
+ *   能像以前那样「吃满剩余高度、自己在列内滚」。
+ *
+ * ⚠️ **`overflow: auto`**（issue #306）：
+ *   列多/卡片多时列区会**比 body 高** ⇒ 不给滚动容器就会把
+ *   外层撑破 ⇒ **整页多出一条滚动条**（人 2026-12-05 反馈的同类问题）。
+ *   ⇒ 让溢出**留在里面滚**，页面自己不滚。
+ *
+ * ⚠️ **放在模块作用域**（不在组件里）：它**不依赖任何 state/props**
+ *   ⇒ 放组件里每次渲染都**新建一个对象**（看起来像新的 ⇒ 打断 memo 化的子组件）
+ *   ⇒ React Doctor 会报 `prefer-module-scope-static-value` ⇒ 所以放上面。
+ */
+const BODY_STYLE: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 16,
+  flex: 1,
+  minHeight: 0,
+  overflow: 'auto',
+};
+
 /** 看板卡片:标题 + 优先级标签 + 负责人 + 估时 + 截止日(逾期标红) */
 function TaskCard({
   task,
@@ -296,15 +324,6 @@ export function TaskBoard({
    *   外层撑破 ⇒ **整页多出一条滚动条**（人 2026-12-05 反馈的同类问题）。
    *   ⇒ 让溢出**留在里面滚**，页面自己不滚。
    */
-  const bodyStyle: React.CSSProperties = {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 16,
-    flex: 1,
-    minHeight: 0,
-    overflow: 'auto',
-  };
-
   /*
     ⚠️ **详情页的页签里不套白卡**（issue #336 · 人拍板的方案「乙」）：
     详情页里**三个视图都不套白卡**（列表 `cardProps={false}` + 看板/甘特去掉
@@ -329,7 +348,7 @@ export function TaskBoard({
           </span>
           <TaskViewSwitcher value={view} onChange={onViewChange} />
         </div>
-        <div style={bodyStyle}>{body}</div>
+        <div style={BODY_STYLE}>{body}</div>
       </div>
     );
   }
@@ -365,7 +384,7 @@ export function TaskBoard({
       */
       extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
       style={{ height: boardHeight }}
-      styles={{ body: bodyStyle }}
+      styles={{ body: BODY_STYLE }}
     >
       {body}
     </ProCard>

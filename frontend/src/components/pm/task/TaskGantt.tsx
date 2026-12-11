@@ -83,6 +83,28 @@ const DEFAULT_CHART_HEIGHT = 420;
  */
 const MIN_PAGE_HEIGHT = 420;
 
+/**
+ * 内容区的样式（两种外皮共用）。
+ *
+ * ⚠️ **body 吃掉外层剩下的高度**（外层高度写死 ⇒ body 必须自己撑满）：
+ * - `flex: 1` ⇒ body 占满「外层高度 − 标题行高度」；
+ * - `minHeight: 0` ⇒ 允许 body **缩到比内容小**
+ *   （否则甘特图区会把外层撑破 ⇒ 页面多出一条外层滚动条）；
+ * - `display: flex` + `flexDirection: column` ⇒ 甘特图区（`flex-1`）
+ *   能像以前那样「吃满剩余高度」，图表自己按量到的高度铺开。
+ *
+ * ⚠️ **放在模块作用域**（不在组件里）：它**不依赖任何 state/props**
+ *   ⇒ 放组件里每次渲染都**新建一个对象**（看起来像新的 ⇒ 打断 memo 化的子组件）
+ *   ⇒ React Doctor 会报 `prefer-module-scope-static-value` ⇒ 所以放上面。
+ */
+const BODY_STYLE: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 16,
+  flex: 1,
+  minHeight: 0,
+};
+
 /** 甘特视图的 props */
 export interface TaskGanttProps {
   /** 限定到某个项目（项目详情页的任务页签用） */
@@ -319,24 +341,6 @@ export function TaskGantt({
   const narrow = timelineWidth > 0 && timelineWidth < NARROW_TIMELINE_WIDTH;
 
   /**
-   * 内容区的样式（两种外皮共用）。
-   *
-   * ⚠️ **body 吃掉外层剩下的高度**（外层高度写死 ⇒ body 必须自己撑满）：
-   * - `flex: 1` ⇒ body 占满「外层高度 − 标题行高度」；
-   * - `minHeight: 0` ⇒ 允许 body **缩到比内容小**
-   *   （否则甘特图区会把外层撑破 ⇒ 页面多出一条外层滚动条）；
-   * - `display: flex` + `flexDirection: column` ⇒ 甘特图区（`flex-1`）
-   *   能像以前那样「吃满剩余高度」，图表自己按量到的高度铺开。
-   */
-  const bodyStyle: React.CSSProperties = {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 16,
-    flex: 1,
-    minHeight: 0,
-  };
-
-  /**
    * 甘特的**内容**（两种外皮共用一份 ⇒ 内容只有一处，不会走偏）。
    */
   const body = (
@@ -508,7 +512,7 @@ export function TaskGantt({
           </span>
           <TaskViewSwitcher value={view} onChange={onViewChange} />
         </div>
-        <div style={bodyStyle}>{body}</div>
+        <div style={BODY_STYLE}>{body}</div>
       </div>
     );
   }
@@ -544,7 +548,7 @@ export function TaskGantt({
       */
       extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
       style={{ height: pageHeight }}
-      styles={{ body: bodyStyle }}
+      styles={{ body: BODY_STYLE }}
     >
       {body}
     </ProCard>
