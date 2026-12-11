@@ -32,10 +32,15 @@ vi.mock('./TaskListView', () => ({
   TaskListView: (props: {
     view: string;
     onViewChange: (next: string) => void;
+    embedded?: boolean;
   }) => {
     mocks.onViewChange = props.onViewChange;
     return (
-      <div data-testid="view-list" data-view={props.view}>
+      <div
+        data-testid="view-list"
+        data-view={props.view}
+        data-embedded={String(props.embedded)}
+      >
         列表
       </div>
     );
@@ -46,10 +51,15 @@ vi.mock('./TaskBoard', () => ({
   TaskBoard: (props: {
     view: string;
     onViewChange: (next: string) => void;
+    embedded?: boolean;
   }) => {
     mocks.onViewChange = props.onViewChange;
     return (
-      <div data-testid="view-board" data-view={props.view}>
+      <div
+        data-testid="view-board"
+        data-view={props.view}
+        data-embedded={String(props.embedded)}
+      >
         看板
       </div>
     );
@@ -60,10 +70,15 @@ vi.mock('./TaskGantt', () => ({
   TaskGantt: (props: {
     view: string;
     onViewChange: (next: string) => void;
+    embedded?: boolean;
   }) => {
     mocks.onViewChange = props.onViewChange;
     return (
-      <div data-testid="view-gantt" data-view={props.view}>
+      <div
+        data-testid="view-gantt"
+        data-view={props.view}
+        data-embedded={String(props.embedded)}
+      >
         甘特
       </div>
     );
@@ -122,5 +137,31 @@ describe('TaskWorkspace 把视图状态传给视图组件', () => {
     expect(params.get('view')).toBe('board');
     // ⚠️ `replace` ⇒ 切视图不往浏览器历史里塞垃圾
     expect(options).toEqual({ replace: true });
+  });
+});
+
+/**
+ * **「嵌在详情页页签里」这个标记要传给三个视图**（issue #336）。
+ *
+ * ⚠️ **判据是显式的 `embedded` prop**（不是「有没有 projectId」）
+ *    ⇒ 工作台必须把它**原样传下去**⇒ 视图才知道该不该套白卡。
+ */
+describe('TaskWorkspace 把「嵌在页签里」传给视图', () => {
+  it('embedded 传下去了（详情页里三个视图都不套白卡）', async () => {
+    const { getByTestId } = await render(<TaskWorkspace embedded />);
+
+    await expect.element(getByTestId('view-list')).toBeVisible();
+    expect(
+      getByTestId('view-list').element().getAttribute('data-embedded'),
+    ).toBe('true');
+  });
+
+  it('不传 embedded 时是 undefined（独立页保持现状·仍有白卡）', async () => {
+    const { getByTestId } = await render(<TaskWorkspace />);
+
+    await expect.element(getByTestId('view-list')).toBeVisible();
+    expect(
+      getByTestId('view-list').element().getAttribute('data-embedded'),
+    ).toBe('undefined');
   });
 });

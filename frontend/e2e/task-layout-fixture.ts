@@ -8,6 +8,7 @@ import type { Page } from '@playwright/test';
 import {
   PM_MILESTONE_PREFIX,
   PM_PROJECT_PREFIX,
+  PM_RISK_PREFIX,
   PM_TASK_PREFIX,
 } from '../src/services/api/pm/paths';
 import { buildCurrentUserResponse, seedAuthState } from './helpers';
@@ -16,6 +17,7 @@ export const TASK_LIST_URL = `**/api/v1${PM_TASK_PREFIX}/list**`;
 export const PROJECT_LIST_URL = `**/api/v1${PM_PROJECT_PREFIX}/list**`;
 export const PROJECT_DETAIL_URL = `**/api/v1${PM_PROJECT_PREFIX}/detail/**`;
 export const MILESTONE_LIST_URL = `**/api/v1${PM_MILESTONE_PREFIX}/list**`;
+export const RISK_LIST_URL = `**/api/v1${PM_RISK_PREFIX}/list**`;
 export const USER_LIST_URL = '**/api/v1/system/user/list**';
 
 /** 一条任务（形状对齐后端的 TaskOut）。 */
@@ -177,6 +179,15 @@ export async function setupTaskPage(page: Page): Promise<void> {
   );
 
   await page.route(MILESTONE_LIST_URL, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(emptyDictResponse),
+    }),
+  );
+
+  // 风险页签也要能开（详情页的三个页签之一 ⇒ issue #336 的「三视图一致」要测它）
+  await page.route(RISK_LIST_URL, (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',

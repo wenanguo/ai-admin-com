@@ -24,6 +24,23 @@ import { setupTaskPage } from './task-layout-fixture';
  * ⚠️ **两个入口都要过**（祖先链不同 ⇒ 高度算法可能只在一个入口上对）：
  * - `/pm/task` —— 独立任务页；
  * - `/pm/project/1` 的「任务」页签 —— 外面还套着一层 antd `Card`。
+ *
+ * ## issue #336 追加的：**按场景区分**（详情页 vs 独立页）
+ *
+ * 人 2026-12-11 的原话（项目详情页 `/pm/project/:id` 的页签）：
+ * 「里面应该是内嵌的页面，但是四周的宽度都特别大，导致页面显示很小」
+ * ⇒ 人拍板**方案「乙」**：
+ *   - **详情页**：外层 `Card` 的 body padding 24 → 12（四边**一起**），
+ *     且页签里的表格**不再套白卡** ⇒ **三个视图一致**；
+ *   - **独立页**（`/pm/task` 等）：**保持现状**（**仍有白卡**）。
+ *
+ * ⇒ 「有没有白卡」这件事**分两种场景** ⇒ 断言也**按场景**写
+ *   （**改断言，不许删断言**）：
+ *   - 详情页：**没有白卡**（列表 `cardProps={false}` + 看板/甘特去掉 `ProCard`）；
+ *   - 独立页：**仍有白卡**（#277 的成果不许丢）。
+ *
+ * ⇒ 留白**量像素**（`getBoundingClientRect`），不是看类名
+ *   （类名对了但 padding 叠了三层，照样很宽）。
  */
 
 /** 整页里**会滚**的容器（`overflowY` 是 auto/scroll 且内容比可视区高）。 */
@@ -87,6 +104,33 @@ async function edges(locator: Locator): Promise<{
   };
 }
 
+/**
+ * **页签内容区四周的留白**（像素）。
+ *
+ * ⚠️ **从内容区（`app-content`）的边框量起** ⇒ 量到的是**人眼看到的总留白**
+ *    （= ProLayout 的 18px + 外层 `Card` 的边框与 body padding + 内层那张卡的 padding）。
+ *    ⚠️ **不含** ProLayout 那 18px（那是全站统一的，不许动）—— 但**量的时候要含**，
+ *       因为人看到的留白就是「内容区边缘到表格边缘」那一段。
+ */
+async function measureGaps(
+  page: Page,
+): Promise<{ left: number; right: number; bottom: number }> {
+  return page.evaluate(() => {
+    const content = document.querySelector('[data-testid="app-content"]');
+    const table = document.querySelector('.ant-table-wrapper');
+    if (!(content instanceof HTMLElement) || !(table instanceof HTMLElement)) {
+      throw new Error('量不到：内容区或表格不在');
+    }
+    const c = content.getBoundingClientRect();
+    const t = table.getBoundingClientRect();
+    return {
+      left: Math.round(t.left - c.left),
+      right: Math.round(c.right - t.right),
+      bottom: Math.round(c.bottom - t.bottom),
+    };
+  });
+}
+
 test.describe('任务页的布局（issue #306）', () => {
   test('项目详情页的「任务」页签：只有表格体一条滚动条 + 白底不错位', async ({
     page,
@@ -106,8 +150,20 @@ test.describe('任务页的布局（issue #306）', () => {
     expect(scrollers).toHaveLength(1);
     expect(scrollers[0]).toContain('ant-table-body');
 
-    // ③ 白底不错位：内层 `ProCard` **完整落在**外层 `Card` 之内
-    const inner = await edges(page.locator('.ant-pro-table .ant-pro-card'));
+    /*
+      ③ ⚠️ **这条断言在 #336 同步改过**（改断言，不许删断言）：
+      以前是「内层 `ProCard` 完整落在外层 `Card` 之内」
+      ⇒ 现在详情页里**故意没有内层那张白卡**（人拍板的方案「乙」）
+      ⇒ ⇒ 改成两条：
+         - **没有白卡**（`.ant-pro-card` 一个都没有）；
+         - 表格**直接**落在外层 `Card` 之内（不许溢出）。
+    */
+    expect(
+      await page.locator('.ant-pro-card').count(),
+      '详情页的页签里不该有白卡（三个视图要一致）',
+    ).toBe(0);
+
+    const inner = await edges(page.locator('.ant-table-wrapper').first());
     const outer = await edges(outerCard(page));
     // 左 / 右 / 下都不许溢出
     expect(inner.left).toBeGreaterThanOrEqual(outer.left);
@@ -143,9 +199,18 @@ test.describe('任务页的布局（issue #306）', () => {
     for (const scroller of scrollers) {
       expect(scroller).toContain('ant-table-body');
     }
+
+    /*
+      ③ ⚠️ **#336 追加**：独立页**保持现状** ⇒ **仍有白卡**
+      （#277 的成果不许被这次改动顺手带走）。
+    */
+    expect(
+      await page.locator('.ant-pro-table .ant-pro-card').count(),
+      '独立页的白底被这次改动波及了',
+    ).toBe(1);
   });
 
-  test('看板 / 甘特页签：同样不撑破页面（白底也落在外层 `Card` 之内）', async ({
+  test('看板 / 甘特页签：同样不撑破页面（内容也落在外层 `Card` 之内）', async ({
     page,
   }) => {
     await setupTaskPage(page);
@@ -158,18 +223,107 @@ test.describe('任务页的布局（issue #306）', () => {
         .locator('.ant-segmented-item', { hasText: view })
         .first()
         .click();
-      await expect(page.getByTestId('task-view-card')).toBeVisible();
+      /*
+        ⚠️ **#336 之后详情页里没有那张白卡了** ⇒ 用「容器」而不是「白卡」定位
+        （`task-view-container` 是视图的根容器 ⇒ 两种场景都在）。
+      */
+      await expect(page.getByTestId('task-view-container')).toBeVisible();
       await waitForStableLayout(page);
 
       // 页面/内容区不滚（改之前看板这里多出 374px ⇒ 界面自己滚）
       expect(await pageOverflow(page)).toBe(0);
 
-      // 白底落在外层 `Card` 之内
-      const inner = await edges(page.getByTestId('task-view-card'));
+      // 详情页里不该有白卡（三个视图一致）
+      expect(
+        await page.locator('.ant-pro-card').count(),
+        `${view} 视图在详情页里不该有白卡`,
+      ).toBe(0);
+
+      // 内容落在外层 `Card` 之内
+      const inner = await edges(page.getByTestId('task-view-container'));
       const outer = await edges(outerCard(page));
       expect(inner.left).toBeGreaterThanOrEqual(outer.left);
       expect(inner.right).toBeLessThanOrEqual(outer.right);
       expect(inner.bottom).toBeLessThanOrEqual(outer.bottom);
     }
+  });
+});
+
+/**
+ * **项目详情页的页签留白**（issue #336 · 人拍板的方案「乙」）。
+ *
+ * 验收口径（issue 正文）：
+ * - **左右留白 ≤ 32px**（人 2026-12-11 抱怨的就是这个）；
+ * - **底部留白**同样收窄；
+ * - **三个视图一致**（都不套白卡）；
+ * - **独立页保持现状**（仍有白卡）。
+ *
+ * ⚠️ **量的是像素**（`getBoundingClientRect`）⇒ 改坏了数字会变 ⇒ 守卫会响。
+ */
+test.describe('项目详情页的页签留白（issue #336）', () => {
+  test('详情页：左右留白 ≤ 32px、底部留白也收窄', async ({ page }) => {
+    await setupTaskPage(page);
+
+    await gotoModulePage(page, '/pm/project/1', page.getByText('AIPM 核心项目'));
+    await page.getByRole('tab', { name: '任务' }).click();
+    await expect(page.locator('.ant-table-body')).toBeVisible();
+    await waitForStableLayout(page);
+
+    const gaps = await measureGaps(page);
+    // 把实测数字打出来（PR 正文引的就是它）
+    console.log(
+      `[issue #336] 详情页留白：左 ${gaps.left}px · 右 ${gaps.right}px · 下 ${gaps.bottom}px`,
+    );
+
+    // ① 左右留白 ≤ 32px（改之前是 18 + 24 + 24 = 66px）
+    expect(gaps.left).toBeLessThanOrEqual(32);
+    expect(gaps.right).toBeLessThanOrEqual(32);
+    // ② 底部留白也收窄（改之前 16 + 1 + 24 = 41px）
+    expect(gaps.bottom).toBeLessThanOrEqual(32);
+  });
+
+  test('详情页：三个视图都不套白卡（三个视图一致）', async ({ page }) => {
+    await setupTaskPage(page);
+
+    await gotoModulePage(page, '/pm/project/1', page.getByText('AIPM 核心项目'));
+
+    // ① 里程碑页签
+    await page.getByRole('tab', { name: '里程碑' }).click();
+    await expect(page.locator('.ant-table-thead').first()).toBeVisible();
+    expect(
+      await page.locator('.ant-pro-card').count(),
+      '里程碑页签不该有白卡',
+    ).toBe(0);
+
+    // ② 任务页签（列表 / 看板 / 甘特）
+    await page.getByRole('tab', { name: '任务' }).click();
+    await expect(page.locator('.ant-table-body')).toBeVisible();
+    expect(await page.locator('.ant-pro-card').count(), '列表不该有白卡').toBe(
+      0,
+    );
+
+    for (const view of ['看板', '甘特'] as const) {
+      await page
+        .locator('.ant-segmented-item', { hasText: view })
+        .first()
+        .click();
+      await expect(page.getByTestId('task-view-container')).toBeVisible();
+      expect(
+        await page.locator('.ant-pro-card').count(),
+        `${view} 不该有白卡`,
+      ).toBe(0);
+      // 标题与切换器都还在（切过去回得来）
+      await expect(page.getByTestId('task-view-title')).toBeVisible();
+      await expect(
+        page.locator('.ant-segmented-item', { hasText: '列表' }).first(),
+      ).toBeVisible();
+    }
+
+    // ③ 风险页签
+    await page.getByRole('tab', { name: '风险' }).click();
+    await expect(page.locator('.ant-table-thead').first()).toBeVisible();
+    expect(await page.locator('.ant-pro-card').count(), '风险页签不该有白卡').toBe(
+      0,
+    );
   });
 });

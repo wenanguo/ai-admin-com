@@ -48,6 +48,16 @@
  * —— **改断言，不许删断言**。
  * ⇒ 切换器**落在哪**由 `scripts/e2e/task-view-switcher.static.cjs`（#282 新增）钉。
  *
+ * ## issue #336 追加的：**按场景区分**（详情页 vs 独立页）
+ *
+ * 人拍板的方案「乙」：**详情页的页签里三个视图都不套白卡**
+ * （列表 `cardProps={false}` + 看板/甘特去掉 `ProCard`），
+ * 而**独立页保持现状**（仍有白卡）⇒ ⇒ 白底这件事**分两种场景**。
+ *
+ * ⇒ 第 ③ / ⑥ 组里那两条「白底来自 `ProCard`」的断言**按场景改**（**改断言，不许删断言**）：
+ *   - **独立页**（不传 `embedded`）⇒ 仍是 `<ProCard>`（#277 的成果不许丢）
+ *   - **详情页**（传 `embedded`）⇒ **没有白卡**，且**标题照样在**（不许切过去标题就消失）
+ *
  * 用法：
  *   node scripts/e2e/task-page-title.static.cjs
  *
@@ -68,6 +78,8 @@ const FILES = {
   gantt: 'frontend/src/components/pm/task/TaskGantt.tsx',
   /** 参照物：只读 */
   milestone: 'frontend/src/components/pm/milestone/MilestoneListView.tsx',
+  /** 风险列表（详情页的页签也要不套白卡） */
+  risk: 'frontend/src/components/pm/risk/RiskListView.tsx',
   /** 两个入口都挂同一个工作台 ⇒ 标题的行为一致 */
   routeShell: 'frontend/src/pages/module_pm/task/index.tsx',
   projectDetail: 'frontend/src/pages/module_pm/project/detail.tsx',
@@ -75,6 +87,24 @@ const FILES = {
 
 const failures = [];
 let passed = 0;
+
+/**
+ * 取「embedded 分支」的源码（`if (embedded)` 之后、`<ProCard` 之前）。
+ *
+ * ⚠️ **为什么要按分支切**：issue #336 之后，看板/甘特**有两种外皮**——
+ *   独立页用 `ProCard`（有白卡），详情页的页签**不用**（没有白卡）⇒
+ *   「根容器是不是 ProCard」这句话**只对其中一个场景成立**⇒
+ *   断言要**按分支**钉，否则就会把「详情页没有白卡」当成回退。
+ *
+ * @param source **去掉注释后**的源码
+ * @returns 分支源码；没有这个分支 ⇒ null
+ */
+function embeddedBranch(source) {
+  const start = source.indexOf('if (embedded)');
+  if (start === -1) return null;
+  const end = source.indexOf('<ProCard', start);
+  return end === -1 ? source.slice(start) : source.slice(start, end);
+}
 
 /** 断言：条件为真。 */
 function check(label, ok, detail) {
@@ -174,11 +204,23 @@ for (const [label, file] of [
     以前标题是手写的 `<span className="text-base font-semibold">`
     ⇒ 现在标题走 **`ProCard` 的 `title`** ⇒ 与白底**同一个组件提供**（一处来源）
     ⇒ 断言从「样式类名」改成「标题是不是 ProCard 的 title」。
+    ⚠️ **#336 之后这条只管「独立页那种外皮」**（有白卡的那种）⇒
+       详情页那种外皮（没有白卡）由下面那条 + ⑥ 组的分支断言管。
   */
   check(
-    `${label}：标题走 ProCard 的 title（标题与白底同一个组件提供 ⇒ 一处来源）`,
+    `${label}：独立页那种外皮里，标题走 ProCard 的 title（标题与白底同一个组件提供 ⇒ 一处来源）`,
     /title=\{[\s\S]{0,400}?task-view-title/.test(source),
     '标题不是 ProCard 的 title ⇒ 标题与白底两个来源 ⇒ 位置跟列表视图不一致',
+  );
+  /*
+    ⚠️ **#336 追加**：详情页的页签里**没有白卡** ⇒ 标题就不在 ProCard 的 title 上
+    ⇒ ⇒ 得单独断言「embedded 分支里也有标题」（不然切过去标题就消失了）。
+  */
+  const embedded = embeddedBranch(source);
+  check(
+    `${label}：详情页那种外皮（embedded）里也有标题（不许切过去标题就消失）`,
+    embedded !== null && embedded.includes('data-testid="task-view-title"'),
+    'embedded 分支里没有标题 ⇒ 详情页切到看板/甘特标题就消失了',
   );
 }
 
@@ -224,16 +266,22 @@ console.log('⑤ 入口：独立任务页与项目详情页的「任务」页签
 }
 
 // ───────────────────── ⑥ 白底：与列表视图同款同源（issue #277）─────────────────────
-console.log('⑥ 看板 / 甘特：白底来自 ProCard（与列表视图同款同源）');
+console.log('⑥ 看板 / 甘特：独立页那种外皮的白底来自 ProCard（与列表视图同款同源）');
 for (const [label, file] of [
   ['TaskBoard', FILES.board],
   ['TaskGantt', FILES.gantt],
 ]) {
   const source = stripComments(read(file));
+  /*
+    ⚠️ **#336 之后这条只管「独立页那种外皮」**（有白卡的那种）：
+    详情页的页签里**故意没有白卡**（人拍板的方案「乙」）⇒
+    ⇒ 断言要**按分支**钉（下面那条钉「详情页那种外皮没有白卡」）。
+  */
+  const cardBranch = source.slice(source.indexOf('<ProCard'));
   check(
-    `${label}：根容器是 <ProCard>（白底/圆角/内边距与列表视图同一张卡）`,
-    source.includes('<ProCard'),
-    '没用 ProCard ⇒ 白底不是「同款」，只是长得像',
+    `${label}：独立页那种外皮的根容器是 <ProCard>（白底/圆角/内边距与列表视图同一张卡）`,
+    cardBranch !== '' && cardBranch.includes('<ProCard'),
+    '独立页不用 ProCard ⇒ 白底不是「同款」，只是长得像',
   );
   check(
     `${label}：没有手写 bg-white 去模仿白底`,
@@ -245,6 +293,68 @@ for (const [label, file] of [
     source.includes('data-testid="task-view-card"'),
     '少了这个 testid ⇒ playwright 定位不到看板/甘特的白卡',
   );
+}
+
+// ─── ⑦ 详情页的页签：三个视图都不套白卡（issue #336 · 人拍板的方案「乙」）───
+console.log('⑦ 详情页的页签：三个视图都不套白卡（独立页保持现状）');
+{
+  // ⑦-1 详情页**显式**告诉三个视图「嵌在页签里」
+  const detail = stripComments(read(FILES.projectDetail));
+  check(
+    `${FILES.projectDetail}：里程碑页签传了 embedded`,
+    /<MilestoneListView[^>]*embedded/.test(detail.replace(/\s+/g, ' ')),
+    '里程碑页签没传 embedded ⇒ 详情页里它还会套白卡',
+  );
+  check(
+    `${FILES.projectDetail}：任务页签传了 embedded`,
+    /<TaskWorkspace[^>]*embedded/.test(detail.replace(/\s+/g, ' ')),
+    '任务页签没传 embedded ⇒ 详情页里它还会套白卡',
+  );
+  check(
+    `${FILES.projectDetail}：风险页签传了 embedded`,
+    /<RiskListView[^>]*embedded/.test(detail.replace(/\s+/g, ' ')),
+    '风险页签没传 embedded ⇒ 详情页里它还会套白卡',
+  );
+  // ⑦-2 独立页**不许**传 embedded ⇒ 保持现状（仍有白卡）
+  const routeShell = stripComments(read(FILES.routeShell));
+  check(
+    `${FILES.routeShell}：独立任务页没有传 embedded（独立页保持现状·仍有白卡）`,
+    !/<TaskWorkspace[^>]*embedded/.test(routeShell.replace(/\s+/g, ' ')),
+    '独立任务页传了 embedded ⇒ 独立页的白卡被这次改动波及了',
+  );
+
+  // ⑦-3 三个列表视图：embedded ⇒ 不套白卡（cardProps={false}）
+  for (const [label, file] of [
+    ['TaskListView', FILES.list],
+    ['MilestoneListView', FILES.milestone],
+    ['RiskListView', FILES.risk],
+  ]) {
+    const source = stripComments(read(file));
+    check(
+      `${label}：embedded 时不套白卡（cardProps={embedded ? false : undefined}）`,
+      /cardProps=\{embedded \? false : undefined\}/.test(source),
+      '列表视图没有按 embedded 关掉那张 ProCard ⇒ 详情页里还是有白卡',
+    );
+  }
+
+  // ⑦-4 看板 / 甘特：embedded 分支里**没有** ProCard（= 没有白卡）
+  for (const [label, file] of [
+    ['TaskBoard', FILES.board],
+    ['TaskGantt', FILES.gantt],
+  ]) {
+    const source = stripComments(read(file));
+    const embedded = embeddedBranch(source);
+    check(
+      `${label}：详情页那种外皮（embedded）里没有 ProCard ⇒ 没有白卡`,
+      embedded !== null && !embedded.includes('<ProCard'),
+      'embedded 分支里还有 ProCard ⇒ 详情页里还是有白卡 ⇒ 三个视图不一致',
+    );
+    check(
+      `${label}：详情页那种外皮（embedded）里仍然渲染视图切换器（切得回去）`,
+      embedded !== null && embedded.includes('<TaskViewSwitcher'),
+      'embedded 分支里没有切换器 ⇒ 切到看板/甘特就回不来了',
+    );
+  }
 }
 
 // ───────────────────────────── 汇总 ─────────────────────────────

@@ -179,3 +179,70 @@ describe('任务看板视图的视图切换器（issue #282）', () => {
     expect(onViewChange).toHaveBeenCalledWith('list');
   });
 });
+
+/**
+ * **详情页的页签里不套白卡**（issue #336 · 人拍板的方案「乙」）。
+ *
+ * ⚠️ **判据是显式的 `embedded` prop**（不是「有没有 projectId」）：
+ *    详情页里三个视图**都不套白卡**（列表 `cardProps={false}` + 看板/甘特
+ *    去掉 `ProCard`）⇒ 三个视图**一致**；独立页**保持现状**（仍有白卡）。
+ */
+describe('任务看板视图 · 详情页的页签（issue #336）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  it('embedded：没有 ProCard（没有白卡）', async () => {
+    const { container } = await render(
+      <TaskBoard view="board" onViewChange={vi.fn()} embedded />,
+    );
+
+    expect(
+      container.querySelector('.ant-pro-card'),
+      '详情页的页签里不该有白卡（否则三个视图不一致）',
+    ).toBeFalsy();
+  });
+
+  it('embedded：标题与切换器都还在（切过去回得来）', async () => {
+    const { container } = await render(
+      <TaskBoard view="board" onViewChange={vi.fn()} embedded />,
+    );
+
+    expect(
+      container.querySelector('[data-testid="task-view-title"]')?.textContent,
+    ).toBe('任务管理');
+    expect(
+      container.querySelector('.ant-segmented'),
+      '没有切换器 ⇒ 切到看板就回不来了',
+    ).toBeTruthy();
+  });
+
+  it('embedded：容器高度是「量出来」的（ref 落在容器根节点上）', async () => {
+    // ⚠️ **这条盯的是 ref 有没有真的落到那个 div 上**：
+    //    ref 断了 ⇒ 量不到 ⇒ 高度会停在兜底值（420）⇒ 撑破内容区。
+    const { container } = await render(
+      <div style={{ height: 600, overflowY: 'auto' }}>
+        <TaskBoard view="board" onViewChange={vi.fn()} embedded />
+      </div>,
+    );
+
+    const box = container.querySelector('[data-testid="task-view-container"]');
+    await vi.waitFor(() => {
+      expect(box?.getBoundingClientRect().height).toBeCloseTo(600, 0);
+    });
+  });
+
+  it('不传 embedded：仍是 ProCard（独立页保持现状）', async () => {
+    const { container } = await renderBoard();
+
+    expect(
+      container.querySelector('.ant-pro-card'),
+      '独立页的白卡被这次改动波及了',
+    ).toBeTruthy();
+  });
+});
