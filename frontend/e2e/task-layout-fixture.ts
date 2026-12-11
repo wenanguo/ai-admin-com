@@ -53,13 +53,24 @@ function taskRow(id: number, title: string): Record<string, unknown> {
 /**
  * **11 条任务**（issue #306 截图里是「第 1-10 条 / 总共 11 条」）
  * ⇒ 表格体**必须自己滚**（唯一的那条滚动条就是它）。
+ *
+ * ⚠️ **第一条的标题特别长**（issue #331 改过）：页面去掉底部模板页脚后
+ *    **页面高了 74px** ⇒ 表格体也跟着高 74px ⇒ 每页那 10 行**正好填满**
+ *    （490 = 490）⇒ 表格体不滚了 ⇒ 「整页只有一条滚动条（表格体那条）」那条
+ *    守卫就**测不到东西**了（它断言的是「表格体在滚、且只有它在滚」）。
+ *    ⇒ 给第一条一个**长标题**（在 220px 宽的列里折成好几行）⇒ 表格体**一定溢出**
+ *    ⇒ 守卫照旧有效。
  */
+const LONG_TITLE =
+  '任务 1：这是一个特别长的任务标题，用来把这一行在 220px 宽的列里折成好几行，' +
+  '好让表格体一定溢出、那条「只有一条滚动条」的守卫测得到东西';
+
 export const taskListResponse = {
   code: 0,
   msg: '查询成功',
   data: {
     items: Array.from({ length: 11 }, (_, index) =>
-      taskRow(index + 1, `任务 ${index + 1}`),
+      taskRow(index + 1, index === 0 ? LONG_TITLE : `任务 ${index + 1}`),
     ),
     total: 11,
     page_no: 1,
