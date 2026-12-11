@@ -464,6 +464,34 @@ export async function pickToday(page: Page, label: string): Promise<void> {
 }
 
 /**
+ * 在弹窗的**范围**日期表单项里选「今天 ~ 今天」。
+ *
+ * ⚠️ **为什么不能直接用 `pickToday`**：范围选择器（RangePicker）有**两个**
+ *   输入框（开始 / 结束）⇒ `pickToday` 里的 `.ant-picker input` 会匹配到两个
+ *   ⇒ Playwright 的严格模式直接报 strict-mode violation。
+ *
+ * ⚠️ **为什么要点两次「今天」**：范围选择器先要「开始日期」、再要「截止日期」，
+ *   选完开始日期**面板不会关**（还在等结束日期）⇒ 第二次点同一个格子就是结束日期。
+ *
+ * @param page 页面。
+ * @param label 表单项的 label 文案（如「计划起止」）。
+ */
+export async function pickTodayRange(page: Page, label: string): Promise<void> {
+  await expect(page.locator('.ant-picker-dropdown:visible')).toHaveCount(0);
+  await modalFormItem(page, label).locator('.ant-picker input').first().click();
+
+  const todayCell = page.locator(
+    '.ant-picker-dropdown:visible .ant-picker-cell-today',
+  );
+  await expect(todayCell).toBeVisible();
+  // 第一次点 = 开始日期（面板还开着，在等结束日期）
+  await todayCell.click();
+  await expect(page.locator('.ant-picker-dropdown:visible')).toHaveCount(1);
+  // 第二次点 = 截止日期
+  await todayCell.click();
+}
+
+/**
  * 主内容区（页面内容那一格）。
  *
  * ⚠️ **页面级的计数不要用 `page.locator('.ant-alert')`**：

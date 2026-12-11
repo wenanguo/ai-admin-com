@@ -1,7 +1,7 @@
 import {
   ModalForm,
   ProForm,
-  ProFormDatePicker,
+  ProFormDateRangePicker,
   ProFormDependency,
   ProFormDigit,
   ProFormSelect,
@@ -86,10 +86,15 @@ type TaskFormValues = {
   reviewers?: string;
   /** 标签(JSON 数组字符串,不是数组) */
   labels?: string;
-  /** 计划开始日期 */
-  start_date?: string;
-  /** 计划截止日期 */
-  due_date?: string;
+  /**
+   * 计划起止日期(表单里是**一个**范围选择器,issue #327)。
+   *
+   * 形态:`[开始, 截止]`(两个 `YYYY-MM-DD` 字符串)。
+   * 只有开始日期时是**半截**`[开始]`(后端允许只有一个日期)。
+   * ⚠️ **这个字段只活在表单里** ⇒ 提交时拆成后端的 `start_date` / `due_date`
+   *   两个字段(见 `toBasePayload`)⇒ 后端契约一个字都不改。
+   */
+  date_range?: (string | null | undefined)[];
   /** 阻塞原因 */
   blocked_reason?: string;
 };
@@ -165,6 +170,23 @@ async function fetchUserOptions(
 }
 
 /**
+ * 行里的两个日期 → 表单里的**一个**范围数组(issue #327)。
+ *
+ * - 两个都有 ⇒ `[开始, 截止]`
+ * - 只有一个有 ⇒ **半截**`[开始]`(后端允许只有一个日期;范围选择器只回填一半)
+ * - 都没有 ⇒ `undefined`(表单里就是空的)
+ *
+ * ⚠️ 半截数组**不许**被补成 `[开始, 开始]`——那会凭空造出一个截止日期。
+ */
+function toDateRange(
+  start?: string | null,
+  due?: string | null,
+): (string | undefined)[] | undefined {
+  if (!start && !due) return undefined;
+  return [start ?? undefined, due ?? undefined];
+}
+
+/**
  * 列表行 → 表单值(只取表单里的字段)。
  *
  * 编辑**直接用列表行填表**,不再发详情请求:后端的列表返回
@@ -187,8 +209,8 @@ function toFormValues(row: TaskOut | undefined): Partial<TaskFormValues> {
     assignee_id: row?.assignee_id ?? undefined,
     reviewers: row?.reviewers ?? undefined,
     labels: row?.labels ?? undefined,
-    start_date: row?.start_date ?? undefined,
-    due_date: row?.due_date ?? undefined,
+    // ⚠️ 两个日期合成**一个**范围(issue #327):表单里只有一个范围选择器
+    date_range: toDateRange(row?.start_date, row?.due_date),
     blocked_reason: row?.blocked_reason ?? undefined,
   };
 }
@@ -216,8 +238,12 @@ function toBasePayload(values: TaskFormValues): TaskUpdateParams {
     assignee_id: values.assignee_id ?? null,
     reviewers: values.reviewers ?? null,
     labels: values.labels ?? null,
-    start_date: values.start_date ?? null,
-    due_date: values.due_date ?? null,
+    // ⚠️ **后端契约一个字都不改**:表单里是一个范围,这里**拆成两个字段**
+    //   (`date_range` 是纯前端字段,后端不认识它)
+    // - 清空 ⇒ 两个都是 `null`(不是 undefined、不是旧值)
+    // - 只有开始日期 ⇒ `start_date` 有值、`due_date` 是 `null`
+    start_date: values.date_range?.[0] ?? null,
+    due_date: values.date_range?.[1] ?? null,
     blocked_reason: values.blocked_reason ?? null,
   };
 }
@@ -250,6 +276,13 @@ function toCreatePayload(
 const FULL_WIDTH = { span: 24 } as const;
 
 /**
+ * **一行三列**的字段（类型 / 状态 / 优先级，issue #327）。
+ *
+ * 24 栅格 ⇒ 8 + 8 + 8 正好放满一行 ⇒ 三个字段并排、等宽。
+ */
+const THIRD_WIDTH = { span: 8 } as const;
+
+/**
  * 任务表单。
  *
  * 后端的坑:
@@ -276,6 +309,15 @@ const FULL_WIDTH = { span: 24 } as const;
  * ⇒ label 左对齐、控件右边永远空一截 ⇒ 看着参差。
  * ⇒ 现在统一成 `ModalFormLayout` 里的那套（label 固定 96px 右对齐、
  * 控件吃满剩下的宽度），**四个业务弹窗一模一样**。
+ *
+ * ## 布局：类型/状态/优先级一行三列 + 计划起止一个范围框（issue #327）
+ *
+ * - 人 2026-12-10：「类型，任务，优先级三个放到一行里面的三个列」
+ *   ⇒ 这三个字段 `colProps={{ span: 8 }}`（8+8+8 = 24 栅格 = 整行）
+ *   ⇒ **其余字段仍是两列**（`colProps={{ span: 12 }}` 的默认值，一个都没改）
+ * - 「开始日期和截止日期使用一个输入口选择时间范围」
+ *   ⇒ 两个 `ProFormDatePicker` 换成一个 `ProFormDateRangePicker`
+ *   ⇒ 表单里只有**一个**字段 `date_range` ⇒ 提交时拆成后端那两个字段
  */
 const TaskModalForm: React.FC<TaskModalProps> = ({
   open,
@@ -402,6 +444,40 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
               );
             }}
           />
+          {/*
+            字典下拉（类型 / 状态 / 优先级）。
+
+            ⚠️ 用 `ProFormSelect` + `toProSelectRequest`，**不用 `ProForm.Item`**：
+            `ProForm.Item` 不是 `ProFormField`，它不会渲染栅格的 `Col`
+            ⇒ 直接躺在 `Row` 里会被压成一条窄缝（实测宽度只剩 60px）。
+            `toProSelectRequest` 与 `DictSelect` 共用同一份字典缓存。
+
+            ⚠️ **这三个是「一行三列」**（issue #327）：`colProps={{ span: 8 }}`
+            ⇒ 24 栅格正好放满一行（8 + 8 + 8）。
+            ⇒ 它们**必须从一行的开头开始**（前面那个字段要占满整行，
+            否则三个字段会被行尾挤到两行去）⇒ 「父任务」因此挪到了它们后面。
+          */}
+          <ProFormSelect
+            name="type_code"
+            label="类型"
+            colProps={THIRD_WIDTH}
+            request={toProSelectRequest('module_pm_task_type')}
+            rules={[{ required: true, message: '请选择类型' }]}
+          />
+          <ProFormSelect
+            name="status_code"
+            label="状态"
+            colProps={THIRD_WIDTH}
+            request={toProSelectRequest('module_pm_task_status')}
+            rules={[{ required: true, message: '请选择状态' }]}
+          />
+          <ProFormSelect
+            name="priority_code"
+            label="优先级"
+            colProps={THIRD_WIDTH}
+            request={toProSelectRequest('module_pm_priority')}
+            rules={[{ required: true, message: '请选择优先级' }]}
+          />
           <ProFormDependency name={['project_id']}>
             {({ project_id }: { project_id?: number }) => (
               <ProFormSelect
@@ -438,32 +514,6 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
               />
             )}
           </ProFormDependency>
-          {/*
-            字典下拉（类型 / 状态 / 优先级）。
-
-            ⚠️ 用 `ProFormSelect` + `toProSelectRequest`，**不用 `ProForm.Item`**：
-            `ProForm.Item` 不是 `ProFormField`，它不会渲染栅格的 `Col`
-            ⇒ 直接躺在 `Row` 里会被压成一条窄缝（实测宽度只剩 60px）。
-            `toProSelectRequest` 与 `DictSelect` 共用同一份字典缓存。
-          */}
-          <ProFormSelect
-            name="type_code"
-            label="类型"
-            request={toProSelectRequest('module_pm_task_type')}
-            rules={[{ required: true, message: '请选择类型' }]}
-          />
-          <ProFormSelect
-            name="status_code"
-            label="状态"
-            request={toProSelectRequest('module_pm_task_status')}
-            rules={[{ required: true, message: '请选择状态' }]}
-          />
-          <ProFormSelect
-            name="priority_code"
-            label="优先级"
-            request={toProSelectRequest('module_pm_priority')}
-            rules={[{ required: true, message: '请选择优先级' }]}
-          />
           <ProFormSelect
             name="assignee_id"
             label="负责人"
@@ -490,16 +540,22 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
             width={MODAL_FORM_NUMERIC_WIDTH}
             fieldProps={{ placeholder: '实际工时(>= 0)' }}
           />
-          {/* ModalForm 默认 dateFormatter='string',提交的就是 YYYY-MM-DD 字符串 */}
-          <ProFormDatePicker
-            name="start_date"
-            label="开始日期"
-            fieldProps={{ placeholder: '开始日期', style: MODAL_FORM_DATE_PICKER_STYLE }}
-          />
-          <ProFormDatePicker
-            name="due_date"
-            label="截止日期"
-            fieldProps={{ placeholder: '截止日期', style: MODAL_FORM_DATE_PICKER_STYLE }}
+          {/*
+            计划起止：**一个**范围选择器（issue #327）。
+
+            ⚠️ 表单里只有**一个**字段(`date_range`) ⇒ 提交时在 `toBasePayload`
+            里**拆成**后端的 `start_date` / `due_date` 两个字段
+            ⇒ 后端契约一个字都不改（`services/api/pm/task.ts` 零改动）。
+            ⚠️ ModalForm 默认 `dateFormatter='string'` ⇒ 提交的是
+            `YYYY-MM-DD` 字符串（与原来的两个单日期框**完全一致**）。
+          */}
+          <ProFormDateRangePicker
+            name="date_range"
+            label="计划起止"
+            fieldProps={{
+              placeholder: ['开始日期', '截止日期'],
+              style: MODAL_FORM_DATE_PICKER_STYLE,
+            }}
           />
           <ProFormText
             name="reviewers"
