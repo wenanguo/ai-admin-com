@@ -1,0 +1,323 @@
+/**
+ * 任务详情抽屉（**只读** · issue #359）的**结构断言** —— **静态断言**
+ * （不装任何东西、不联网、不需要浏览器）。
+ *
+ * ## 为什么要有它
+ *
+ * 这一单的四条验收标准都是**「不许回退」**的，而且**回退了也不会有编译错误**：
+ *
+ * 1. **不许请求 detail 接口** —— 抽屉的数据来自**列表行**（`TaskOut`）
+ *    ⇒ 一旦有人改成 `getTaskDetail(...)` ⇒ 抽屉就**另要一个 `…:detail` 权限**
+ *    ⇒ 「有 `…:update` 没 `…:detail` 的角色」会打开一个「加载任务详情失败」的废抽屉
+ *    （这正是编辑弹窗早就改掉的那个坑，见 `TaskModalForm.tsx` 的注释）；
+ * 2. **不许变成第二个编辑弹窗** —— 抽屉里一个可编辑控件都不能有
+ *    ⇒ 悄悄塞一个 `Input` 进去不会有任何报错 ⇒ 只能靠断言钉；
+ * 3. **不许新造权限码** —— 用**已有的** `module_pm_project:pm_task:query`
+ *    ⇒ 新造一个 `…:detail` ⇒ 没人有这个码 ⇒ 入口永远点不开；
+ * 4. **顶部必须标注「数据来自列表快照」** —— 数据不是最新的（不请求 detail 的代价）
+ *    ⇒ 不标注就是**静默给旧数据**。
+ *
+ * ## 断言的都是**结构**，不是**长相**
+ *
+ * 像素/文案好不好看由 Playwright 与人眼负责；这里钉的是**改回去不会有编译错误**
+ * 的那几条（与 `task-view-switcher.static.cjs` / `task-page-title.static.cjs` 同款思路）。
+ *
+ * 用法：
+ *   node scripts/e2e/task-detail-drawer.static.cjs
+ *   # 或：npm run e2e:task-detail-drawer:static
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+
+/** 仓根（脚本在 `<root>/scripts/e2e/`）。 */
+const ROOT = path.resolve(__dirname, '..', '..');
+
+/** 被断言的实现文件（相对仓根）。 */
+const FILES = {
+  drawer: 'frontend/src/components/pm/task/TaskDetailDrawer.tsx',
+  list: 'frontend/src/components/pm/task/TaskListView.tsx',
+  crud: 'frontend/src/components/CrudTable/index.tsx',
+  service: 'frontend/src/services/api/pm/task.ts',
+  modal: 'frontend/src/components/pm/task/TaskModalForm.tsx',
+};
+
+/**
+ * 前端里**允许存在**的任务权限码（issue #359：**不许新造**）。
+ *
+ * ⚠️ 这四个是**后端已有的**（query / create / update / delete）
+ *    ⇒ 抽屉的「详情」入口用 `query`（只读 ⇒ 不需要 update）
+ *    ⇒ **不新增** `…:detail`（没人有这个码 ⇒ 入口永远点不开）。
+ */
+const ALLOWED_TASK_PERMS = ['query', 'create', 'update', 'delete'];
+
+/**
+ * 抽屉里**不许出现**的可编辑控件（issue #359：它不是第二个编辑弹窗）。
+ *
+ * ⚠️ `Descriptions` / `Drawer` / `Tag` / `Alert` 是**展示**组件，不在里面。
+ */
+const FORBIDDEN_CONTROLS = [
+  'Input',
+  'Select',
+  'DatePicker',
+  'TimePicker',
+  'InputNumber',
+  'TextArea',
+  'AutoComplete',
+  'TreeSelect',
+  'Cascader',
+  'Checkbox',
+  'Radio',
+  'Switch',
+  'Slider',
+  'Rate',
+  'Upload',
+  'Form',
+  'ModalForm',
+  'ProForm',
+];
+
+/**
+ * 抽屉里**要有**的字段（issue #359：字段清单**照 `TaskModalForm` 的 15 个字段**，
+ * 外加 issue 正文点名的**报告人**与**实际起止** —— 全都在同一个 `TaskOut` 里）。
+ */
+const REQUIRED_FIELDS = [
+  'title',
+  'project_id',
+  'milestone_id',
+  'parent_id',
+  'type_code',
+  'status_code',
+  'priority_code',
+  'estimate_hours',
+  'actual_hours',
+  'assignee_id',
+  'reporter_id',
+  'start_date',
+  'due_date',
+  'actual_start_date',
+  'actual_end_date',
+  'reviewers',
+  'labels',
+  'blocked_reason',
+  'description',
+];
+
+const failures = [];
+let passed = 0;
+
+/** 断言：条件为真。 */
+function check(label, ok, detail) {
+  if (ok) {
+    passed += 1;
+    console.log(`  ✓ ${label}`);
+    return;
+  }
+  failures.push(detail ? `${label} —— ${detail}` : label);
+  console.log(`  ✗ ${label}${detail ? ` —— ${detail}` : ''}`);
+}
+
+/** 读文件（不存在 ⇒ 抛错，由顶层统一报错退出）。 */
+function read(rel) {
+  return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+}
+
+/**
+ * 去掉注释（块注释 + 行注释）。
+ *
+ * ⚠️ **为什么要去掉注释再断言**：源码里到处是解释性注释
+ *    （比如「这里**不**写输入框」）⇒ 直接 `includes('Input')` 会把注释里的字当成代码。
+ */
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
+/** 递归列出目录下的所有源码文件（相对仓根）。 */
+function listSourceFiles(dir) {
+  const out = [];
+  const abs = path.join(ROOT, dir);
+  if (!fs.existsSync(abs)) return out;
+  for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
+    const rel = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...listSourceFiles(rel));
+    } else if (/\.(ts|tsx)$/.test(entry.name)) {
+      out.push(rel);
+    }
+  }
+  return out;
+}
+
+// ───────────────────── ① 抽屉组件：只读 · 不请求 detail · 标注快照 ─────────────────────
+console.log('① 抽屉组件：用 antd 的 Drawer · 只读 · 不请求 detail · 顶部标着「数据来自列表快照」');
+{
+  const source = stripComments(read(FILES.drawer));
+
+  check(
+    'TaskDetailDrawer：用 antd 的 Drawer（不许自造抽屉）',
+    /import\s*\{[^}]*\bDrawer\b[^}]*\}\s*from\s*'antd'/.test(source),
+    '不是 antd 的 Drawer ⇒ 抽屉的交互/动效跟全站不一致',
+  );
+  check(
+    'TaskDetailDrawer：内容用 Descriptions（纯展示）',
+    /\bDescriptions\b/.test(source),
+    '抽屉里没有 Descriptions ⇒ 内容不知道怎么渲染的',
+  );
+  check(
+    'TaskDetailDrawer：**不请求** detail 接口（数据来自列表行）',
+    !source.includes('getTaskDetail'),
+    '抽屉里调了 getTaskDetail ⇒ 另要一个 `…:detail` 权限 ⇒ 没这个权限的角色会看到废抽屉',
+  );
+  check(
+    'TaskDetailDrawer：顶部标注「数据来自列表快照」',
+    source.includes('数据来自列表快照'),
+    '没标 ⇒ 静默给旧数据（用户以为是最新）',
+  );
+  check(
+    'TaskDetailDrawer：类型 / 状态 / 优先级复用现有的 DictTag',
+    source.includes('DictTag') &&
+      source.includes('module_pm_task_type') &&
+      source.includes('module_pm_task_status') &&
+      source.includes('module_pm_priority'),
+    '没复用 DictTag ⇒ 徽标颜色不跟字典配置走（另写了一套）',
+  );
+  for (const control of FORBIDDEN_CONTROLS) {
+    check(
+      `TaskDetailDrawer：里面没有 \`${control}\`（只读 ⇒ 不是第二个编辑弹窗）`,
+      !new RegExp(`\\b${control}\\b`).test(source),
+      `抽屉里出现了 ${control} ⇒ 它变成了第二个编辑弹窗`,
+    );
+  }
+}
+
+// ───────────────────── ② 字段清单：照 TaskModalForm 的 15 个字段 ─────────────────────
+console.log('② 字段清单：与 TaskModalForm 对齐（不许增删字段语义）');
+{
+  const source = stripComments(read(FILES.drawer));
+  const modal = stripComments(read(FILES.modal));
+
+  for (const field of REQUIRED_FIELDS) {
+    check(
+      `TaskDetailDrawer：有「${field}」这个字段`,
+      new RegExp(`\\?\\.${field}\\b`).test(source),
+      `抽屉里没有 ${field} ⇒ 字段清单与 TaskModalForm 对不上`,
+    );
+  }
+
+  // 表单里的 15 个字段一个都不许少（反过来钉一遍：表单加了字段，抽屉也要跟上）
+  const formFields = [
+    'project_id',
+    'milestone_id',
+    'parent_id',
+    'title',
+    'description',
+    'type_code',
+    'status_code',
+    'priority_code',
+    'estimate_hours',
+    'actual_hours',
+    'assignee_id',
+    'reviewers',
+    'labels',
+    'blocked_reason',
+  ];
+  for (const field of formFields) {
+    check(
+      `TaskModalForm：仍有「${field}」（抽屉的字段清单照它）`,
+      new RegExp(`\\b${field}\\b`).test(modal),
+      `表单里没有 ${field} ⇒ 抽屉的字段清单要跟着重算`,
+    );
+  }
+}
+
+// ───────────────────── ③ 入口：操作列有「详情」· 权限码用已有的 query ─────────────────────
+console.log('③ 入口：任务列表操作列有「详情」· 权限码是已有的 `…:query`');
+{
+  const list = stripComments(read(FILES.list));
+
+  check(
+    'TaskListView：渲染了 <TaskDetailDrawer',
+    list.includes('<TaskDetailDrawer'),
+    '抽屉没挂上 ⇒ 点「详情」什么都不会发生',
+  );
+  check(
+    'TaskListView：操作列给了 onDetail（详情入口的回调）',
+    /onDetail:\s*openDetail/.test(list),
+    '操作列没有 onDetail ⇒ 没有详情入口',
+  );
+  check(
+    "TaskListView：详情入口的权限码是 `module_pm_project:pm_task:query`",
+    /detailPerm:\s*'module_pm_project:pm_task:query'/.test(list),
+    '权限码不是 query ⇒ 详情入口要么打不开、要么要了不该要的权限',
+  );
+  check(
+    'TaskListView：详情入口**没有**用 update 权限（只读 ⇒ 只要 query）',
+    !/detailPerm:\s*'module_pm_project:pm_task:update'/.test(list),
+    '详情入口用了 update 权限 ⇒ 只读的角色看不了详情',
+  );
+  check(
+    'TaskListView：详情抽屉的数据来自**列表行**（存的是行对象）',
+    /detailRecord/.test(list) && /useState<TaskOut\s*\|/.test(list),
+    '抽屉的数据不是列表行 ⇒ 违背「不请求 detail」的约定',
+  );
+}
+
+// ───────────────────── ④ 权限码：不许新造 ─────────────────────
+console.log('④ 权限码：前端里**不许**出现新的 `pm_task:*`（不许新造 `…:detail`）');
+{
+  const seen = new Map();
+  for (const file of listSourceFiles('frontend/src')) {
+    const source = read(file);
+    for (const match of source.matchAll(/pm_task:([a-z_]+)/g)) {
+      const action = match[1];
+      if (!seen.has(action)) seen.set(action, []);
+      seen.get(action).push(file);
+    }
+  }
+  for (const action of [...seen.keys()].sort()) {
+    check(
+      `前端里的任务权限码 \`pm_task:${action}\` 是后端已有的（不在新造之列）`,
+      ALLOWED_TASK_PERMS.includes(action),
+      `新造了 \`pm_task:${action}\`（出现在 ${seen.get(action).join(' · ')}）⇒ 没人有这个码 ⇒ 入口点不开`,
+    );
+  }
+  check(
+    '服务层（services/api/pm/task.ts）没有出现权限码（前端不判权限）',
+    !/pm_task:/.test(read(FILES.service)),
+    '服务层里出现权限码 ⇒ 权限判断跑到后端契约层了',
+  );
+}
+
+// ───────────────────── ⑤ 共享脚手架：useCrudColumns 的「详情」入口 ─────────────────────
+console.log('⑤ 共享脚手架：操作列支持「详情」入口（在「编辑」左边 · 缺一不渲染）');
+{
+  const crud = stripComments(read(FILES.crud));
+
+  check(
+    'useCrudColumns：支持 onDetail / detailPerm（成对给才渲染）',
+    crud.includes('onDetail') && crud.includes('detailPerm'),
+    '共享脚手架不支持「详情」入口 ⇒ 任务模块只能自己抄一份操作列',
+  );
+  check(
+    'useCrudColumns：「详情」按钮在「编辑」按钮**左边**（只读入口在前）',
+    crud.indexOf('详情') < crud.indexOf('编辑'),
+    '「详情」不在「编辑」左边 ⇒ 入口顺序不对',
+  );
+  check(
+    'useCrudColumns：「详情」按钮按权限码门控（没权限就不渲染）',
+    /access\.hasPermission\(detailPermission\)/.test(crud),
+    '「详情」没有权限门控 ⇒ 谁都能看到入口',
+  );
+}
+
+// ───────────────────────────── 汇总 ─────────────────────────────
+console.log('');
+if (failures.length > 0) {
+  console.error(
+    `❌ 任务详情抽屉的验收断言失败：${failures.length} 项（通过 ${passed} 项）`,
+  );
+  for (const f of failures) console.error(`   - ${f}`);
+  process.exit(1);
+}
+console.log(`✅ 任务详情抽屉的验收断言全部通过（${passed} 项）`);
