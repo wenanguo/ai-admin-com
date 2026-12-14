@@ -323,7 +323,9 @@ test.describe('表单控件的配色（issue #322）', () => {
     );
 
     // 焦点态：改后是**边框高亮**，不是白底突变 ⇒ 聚焦后颜色不变
-    const search = page.getByTestId('task-search-input');
+    // ⚠️ issue #342：`data-testid` 挂在 `Input.Search` 的**根节点**上
+    //    ⇒ 要点的是**里面那个真正的 `<input>`**
+    const search = page.getByTestId('task-search-input').locator('input');
     await search.click();
     await expect(page.locator('.ant-input-affix-wrapper-focused')).toHaveCount(1);
     await expectSameColorAsBehind(

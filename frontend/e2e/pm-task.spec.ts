@@ -1022,7 +1022,7 @@ async function pickFilterOption(
 }
 
 test.describe('任务列表的搜索与筛选工具栏', () => {
-  test('表格上方只有一行工具栏：搜索框 + 查询 + 筛选；查询表单不见了', async ({
+  test('表格上方只有一行工具栏：搜索框（右侧放大镜）+ 筛选；查询表单不见了', async ({
     page,
   }) => {
     await setupTaskPage(page);
@@ -1036,17 +1036,23 @@ test.describe('任务列表的搜索与筛选工具栏', () => {
     // 三个控件各**只有一个**（ProTable 自带的查询表单要是还在，
     // 页面上就会有两个搜索框、两个「查询」按钮）
     await expect(page.getByTestId('task-search-input')).toHaveCount(1);
-    await expect(page.getByTestId('task-query-button')).toHaveCount(1);
+    await expect(page.getByTestId('task-search-button')).toHaveCount(1);
     await expect(page.getByTestId('task-filter-button')).toHaveCount(1);
     await expect(page.getByTestId('task-search-input')).toBeVisible();
-    await expect(page.getByTestId('task-query-button')).toBeVisible();
+    await expect(page.getByTestId('task-search-button')).toBeVisible();
     await expect(page.getByTestId('task-filter-button')).toBeVisible();
+
+    // ⚠️ issue #342：独立的「查询」按钮**没有**了（职责归右侧那个放大镜）
+    await expect(page.getByTestId('task-query-button')).toHaveCount(0);
+
+    // ⚠️ 左侧**没有**放大镜图标了（人 2026-12-11 的截图里没有）
+    await expect(page.locator('.ant-input-prefix')).toHaveCount(0);
 
     // ⚠️ ProTable 自带的那一整块查询表单**不存在**
     await expect(page.locator('.ant-pro-query-filter')).toHaveCount(0);
   });
 
-  test('输入标题关键词点「查询」按标题过滤；点「×」立刻恢复全部', async ({
+  test('输入标题关键词点右侧的放大镜按标题过滤；点「×」立刻恢复全部', async ({
     page,
   }) => {
     await setupTaskPage(page);
@@ -1059,9 +1065,10 @@ test.describe('任务列表的搜索与筛选工具栏', () => {
 
     await expect(tableRows(page)).toHaveCount(2);
 
-    const input = page.getByTestId('task-search-input');
+    // ⚠️ `data-testid` 挂在 `Input.Search` 的**根节点**上 ⇒ 要往里找一层
+    const input = page.getByTestId('task-search-input').locator('input');
     await input.fill('输出');
-    await page.getByTestId('task-query-button').click();
+    await page.getByTestId('task-search-button').click();
 
     // 只剩标题命中的那一行
     await expect(tableRows(page)).toHaveCount(1);
@@ -1076,6 +1083,43 @@ test.describe('任务列表的搜索与筛选工具栏', () => {
 
     await expect(tableRows(page)).toHaveCount(2);
     await expect(input).toHaveValue('');
+  });
+
+  test('点「×」只清空，**不**额外再查一次（antd 6 的 onSearch 在清空时也会触发）', async ({
+    page,
+  }) => {
+    await setupTaskPage(page);
+
+    // 数一数列表接口被调了几次（GET ⇒ 关键词在 query 上）
+    const listRequests: string[] = [];
+    page.on('request', (req) => {
+      if (req.url().includes(`/api/v1${PM_TASK_PREFIX}/list`)) {
+        listRequests.push(req.url());
+      }
+    });
+
+    await gotoModulePage(
+      page,
+      TASK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('任务管理'),
+    );
+
+    const input = page.getByTestId('task-search-input').locator('input');
+    await input.fill('输出');
+    await page.getByTestId('task-search-button').click();
+    await expect(tableRows(page)).toHaveCount(1);
+
+    const before = listRequests.length;
+    await page.locator('.ant-input-clear-icon').first().click();
+
+    // ⭐ 清空 ⇒ 立刻恢复全部（已生效的关键词被清掉了）
+    await expect(tableRows(page)).toHaveCount(2);
+    await expect(input).toHaveValue('');
+
+    // ⭐ 只多发**一次**请求（重新拉一次不带关键词的列表）
+    //    ⇒ 不是「清空」+「又查一次」（那会把已生效的关键词又贴回去）
+    await expect.poll(() => listRequests.length).toBe(before + 1);
+    expect(listRequests.at(-1)).not.toContain('title=');
   });
 
   test('筛选面板五个字段；选状态点「确定」按状态过滤；「重置」立即生效', async ({

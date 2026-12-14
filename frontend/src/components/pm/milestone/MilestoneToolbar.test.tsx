@@ -22,7 +22,7 @@ const baseProps = {
  *    （antd 的 `pickAttrs(restProps, { data: true })`）⇒ `getByTestId` 拿到的是
  *    外层那个 `div` ⇒ 要往里找一层才是输入框。
  */
-function searchInput(root: HTMLElement): HTMLInputElement {
+function searchInput(root: Element): HTMLInputElement {
   const input = root.querySelector('input');
   if (!input) throw new Error('搜索框里没有 input');
   return input as HTMLInputElement;
@@ -68,7 +68,7 @@ describe('MilestoneToolbar', () => {
   it('点搜索框的「×」会清掉关键词（含已生效的），且**不**触发查询', async () => {
     const onClearKeyword = vi.fn();
     const onQuery = vi.fn();
-    const { getByTestId } = await render(
+    await render(
       <MilestoneToolbar
         {...baseProps}
         keyword="上线"

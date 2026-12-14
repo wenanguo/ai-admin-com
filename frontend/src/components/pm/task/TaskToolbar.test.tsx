@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+﻿import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 
 const mocks = vi.hoisted(() => ({ listUsers: vi.fn() }));
@@ -31,7 +31,7 @@ const baseProps = {
  *    （antd 的 `pickAttrs(restProps, { data: true })`）⇒ `getByTestId` 拿到的是
  *    外层那个 `div` ⇒ 要往里找一层才是输入框。
  */
-function searchInput(root: HTMLElement): HTMLInputElement {
+function searchInput(root: Element): HTMLInputElement {
   const input = root.querySelector('input');
   if (!input) throw new Error('搜索框里没有 input');
   return input as HTMLInputElement;
