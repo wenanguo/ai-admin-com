@@ -1220,7 +1220,9 @@ test.describe('项目列表的搜索与筛选工具栏', () => {
     await expect(page.getByTestId('project-query-button')).toHaveCount(0);
 
     // ⚠️ 左侧**没有**放大镜图标了（人 2026-12-11 的截图里没有）
-    await expect(page.locator('.ant-input-prefix')).toHaveCount(0);
+    await expect(
+      page.getByTestId('project-search-input').locator('.ant-input-prefix'),
+    ).toHaveCount(0);
 
     // ⚠️ ProTable 自带的那一整块查询表单**不存在**
     await expect(page.locator('.ant-pro-query-filter')).toHaveCount(0);

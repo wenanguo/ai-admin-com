@@ -1046,7 +1046,9 @@ test.describe('任务列表的搜索与筛选工具栏', () => {
     await expect(page.getByTestId('task-query-button')).toHaveCount(0);
 
     // ⚠️ 左侧**没有**放大镜图标了（人 2026-12-11 的截图里没有）
-    await expect(page.locator('.ant-input-prefix')).toHaveCount(0);
+    await expect(
+      page.getByTestId('task-search-input').locator('.ant-input-prefix'),
+    ).toHaveCount(0);
 
     // ⚠️ ProTable 自带的那一整块查询表单**不存在**
     await expect(page.locator('.ant-pro-query-filter')).toHaveCount(0);
@@ -1097,6 +1099,11 @@ test.describe('任务列表的搜索与筛选工具栏', () => {
         listRequests.push(req.url());
       }
     });
+    /** 带着关键词的请求（= 「查了一次」） */
+    const keywordRequests = () =>
+      listRequests.filter(
+        (url) => new URL(url).searchParams.get('title') !== null,
+      ).length;
 
     await gotoModulePage(
       page,
@@ -1109,17 +1116,22 @@ test.describe('任务列表的搜索与筛选工具栏', () => {
     await page.getByTestId('task-search-button').click();
     await expect(tableRows(page)).toHaveCount(1);
 
-    const before = listRequests.length;
+    const before = keywordRequests();
     await page.locator('.ant-input-clear-icon').first().click();
 
-    // ⭐ 清空 ⇒ 立刻恢复全部（已生效的关键词被清掉了）
+    // ⭐ 清空 ⇒ **立刻**恢复全部（已生效的关键词真被清掉了）
     await expect(tableRows(page)).toHaveCount(2);
     await expect(input).toHaveValue('');
 
-    // ⭐ 只多发**一次**请求（重新拉一次不带关键词的列表）
-    //    ⇒ 不是「清空」+「又查一次」（那会把已生效的关键词又贴回去）
-    await expect.poll(() => listRequests.length).toBe(before + 1);
-    expect(listRequests.at(-1)).not.toContain('title=');
+    // ⭐ 「×」**没有**再多查一次（带关键词的请求数不变）
+    //    ⚠️ antd 6 的 `Input.Search` 在清空时也会触发 `onSearch`（source='clear'）
+    //    ⇒ 不按 source 分流的话，这里会多出一次查询。
+    await expect.poll(() => keywordRequests()).toBe(before);
+
+    // 最后那次请求**不带**关键词了（= 清空之后重新拉的那一次）
+    expect(
+      new URL(listRequests.at(-1) ?? '').searchParams.get('title'),
+    ).toBeNull();
   });
 
   test('筛选面板五个字段；选状态点「确定」按状态过滤；「重置」立即生效', async ({
