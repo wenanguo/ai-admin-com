@@ -72,6 +72,38 @@ const ReadOnlyOptionColumn: React.FC<{ record: DemoRecord }> = ({ record }) => {
   return <div>{renderColumn(columns[0], record)}</div>;
 };
 
+/** 「详情」入口的权限码（issue #359）—— 只读入口用**查询**权限 */
+const DETAIL_PERM = 'module_system:position:query';
+
+/** 带「详情」入口的操作列（issue #359） */
+const DetailOptionColumn: React.FC<{ record: DemoRecord }> = ({ record }) => {
+  const columns = useCrudColumns<DemoRecord>({
+    onEdit: () => {},
+    onDelete: () => {},
+    editPerm: EDIT_PERM,
+    deletePerm: DELETE_PERM,
+    entityName: '岗位',
+    onDetail: () => {},
+    detailPerm: DETAIL_PERM,
+  });
+  return <div>{renderColumn(columns[0], record)}</div>;
+};
+
+/** 只给了 `onDetail`、**没给** `detailPerm` ⇒ 缺一不渲染（issue #359） */
+const DetailWithoutPermColumn: React.FC<{ record: DemoRecord }> = ({
+  record,
+}) => {
+  const columns = useCrudColumns<DemoRecord>({
+    onEdit: () => {},
+    onDelete: () => {},
+    editPerm: EDIT_PERM,
+    deletePerm: DELETE_PERM,
+    entityName: '岗位',
+    onDetail: () => {},
+  });
+  return <div>{renderColumn(columns[0], record)}</div>;
+};
+
 /**
  * 类型层断言:`onEdit` 与 `editPerm` 必须**成对**出现。
  *
@@ -180,8 +212,64 @@ describe('CrudTable 共享脚手架', () => {
     await expect.element(getByRole('button', { name: '删除' })).toBeEnabled();
   });
 
-  it('onEdit 与 editPerm 必须成对出现(类型层断言,tsc 把关)', () => {
-    // 真正把关的是 tsc --noEmit:只给一个 ⇒ 编译报错;
+  /**
+   * **「详情」入口（issue #359）** —— 只读入口的三个口径：
+   *
+   * 1. 给了 `onDetail` + `detailPerm` ⇒ 渲染「详情」按钮，且在「编辑」**左边**；
+   * 2. **没给** ⇒ 不渲染（别的模块还是老样子）；
+   * 3. **没有权限** ⇒ 按钮**整个不出现**（不是 disabled —— 不给人点不开的按钮）。
+   */
+  it('给了「详情」入口时渲染「详情」按钮，且在「编辑」左边', async () => {
+    const { getByRole } = await render(
+      <DetailOptionColumn record={{ id: 1, name: '后端工程师' }} />,
+    );
+
+    await expect.element(getByRole('button', { name: '详情' })).toBeInTheDocument();
+
+    const labels = Array.from(document.querySelectorAll('button')).map(
+      (button) => button.textContent?.trim() ?? '',
+    );
+    expect(labels.indexOf('详情')).toBeLessThan(labels.indexOf('编辑'));
+    expect(mocks.hasPermission).toHaveBeenCalledWith(DETAIL_PERM);
+  });
+
+  it('没给「详情」入口时不渲染「详情」按钮（别的模块不受影响）', async () => {
+    const { getByRole } = await render(
+      <OptionColumn record={{ id: 1, name: '后端工程师' }} />,
+    );
+
+    await expect
+      .element(getByRole('button', { name: '详情' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('「详情」没有权限时按钮整个不出现（不是 disabled）', async () => {
+    mocks.hasPermission.mockImplementation(
+      (code: string) => code === EDIT_PERM || code === DELETE_PERM,
+    );
+
+    const { getByRole } = await render(
+      <DetailOptionColumn record={{ id: 1, name: '后端工程师' }} />,
+    );
+
+    await expect
+      .element(getByRole('button', { name: '详情' }))
+      .not.toBeInTheDocument();
+    // 别的按钮还在（这个用例里「编辑」是有权限的）⇒ 不是「整个操作列都没了」
+    await expect.element(getByRole('button', { name: '编辑' })).toBeEnabled();
+  });
+
+  it('「详情」的 onDetail 与 detailPerm 缺一就不渲染', async () => {
+    const { getByRole } = await render(
+      <DetailWithoutPermColumn record={{ id: 1, name: '后端工程师' }} />,
+    );
+
+    await expect
+      .element(getByRole('button', { name: '详情' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('onEdit 与 editPerm 必须成对出现(类型层断言,tsc 把关)', () => {    // 真正把关的是 tsc --noEmit:只给一个 ⇒ 编译报错;
     // 类型一旦放松,tsc 会报「Unused '@ts-expect-error' directive」
     expect(columnOptionTypeAssertions()).toHaveLength(4);
   });

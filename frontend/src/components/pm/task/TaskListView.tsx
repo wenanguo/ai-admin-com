@@ -31,7 +31,7 @@ import { type ProColumns, ProTable } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
 import { Alert, Button } from 'antd';
 import type React from 'react';
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   CRUD_PAGINATION,
   useCrudColumns,
@@ -48,6 +48,7 @@ import type {
 } from '@/services/api/pm/task';
 import { createTask, deleteTasks, updateTask } from '@/services/api/pm/task';
 import { filterTasks } from './filterTasks';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
 import TaskModalForm from './TaskModalForm';
 import { TaskToolbar } from './TaskToolbar';
 import type { TaskView } from './TaskViewSwitcher';
@@ -264,12 +265,49 @@ export function TaskListView({
     }),
   ];
 
+  /*
+    **详情抽屉的状态**（issue #359）。
+
+    ⚠️ **只存行数据**（`TaskOut`）⇒ 抽屉**不请求** detail 接口
+      （用列表行的快照,与编辑弹窗同一口径,见 ./TaskDetailDrawer）。
+    ⚠️ `undefined` = 抽屉关着 ⇒ 不用额外的 open 布尔。
+  */
+  const [detailRecord, setDetailRecord] = useState<TaskOut | undefined>(
+    undefined,
+  );
+  const openDetail = useCallback((record: TaskOut) => {
+    setDetailRecord(record);
+  }, []);
+  const closeDetail = useCallback(() => {
+    setDetailRecord(undefined);
+  }, []);
+
+  /** 任务 id → 标题（父任务在抽屉里显示标题用；来自共享数据集） */
+  const taskTitles = useMemo(
+    () =>
+      new Map(
+        dataset.tasks.flatMap((task) =>
+          task.id == null || !task.title ? [] : ([[task.id, task.title]] as const),
+        ),
+      ),
+    [dataset.tasks],
+  );
+
   const operationColumns = useCrudColumns<TaskOut>({
     onEdit: crud.openEdit,
     onDelete: crud.handleDelete,
     editPerm: 'module_pm_project:pm_task:update',
     deletePerm: 'module_pm_project:pm_task:delete',
     entityName: '任务',
+    /*
+      「详情」= **只读**入口(issue #359)⇒ 在「编辑」左边。
+
+      ⚠️ **权限码用已有的 `…:query`** —— 详情抽屉**不请求** detail 接口
+        (用列表行的数据,见 TaskDetailDrawer)⇒ 只要能看列表就能看详情
+        ⇒ **不许新造 `…:detail` 权限码**(没人有这个码就点不开)。
+    */
+    onDetail: openDetail,
+    detailPerm: 'module_pm_project:pm_task:query',
   });
 
   /*
@@ -437,6 +475,18 @@ export function TaskListView({
         onSubmit={crud.handleSubmit}
         projectOptions={projectOptions}
         optionsLoading={optionsLoading}
+      />
+      {/*
+        **只读详情抽屉**（issue #359）⇒ 数据来自**列表行**，不请求 detail 接口。
+        ⚠️ 与编辑弹窗**并存但互不干扰**：编辑弹窗走 `crud`，抽屉走 `detailRecord`。
+      */}
+      <TaskDetailDrawer
+        open={detailRecord != null}
+        record={detailRecord}
+        onClose={closeDetail}
+        projectNames={projectNames}
+        milestoneNames={milestoneNames}
+        taskTitles={taskTitles}
       />
       {/*
         ⚠️ **载入指示只留 ProTable 自带的那一个**（issue #66）。

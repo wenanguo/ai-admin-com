@@ -1,0 +1,177 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import type { TaskOut } from '@/services/api/pm/task';
+
+/**
+ * **任务详情抽屉（只读）** 的断言 —— issue #359。
+ *
+ * 钉死四件事：
+ * 1. **只读**：抽屉里**一个可编辑控件都没有**（输入框数为 0）⇒ 它不是第二个编辑弹窗；
+ * 2. **数据来自列表行**：打开抽屉**不请求** detail 接口（`getTaskDetail` 不许被调用）；
+ * 3. 顶部**显式标注「数据来自列表快照」**（不静默给旧数据）；
+ * 4. 字段与 `TaskModalForm` 对得上（标题 / 项目 / 里程碑 / 父任务 / 类型 / 状态 / 优先级 /
+ *    负责人 / 报告人 / 计划起止 / 实际起止 / 工时 / 评审人 / 标签 / 阻塞原因 / 描述）。
+ *
+ * ⚠️ **为什么是「浏览器模式」的测试**（同 `TaskModalForm.test.tsx`）：
+ *    antd 的 `Drawer` 是 portal 渲染的 ⇒ 只有真浏览器里量得到实际 DOM。
+ */
+
+const mocks = vi.hoisted(() => ({
+  getDictDataByType: vi.fn(),
+  getTaskDetail: vi.fn(),
+}));
+
+vi.mock('@/services/api/system/dict', () => ({
+  getDictDataByType: mocks.getDictDataByType,
+}));
+
+/*
+  ⚠️ 抽屉**不许**用 `getTaskDetail` ⇒ 这里把整个 service 模块换成「会记账的假实现」
+  ⇒ 万一有人写了 `getTaskDetail(...)`，下面那条断言就会红。
+*/
+vi.mock('@/services/api/pm/task', () => ({
+  getTaskDetail: mocks.getTaskDetail,
+}));
+
+import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
+
+/** 一条完整的任务行（形状对齐后端 `TaskOut`） */
+const ROW: TaskOut = {
+  id: 21,
+  project_id: 1,
+  milestone_id: 2,
+  parent_id: 3,
+  title: '部署服务',
+  description: '把服务部署到生产环境',
+  type_code: 'feature',
+  status_code: 'doing',
+  priority_code: 'P1',
+  estimate_hours: 8,
+  actual_hours: 6.5,
+  assignee_id: 7,
+  assignee_by: { id: 7, name: '张三' },
+  reporter_id: 8,
+  reporter_by: { id: 8, name: '李四' },
+  reviewers: '3,5',
+  labels: '["财务","合规"]',
+  start_date: '2026-01-01',
+  due_date: '2026-01-10',
+  actual_start_date: '2026-01-02',
+  actual_end_date: '2026-01-09',
+  blocked_reason: '等第三方接口',
+};
+
+/** 侧载的名字映射（项目 / 里程碑）与数据集里的任务标题 */
+const PROJECT_NAMES = new Map([[1, '项目一']]);
+const MILESTONE_NAMES = new Map([[2, '里程碑一']]);
+const TASK_TITLES = new Map([[3, '父任务标题']]);
+
+/** 抽屉里的那块内容（portal 渲染 ⇒ 从 document 里找） */
+function drawerBody(): HTMLElement {
+  const node = document.querySelector<HTMLElement>(
+    '[data-testid="task-detail-drawer"]',
+  );
+  expect(node, '抽屉没渲染出来').toBeTruthy();
+  return node as HTMLElement;
+}
+
+async function renderDrawer(row: TaskOut | undefined = ROW) {
+  return render(
+    <TaskDetailDrawer
+      open
+      record={row}
+      onClose={() => {}}
+      projectNames={PROJECT_NAMES}
+      milestoneNames={MILESTONE_NAMES}
+      taskTitles={TASK_TITLES}
+    />,
+  );
+}
+
+beforeEach(() => {
+  mocks.getTaskDetail.mockReset();
+  mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
+    data:
+      dictType === 'module_pm_task_status'
+        ? [{ dict_value: 'doing', dict_label: '进行中', list_class: 'blue' }]
+        : dictType === 'module_pm_task_type'
+          ? [{ dict_value: 'feature', dict_label: '功能' }]
+          : dictType === 'module_pm_priority'
+            ? [{ dict_value: 'P1', dict_label: '高' }]
+            : [],
+  }));
+  // 字典缓存是模块级且**没有 TTL** ⇒ 不清的话前一个用例的结果会毒化后一个
+  clearDictOptionsCache();
+});
+
+describe('TaskDetailDrawer（issue #359）', () => {
+  it('渲染列表行里的字段：标题 / 项目 / 里程碑 / 父任务 / 状态 / 工时 / 描述', async () => {
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    const body = drawerBody();
+    const text = body.textContent ?? '';
+
+    // 标题 / 项目名 / 里程碑名 / 父任务标题
+    expect(text).toContain('部署服务');
+    expect(text).toContain('项目一');
+    expect(text).toContain('里程碑一');
+    expect(text).toContain('父任务标题');
+    // 状态走 DictTag ⇒ 显示的是**字典标签**（不是线上码）
+    expect(text).toContain('进行中');
+    // 负责人 / 报告人（后端随行返回的 *_by）
+    expect(text).toContain('张三');
+    expect(text).toContain('李四');
+    // 计划起止 / 实际起止 / 工时
+    expect(text).toContain('2026-01-01 ~ 2026-01-10');
+    expect(text).toContain('2026-01-02 ~ 2026-01-09');
+    expect(text).toContain('8');
+    expect(text).toContain('6.5');
+    // 评审人（逗号分隔的 id）· 标签（JSON 数组）· 阻塞原因 · 描述
+    expect(text).toContain('3、5');
+    expect(text).toContain('财务');
+    expect(text).toContain('合规');
+    expect(text).toContain('等第三方接口');
+    expect(text).toContain('把服务部署到生产环境');
+  });
+
+  it('顶部标注「数据来自列表快照」（不静默给旧数据）', async () => {
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    expect(drawerBody().textContent ?? '').toContain('数据来自列表快照');
+  });
+
+  it('**只读**：抽屉里一个可编辑控件都没有（输入框数为 0）', async () => {
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    const body = drawerBody();
+    expect(
+      body.querySelectorAll('input').length,
+      '抽屉里不该有输入框（它不是第二个编辑弹窗）',
+    ).toBe(0);
+    expect(body.querySelectorAll('textarea').length).toBe(0);
+    expect(body.querySelectorAll('select').length).toBe(0);
+  });
+
+  it('打开抽屉**不请求** detail 接口（数据来自列表行）', async () => {
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    expect(mocks.getTaskDetail).not.toHaveBeenCalled();
+  });
+});
