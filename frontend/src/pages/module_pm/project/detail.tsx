@@ -178,6 +178,20 @@ const ProjectDetail: React.FC = () => {
       }
     >
       <Tabs
+        /*
+          ⚠️ **收掉页签栏与内容之间那条空白带**（issue #346）：
+
+          - antd 6 的 `.ant-tabs-nav`（页签栏）自带 **`margin: 0 0 16px 0`**
+            ⇒ 页签栏与它下方的内容之间**天然有一条 16px 的空白带**；
+          - antd 给「Card 里的 Tabs」还有一层 `--ant-card-tabs-margin-bottom`（负值）
+            ⇒ **两层 margin 会叠加**（Tabs 是 flex 列容器 ⇒ 子项 margin 不折叠）
+            ⇒ ⇒ 必须**一起看净效果**（别改成负间距、也别反而更大）。
+
+          ⇒ 用 antd 6 的**语义化样式 prop**（`styles.header` = 页签栏那块）
+            **精确收掉这一条** ⇒ **不写全局 CSS 覆盖 `.ant-tabs-nav`**
+            （那会影响全站所有页面的 Tabs）。
+        */
+        styles={{ header: { marginBottom: 0 } }}
         items={[
           {
             key: 'overview',
