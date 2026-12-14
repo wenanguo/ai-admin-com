@@ -171,9 +171,17 @@ console.log(
       ⇒ ⇒ 它必须是 `toolBarRender` 里的**最后一个**（后面再挂别的 ⇒ 它就不贴右了）。
     */
     const afterSwitcher = toolbar.slice(switcherIndex);
+    // 找切换器这个元素的**结尾**（自闭合 `/>` 或显式闭合 `</TaskViewSwitcher>`）
     const selfClose = afterSwitcher.indexOf('/>');
-    const restAfterSwitcher =
-      selfClose === -1 ? afterSwitcher : afterSwitcher.slice(selfClose + 2);
+    const closeTag = afterSwitcher.indexOf('</TaskViewSwitcher>');
+    let restAfterSwitcher = afterSwitcher;
+    if (selfClose !== -1 && (closeTag === -1 || selfClose < closeTag)) {
+      restAfterSwitcher = afterSwitcher.slice(selfClose + 2);
+    } else if (closeTag !== -1) {
+      restAfterSwitcher = afterSwitcher.slice(
+        closeTag + '</TaskViewSwitcher>'.length,
+      );
+    }
     check(
       'TaskListView：切换器是工具栏行里的**最后一个**（紧挨着最右那 3 个图标）',
       !restAfterSwitcher.includes('<'),
@@ -183,10 +191,11 @@ console.log(
       ⚠️ **#358 追加**：那 3 个图标（⟳ 刷新 · ⚙ 表格密度 · ⚙ 列设置 ≈ 88px）
       是 ProTable `options` 的**默认值** ⇒ ⇒ 不许在本页改 `options`
       （关掉哪一个 ⇒ 「最右」的上限就变了 ⇒ 口径要重新评估）。
+      ⚠️ 只认 **JSX 属性**的写法 `options={…}`（普通变量的 `options = …` 不算）。
     */
     check(
       'TaskListView：没有改 ProTable 的 options（那 3 个默认图标还在 ⇒ 「贴右」的上限还在）',
-      !/\boptions\s*=/.test(list),
+      !/\boptions\s*=\s*\{/.test(list),
       '改了 ProTable 的 options ⇒ 工具栏行最右那几个图标变了 ⇒ 「齿轮左边 ≈ 88px」的口径要重新评估',
     );
   }
