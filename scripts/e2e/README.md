@@ -29,6 +29,7 @@
 | `deploy-gone.static.cjs` | **静态断言**模板遗留的 Pages 部署链**不许复活**（issue #288）：`deploy.yml` 不存在 · workflow 里不许再出现那个 cname 域名 / 那个**远端不存在**的触发分支 · 五个必过检查还在 · 别的既有 workflow 一个都不许少 ⇒ **不需要浏览器** |
 | `workflow-schema.static.cjs` | **静态断言**workflow 结构（issue #218）：job 级不许有 `paths` 键（GitHub 的 schema 里没这个键 ⇒ 整份文件校验失败 ⇒ 0 个 job ⇒ 必过检查全没有状态） |
 | `dsh-profile-real-pnpm.cjs` | **真 pnpm** 验收派活插件装进 dsh profile（issue #261）：首次安装 · 路径搬家自愈 · 幂等 ⇒ **要联网 + 要装 pnpm** |
+| `structure-refs.cjs` | **只读查询工具**（issue #350）：按**关键词**列出「守卫 / e2e / 组件测试」三类文件里提到该**结构**的行（**文件 + 行号 + 该行内容**）⇒ **改结构前先跑它** ⇒ 免得漏改既有断言 ⇒ **不装依赖 / 不联网 / 不需要浏览器 / 不改任何文件** |
 
 ## 用法
 
@@ -444,6 +445,66 @@ node scripts/e2e/dsh-profile-real-pnpm.cjs     # 或：npm run e2e:dsh-profile
 CI：`.github/workflows/dsh-profile-real-pnpm.yml`（独立 workflow）⇒ **由 `ci.yml` 里那个
 「只在 push→main 时 dispatch」的 job 触发** ⇒ **PR 路径零影响**。
 ⚠️ **它不是必过检查**（rc 包 + 联网 ⇒ flaky；rc 包可能从 registry 消失 ⇒ 与代码对错无关）。
+
+## 结构断言查询工具（issue #350）
+
+```bash
+node scripts/e2e/structure-refs.cjs <关键词> [更多关键词…]
+```
+
+⚠️ **只读**（不装依赖 / 不联网 / 不需要浏览器 / **不改任何文件**）⇒ 跑完 `git status` 一定干净。
+
+### 为什么要有它
+
+「改结构 ⇒ 既有测试没跟着改」这件事**已经踩了三次**：
+
+| # | 改了什么 | 漏改了什么 | 后果 |
+| - | -------- | ---------- | ---- |
+| 1 | **#327** 改了 label（「开始日期」→「计划区间」） | #322 留下的 `form-control-variant.spec.ts` | CI 红 ⇒ 补改才绿 |
+| 2 | **#336** 详情页不套白卡 | #306 的 `task-tab-layout.spec.ts`（两条找「白底」的断言） | CI 红 2 项 ⇒ 补改才绿 |
+| 3 | **#342** 搜索框改 `Input.Search`（去掉「查询」按钮） | **十几处** `xx-query-button` 断言 | CI 一度红 6 项 |
+
+⇒ 共同点：改的是**结构**（label / 白底 / 布局 / 搜索框形态 / 配色），
+而**断言那个结构的测试散落在多个文件**（守卫 + 组件测试 + e2e + **别的模块的 e2e**）
+⇒ ⇒ 改的人**不知道要一起改**。
+
+### ⚠️ 改结构前先跑它
+
+**改「结构」（label / 白底 / 布局 / 搜索框形态 / 配色）之前 ⇒ 先跑它 ⇒ 列出所有要一起改的地方。**
+
+```bash
+# 例 1：你要改「查询按钮」那个结构
+node scripts/e2e/structure-refs.cjs query-button
+
+# 例 2：你要改「白底」⇒ 搜组件与类名
+node scripts/e2e/structure-refs.cjs ProCard ant-pro-card
+
+# 例 3：你要改一个 label ⇒ 中文标签**原样写**
+node scripts/e2e/structure-refs.cjs 开始日期
+```
+
+输出 = **文件 : 行号 : 该行内容**（按文件分组）⇒ 末尾给「**共 N 个文件 / M 处**」
+⇒ **整段贴进 PR 正文** ⇒ 证明「该一起改的都改了」。
+
+### 它怎么用
+
+| 项 | 口径 |
+| -- | ---- |
+| **多个关键词** | **并集**（任一命中即列出） |
+| **大小写** | **不区分**（搜 `title` 也能命中 `headerTitle` / `task-view-title`） |
+| **无参数** | 打印用法 + **内置常用关键词清单**（10 个）⇒ **退出码 0**（**不是错误**） |
+| **没有命中** | 打印提示 ⇒ **退出码 0**（查询工具不是守卫 ⇒ 查不到不是失败） |
+| **扫描范围** | `scripts/e2e/*.static.cjs` · `frontend/e2e/*.spec.ts` · `frontend/src/` 下的 `*.test.*` / `*.spec.*` |
+| **注释** | **也扫**（守卫里的说明性注释会命中）⇒ 那是「这个文件知道这个结构」的线索 |
+
+内置常用关键词：`ProCard` · `ant-pro-card` · `headerTitle` · `task-view-title` ·
+`query-button` · `search-input` · `embedded` · `marginBottom` · `variant` · `title`
+
+⚠️ **为什么是「查询工具」而不是「静态 md 清单」**：清单**会过期**（下次加了守卫就漏了）
+⇒ ⇒ 那正是 issue #350 要根治的病 ⇒ ⇒ 所以清单**由脚本现场扫出来**。
+
+它自己的验收脚本：`node --test scripts/e2e/structure-refs.test.cjs`
+（CI 的 `agent-scripts` job 每次都跑）。
 
 ## 环境变量
 
