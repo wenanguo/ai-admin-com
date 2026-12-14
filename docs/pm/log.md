@@ -2732,3 +2732,34 @@
 
 - **⚠️ 连带必查**：`useContentHeight` 量的是「视图容器顶边 → 内容区底部」的可用高度 ⇒ ⇒ 改 Tabs 结构会影响它
   ⇒ ⇒ ⇒ 必须跑「**三个视图高度一致：都吃满内容区，内容区不出现外层滚动条**」那条 e2e（已存在）
+
+### 2026-12-14 · **v2.18 收工**（milestone #38 · issue #346 · PR #348 `e82cca6`）
+
+- **落了什么**：**只改 1 个文件** —— `frontend/src/pages/module_pm/project/detail.tsx` 的那个 `<Tabs>` 加了
+  ```tsx
+  styles={{ header: { marginBottom: 0 } }}   // header = 页签栏那块（antd 6 的语义化 prop）
+  ```
+  ⇒ ⇒ **不写全局 CSS 覆盖 `.ant-tabs-nav`**（那会影响全站所有页面的 Tabs）✔
+  | 文件 | 改动 |
+  | ---- | ---- |
+  | `detail.tsx` | +14 行（`styles` prop + 解释根因的注释） |
+  | `scripts/e2e/project-detail-tab-gap.static.cjs`（新） | 守卫 **12 项** |
+  | `detail.test.tsx` | +55 行 |
+  | `package.json` · `scripts/e2e/README.md` | 加 script · 加说明 |
+
+- **PM 的独立验收**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | 新守卫 `project-detail-tab-gap.static.cjs` | ✅ **12 项全过** |
+  | 前端单测 | ✅ **78 文件 / 642 用例**全过 |
+  | **Playwright 真浏览器**（★ `npm run e2e`，含 build） | ✅ **202 passed** |
+  | ⚠️ 本地有 1 条红 | `project-workspace` 的「切视图用 replace」`goBack` 超时 ⇒ ⇒ **CI 上是绿的** ⇒ ⇒ **本地 flaky**，且**与本次改动无关**（它跑项目**工作台列表页**，本次只碰详情页的 Tabs） |
+
+- **⭐ 一条实现上的好细节**：注释里把**两个 margin 会叠加**这件事写清楚了
+  （`.ant-tabs-nav` 的 `margin: 0 0 16px 0` ＋ `.ant-tabs-top` 的 `--ant-card-tabs-margin-bottom`（Card 内 -17px）
+  ⇒ ⇒ flex 列容器里子项 margin **不折叠** ⇒ ⇒ 改的时候要**一起看净效果**）
+  ⇒ ⇒ 这样下一个人改这块时**不会把它改回负间距或更大**。
+
+- **⚠️ 一次 CI 假红（外部网络）**：PR #347 的 `coverage CI` 一度 FAILURE
+  ⇒ ⇒ 根因是 `npx playwright install --with-deps chromium` 拉 apt 源被拒
+  （`packages.microsoft.com/ubuntu/26.04 … 403 Forbidden`）⇒ ⇒ **不是代码问题** ⇒ ⇒ `gh run rerun --failed` 即好。

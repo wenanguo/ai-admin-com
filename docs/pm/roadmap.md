@@ -949,7 +949,7 @@
 
 ## v2.18 · 布局收窄线
 
-### G29 · 项目详情页：收掉页签栏下方的空白带　`v2.18 · 布局收窄`（milestone #38）　**状态：🟢 已开单（2026-12-14 · 人拍板「批」+ 目标 0）**
+### G29 · 项目详情页：收掉页签栏下方的空白带　`v2.18 · 布局收窄`（milestone #38，**已关闭归档**）　**状态：✅ 已完成（2026-12-14 · PR #348）**
 
 - **due**：2026-12-13
 - **人 2026-12-14 的原话（带截图）**：「我标红的这个部分还是有很多空白，请把这个空白缩小」
@@ -958,7 +958,7 @@
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
-| #346 | **项目详情页：收掉页签栏与内容之间那条空白带** | 小 | 中 | 🟢 **ready** |
+| #346 | **项目详情页：收掉页签栏与内容之间那条空白带** | 小 | 中 | ✅ **已完成**（PR #348 `e82cca6`） |
 
 - **定位（读 antd 6 源码，不是猜）**：
   | 事实 | 出处 |
@@ -1036,5 +1036,6 @@
 | 2026-12-11 | **v2.17 开单**（人拍板「批」）：milestone #37 + issue #342（四个列表页的搜索框统一改成 `Input.Search` 形态 · 右侧放大镜按钮）⇒ 截图 = antd **`Input.Search`**（**右侧放大镜 + 竖分隔线 + 左侧无图标**）⇒ ⇒ 现状是 `Input` + 左侧 `prefix` + **独立「查询」按钮**（四个工具栏完全一致）⇒ **三件事**：① 换形态（**必须显式传 `enterButton={<SearchOutlined/>}`**，antd 默认 `false`）· 去 prefix · **去独立「查询」按钮** · 保留「筛选」· 加宽 ② ⭐ **「×」必须分流**（antd 6 的 `onSearch` 在 clear 时**也会触发** ⇒ 不分流就是「既清空又查询」⇒ 破坏 #246 语义）③ **12 处测试**依赖 `xx-query-button` ⇒ 都要改（**不许删**）⇒ ⚠️ **「既有测试没跟着改」已踩三次** ⇒ ⇒ issue 要求**动手前先 grep**（`query-button`/`search-input`/`ant-input-search`/`prefix`） |
 | 2026-12-14 | **v2.17 收工**（milestone #37 归档 · #342 已关 · PR #344 `403775d`）⇒ 四个工具栏统一 `Input.Search`（`enterButton` 传 **antd `Button`** · 宽度 220→**260**）· **独立「查询」按钮去掉** · **左侧 prefix 去掉** · **「筛选」按钮保留**⇒ ⭐ **实现方查出一个我没预料到的坑**：antd 6 传**裸图标**（`enterButton={<SearchOutlined/>}`）会被画成**实心蓝底方块、没有竖分隔线** ⇒ ⇒ 必须传 **`Button`** 才走 `isAntdButton` 分支 ⇒ 才有截图那个**描边 + 竖分隔线**⇒ ⭐ **「×」的分流做对了**：`onSearch` 按 `info.source` 分流（`clear` ⇒ 只清空不查询）· 且**不再挂 `onPressEnter`/`onClear`**（antd 自己会转 ⇒ 挂两份会触发两次）⇒ **PM 独立验收**：前端单测 **78 文件 / 640 用例**全过 · **Playwright 真浏览器 201 passed**（+1） |
 | 2026-12-14 | **v2.18 开单**（人拍板「批」+ 目标 **0**）：milestone #38 + issue #346（项目详情页：收掉页签栏与内容之间那条空白带）⇒ ⭐ **读 antd 6 源码定位**：`.ant-tabs-nav` 有 **16px** 下边距（`horizontalMargin: 0 0 ${token.margin}px 0`）+ `.ant-tabs-top` 有 `margin-bottom: var(--ant-card-tabs-margin-bottom)`（Card 内 **-17px**）⇒ ⇒ **两个 margin 叠加**（flex 列容器里不折叠）⇒ ⇒ 必须一起看净效果；⭐ **antd 6 的 Tabs 有 `styles.header`** ⇒ ⇒ **能精确改这一个 Tabs，不用全局 CSS** ⇒ ⚠️ 与 #247 区分：#247 收的是页签栏**上方**（Card body paddingTop 12）⇒ ⇒ 本条是**下方**；⚠️ 改 Tabs 会影响 `useContentHeight` 的可用高度 ⇒ ⇒ 必须跑「三视图高度一致」那条 e2e |
+| 2026-12-14 | **v2.18 收工**（milestone #38 归档 · #346 已关 · PR #348 `e82cca6`）⇒ 改法就是 antd 6 的**语义化 prop**：`styles={{ header: { marginBottom: 0 } }}`（`header` = 页签栏那块）⇒ ⇒ **只改 1 个文件**（`detail.tsx`）⇒ ⇒ **不写全局 CSS**⇒ 新增守卫 `project-detail-tab-gap.static.cjs`（**12 项**：五个页签还在 · nav 的 margin 收成 0 · 不许全局覆盖）· `detail.test.tsx` +55 行⇒ **PM 独立验收**：守卫 12 项全过 · 前端单测 **78 文件 / 642 用例**全过 · e2e **202 passed**（本地有 1 条 flaky：`project-workspace` 的「切视图用 replace」`goBack` 超时 ⇒ **CI 上是绿的** ⇒ 与本次改动无关） |
 | 2026-12-11 | **v2.15 收工**（milestone #35 归档 · #331 已关 · PR #333 `eb613b7`）⇒ 删 `components/Footer/`（组件文件 + `components/index.ts` 导出）+ `app.tsx` 与 **`login/index.tsx` 两处**接线 + 注释改写⇒ **实测（删前 → 删后）**：页面内容 **72→810（738）** → **72→884（812）**（**+74px**）· 页脚 **810→884（74px）** → **不存在** · 下方余量 16px → **0（底部紧接内容）** · 页面级溢出 **0 → 0**（**没多出第二条滚动条**）⇒ ⭐ **更正 PM 的一处措辞**：那个「+74px」量的是**视图容器**（`.ant-pro-layout-content > div > div`），**不是**列表里那张 `.ant-pro-card`（后者删前删后都是 **216px**，表格体自己滚）⇒ ⚠️ **过程中一条既有 e2e 变红**（删页脚 ⇒ 页面高 74px ⇒ 表格体 10 行正好填满 490px ⇒ **表格体不再滚** ⇒ 那条守卫测不到东西）⇒ ⇒ 修法是**改测试数据**（第一条加长标题 ⇒ 表格体必溢出）**不是放松断言**⇒ **PM 独立验收**：组件文件已删 ✔ · 无页面再渲染 `<Footer>` ✔ · 前端单测 **78 文件 / 615 用例**全过 · **Playwright 真浏览器 197 passed**（+2） |
 | 2026-12-04 | **v2.8 收工**（milestone #28 归档 · #288 已关 · PR #290 `4b416a8`）⇒ **PM 独立验收**：① `deploy.yml` 已从 `.github/workflows/` 消失（**12 个其它 workflow 完好**）② 新守卫 `deploy-gone.static.cjs` **20 项全过** ③ **⭐ 守卫确实会红**（把 `deploy.yml` 放回 main 上跑 ⇒ 报 3 项失败：「它又回来了」+ cname + all-blocks）④ 必过 5 个 context **全绿**（`build` 来自 coverage CI） |
