@@ -1130,7 +1130,9 @@ test.describe('任务列表的搜索与筛选工具栏', () => {
 
     // 最后那次请求**不带**关键词了（= 清空之后重新拉的那一次）
     expect(
-      new URL(listRequests.at(-1) ?? '').searchParams.get('title'),
+      new URL(listRequests.at(-1) ?? 'http://localhost/').searchParams.get(
+        'title',
+      ),
     ).toBeNull();
   });
 
