@@ -629,6 +629,128 @@ test.describe('任务页的视图切换器（issue #282）', () => {
 });
 
 /**
+ * **「切换器贴右」的口径**（issue #358）—— **实测像素**。
+ *
+ * ## 为什么要有它
+ *
+ * issue #282 留在 `TaskListView.tsx` 里那句「视觉上就是那一行的**最右**」是**错的**：
+ * ProTable 工具栏行**最右固定是 3 个图标**
+ * （⟳ 刷新 · ⚙ 表格密度 · ⚙ 列设置 ⇒ 合计约 **88px**）
+ * ⇒ ⇒ 切换器在**那 3 个图标的左边** ⇒ **它不是绝对最右**。
+ *
+ * ⇒ 「最右」在本仓的准确含义 = **齿轮左边** ⇒ 用像素把这句话**钉死**
+ * （谁动了那 3 个图标、或动了切换器的位置 ⇒ 断言会红 ⇒ 不会悄悄跑偏）。
+ *
+ * ## 量法（**量像素**，不是看类名）
+ *
+ * | 量 | 含义 |
+ * | -- | ---- |
+ * | `gapToRowRight` | **切换器右边缘 → 工具栏行右边缘** = 最右那 3 个图标占的位置 |
+ * | `gapToIcons` | **切换器右边缘 → 那 3 个图标的左边缘** = 中间的间隔（应当只有一点） |
+ * | `iconsWidth` | **那 3 个图标自己的宽度**（⟳ + ⚙ + ⚙） |
+ *
+ * ⚠️ **断言写带容差的量级**（60~120px）：ProComponents 升级可能改那几个图标的尺寸
+ *    ⇒ 变太多就红 ⇒ 那说明 ProTable 变了 ⇒ **要重新评估口径**（而不是默默放过）。
+ */
+test.describe('任务页的视图切换器「贴右」口径（issue #358）', () => {
+  test('切换器贴右、但不是绝对最右：它右边是那 3 个图标（刷新/密度/列设置）', async ({
+    page,
+  }) => {
+    await setupWorkspace(page);
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+    await expect(
+      page.locator('.ant-table-tbody tr.ant-table-row').first(),
+    ).toBeVisible();
+
+    const measure = await page.evaluate(() => {
+      const row = document.querySelector<HTMLElement>(
+        '.ant-pro-table-list-toolbar',
+      );
+      const right = document.querySelector<HTMLElement>(
+        '.ant-pro-table-list-toolbar-right',
+      );
+      const segmented = right?.querySelector<HTMLElement>('.ant-segmented');
+      const icons = document.querySelector<HTMLElement>(
+        '.ant-pro-table-list-toolbar-setting-items',
+      );
+      const iconItems = document.querySelectorAll(
+        '.ant-pro-table-list-toolbar-setting-item',
+      );
+      if (!row || !right || !segmented || !icons) {
+        throw new Error(
+          '量不到：工具栏行 / 右半边 / 切换器 / 最右那几个图标，有一个不在',
+        );
+      }
+
+      const rowRight = row.getBoundingClientRect().right;
+      const switcherRight = segmented.getBoundingClientRect().right;
+      const iconsLeft = icons.getBoundingClientRect().left;
+      const iconsRight = icons.getBoundingClientRect().right;
+
+      return {
+        iconCount: iconItems.length,
+        /** 切换器右边缘 → 工具栏行右边缘 */
+        gapToRowRight: Math.round(rowRight - switcherRight),
+        /** 切换器右边缘 → 那 3 个图标的左边缘 */
+        gapToIcons: Math.round(iconsLeft - switcherRight),
+        /** 那 3 个图标自己的宽度 */
+        iconsWidth: Math.round(iconsRight - iconsLeft),
+        /** 工具栏行右边缘与图标右边缘的差（应当是 0 ⇒ 图标是贴着右边的） */
+        iconsFlushRight: Math.round(rowRight - iconsRight),
+      };
+    });
+
+    // 把实测数字打出来（PR 正文引的就是它）
+    console.log(
+      `[issue #358] 切换器右边：到工具栏行右边缘 ${measure.gapToRowRight}px` +
+        ` · 到那 3 个图标 ${measure.gapToIcons}px` +
+        ` · 那 3 个图标自己 ${measure.iconsWidth}px` +
+        ` · 图标贴着右边（差 ${measure.iconsFlushRight}px）`,
+    );
+
+    // ① 那 3 个图标都在（⟳ 刷新 · ⚙ 表格密度 · ⚙ 列设置）
+    //    ⇒ 「最右」的上限没被拆掉（有人改 ProTable 的 options ⇒ 这里会红）
+    expect(
+      measure.iconCount,
+      '工具栏行最右的图标不是 3 个 ⇒ ProTable 的 options 被改了 ⇒ 口径要重新评估',
+    ).toBe(3);
+
+    // ② 切换器右边缘 → 工具栏行右边缘 ≈ 88px 量级（带容差 60~120px）
+    expect(
+      measure.gapToRowRight,
+      `切换器离工具栏行右边缘 ${measure.gapToRowRight}px ⇒ 不在「88px 量级」上了` +
+        '（要么切换器挪了位，要么最右那几个图标变了）',
+    ).toBeGreaterThanOrEqual(60);
+    expect(
+      measure.gapToRowRight,
+      `切换器离工具栏行右边缘 ${measure.gapToRowRight}px ⇒ 不在「88px 量级」上了`,
+    ).toBeLessThanOrEqual(120);
+
+    // ③ 那 3 个图标自己的宽度也在同一个量级（≈88px）
+    expect(
+      measure.iconsWidth,
+      `那 3 个图标只有 ${measure.iconsWidth}px 宽 ⇒ 不是「约 88px」了`,
+    ).toBeGreaterThanOrEqual(60);
+    expect(
+      measure.iconsWidth,
+      `那 3 个图标有 ${measure.iconsWidth}px 宽 ⇒ 不是「约 88px」了`,
+    ).toBeLessThanOrEqual(120);
+
+    // ④ 切换器**紧挨着**那 3 个图标（中间只有一点间隔 ⇒ 它才是「贴右」）
+    expect(
+      measure.gapToIcons,
+      `切换器离那 3 个图标 ${measure.gapToIcons}px ⇒ 中间夹了别的东西 ⇒ 它不贴右`,
+    ).toBeLessThanOrEqual(16);
+
+    // ⑤ 那 3 个图标是**贴着工具栏行右边**的（⇒ 「最右」= 它们的右边缘）
+    expect(
+      Math.abs(measure.iconsFlushRight),
+      `那 3 个图标的右边缘离工具栏行右边缘 ${measure.iconsFlushRight}px ⇒ 它们不是最右`,
+    ).toBeLessThanOrEqual(1);
+  });
+});
+
+/**
  * **看板 / 甘特的白底卡片**（issue #277）。
  *
  * 人 2026-12-04 的原话：「看板和甘特这两个界面，我觉得应该像列表界面一样，有一个背景，
