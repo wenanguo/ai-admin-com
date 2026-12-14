@@ -39,7 +39,7 @@
  * | 组件测试 | `frontend/src/` 下所有 `*.test.ts` / `*.test.tsx` / `*.spec.ts` / `*.spec.tsx` |
  *
  * ⚠️ **只扫这三类**（不是全部源码）⇒ 因为「断言结构的地方」只可能在这三类里
- *    ⇒ 文件数 < 100 ⇒ 毫秒级。
+ *    ⇒ 文件数 **123**（守卫 18 + e2e 27 + 组件测试 78）⇒ 毫秒级。
  */
 const fs = require('node:fs');
 const path = require('node:path');
