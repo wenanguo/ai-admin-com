@@ -2614,3 +2614,44 @@
 - **一条实现上的好细节**：详情页左右 31px，离验收上限 32px **只剩 1px 余量** ⇒
   ⇒ 实现方在 PR 里写明「若将来有人把 Card 的边框改成 2px 就会顶到上限 ⇒ 守卫会红 ⇒ **这是故意的**」
   ⇒ ⇒ **好**：上限卡得紧 ⇒ ⇒ 将来不会悄悄变宽。
+
+### 2026-12-11 · **v2.17 开单**（milestone #37 · issue #342）
+
+- **人 2026-12-11 的要求（带截图）**：「搜索按钮都按这样截图样式修改」
+  ⇒ ⇒ 截图 = antd 的 **`Input.Search`** 形态：**右侧放大镜按钮（带竖分隔线）· 左侧无图标**
+  ⇒ ⇒ **项目页的 placeholder「搜索项目名称 / 编码」正是截图里那句** ⇒ ⇒ 说明截图取自项目列表
+- **人拍板**：「批」⇒ ⇒ 建单。
+
+- **开单**：
+  | # | 需求 | 规模 | 风险 |
+  | -- | ---- | ---- | ---- |
+  | #342 | 四个列表页的搜索框统一改成 `Input.Search` 形态（右侧放大镜按钮） | 小～中 | 中 |
+  - milestone **#37 `v2.17 · 搜索框形态统一`**（due 2026-12-12）· 标签 `agent-task` + `ready`
+
+- **现状（四个工具栏形态完全一致）**：
+  ```tsx
+  <Input allowClear prefix={<SearchOutlined/>} placeholder="搜索任务标题" style={{width:220}}
+         onPressEnter={onQuery} onClear={onClearKeyword} />
+  <Button data-testid="xx-query-button" type="primary" onClick={onQuery}>查询</Button>
+  ```
+  | 页面 | placeholder | 输入框 testid | 查询按钮 testid |
+  | ---- | ----------- | -------------- | -------------- |
+  | 任务 | 搜索任务标题 | `task-search-input` | `task-query-button` |
+  | 项目 | **搜索项目名称 / 编码** | `project-search-input` | `project-query-button` |
+  | 里程碑 | 搜索里程碑名称 | `milestone-search-input` | `milestone-query-button` |
+  | 风险 | 搜索风险标题 | `risk-search-input` | `risk-query-button` |
+
+- **⭐ 两个 antd 6 的关键 API 事实（查 `npx antd info Input`）**：
+  | 事实 | 含义 |
+  | ---- | ---- |
+  | `enterButton` 默认 **`false`** | ⇒ **不显式传就没有右侧按钮** ⇒ ⇒ 截图形态必须传 `enterButton={<SearchOutlined/>}` |
+  | `onSearch(value, event, { source: 'input' | 'clear' })` | ⇒ **点「×」清空时 `onSearch` 也会触发** ⇒ ⇒ **必须按 `source` 分流**，否则「**既清空、又触发一次查询**」⇒ ⇒ **破坏 #246 的语义** |
+
+- **⚠️ 「既有测试没跟着改」已经踩过三次**（记录一下频率）：
+  | # | 改了什么 | 漏改了什么 |
+  | - | -------- | -------- |
+  | 1 | #327 改了 label | #322 留下的 `form-control-variant.spec.ts` |
+  | 2 | #336 改了白底 | #306 的 `task-tab-layout.spec.ts` |
+  | 3 | **这次**：改成 `Input.Search`（去「查询」按钮） | **12 处** `xx-query-button` 断言 |
+  ⇒ ⇒ **根治办法（可另开一条）**：给「白底 / 标题 / 布局 / 搜索框」这类**结构**写一份**断言清单文件**，
+  改结构时对着它逐条核；或至少**开工前 grep 一遍**。
