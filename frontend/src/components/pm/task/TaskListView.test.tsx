@@ -23,10 +23,20 @@ const mocks = vi.hoisted(() => ({
   listMilestones: vi.fn(),
   getDictDataByType: vi.fn(),
   listUsers: vi.fn(),
+  /**
+   * 权限白名单（**null = 全给**）。
+   *
+   * ⚠️ **默认 null** ⇒ 既有用例的行为一个字没变（全部有权限）。
+   *    只有要验「权限不足时那个按钮**不出现**」的用例才把它设成集合。
+   */
+  grantedPerms: null as null | Set<string>,
 }));
 
 vi.mock('@umijs/max', () => ({
-  useAccess: () => ({ hasPermission: () => true }),
+  useAccess: () => ({
+    hasPermission: (perm: string) =>
+      mocks.grantedPerms === null ? true : mocks.grantedPerms.has(perm),
+  }),
   useModel: () => ({ initialState: {}, setInitialState: vi.fn() }),
 }));
 
@@ -63,6 +73,8 @@ const TASKS = [
 ];
 
 function setup() {
+  // ⚠️ 权限白名单**每个用例都复位** ⇒ 上一个用例的「没权限」不会毒化下一个
+  mocks.grantedPerms = null;
   mocks.listTasks.mockResolvedValue({
     data: { items: TASKS, total: TASKS.length },
   });
@@ -331,5 +343,97 @@ describe('TaskListView · 详情页的页签（issue #336）', () => {
       container.querySelector('.ant-pro-card'),
       '独立页的白卡被这次改动波及了',
     ).toBeTruthy();
+  });
+});
+
+/**
+ * **「详情」入口（只读抽屉）** —— issue #359。
+ *
+ * 钉死四件事：
+ * 1. 每行都有「详情」按钮，且在「编辑」**左边**（只读入口在前）；
+ * 2. 点「详情」打开**只读**抽屉（里面一个输入框都没有）；
+ * 3. 「详情」**不需要 `update` 权限**（只要 `query`）⇒ 只给 query 也在；
+ * 4. **没有 `query` 权限 ⇒ 「详情」按钮整个不出现**（不是禁用）。
+ */
+describe('TaskListView 的「详情」入口（issue #359）', () => {
+  /** 第一行的操作列里那几个按钮的文案（按顺序）。 */
+  function firstRowButtons(): string[] {
+    const row = document.querySelector('.ant-table-tbody tr.ant-table-row');
+    return Array.from(row?.querySelectorAll('button') ?? []).map(
+      (button) => button.textContent?.trim() ?? '',
+    );
+  }
+
+  async function waitForRows() {
+    await vi.waitFor(() => {
+      expect(
+        document.querySelectorAll('.ant-table-tbody tr.ant-table-row').length,
+      ).toBe(3);
+    });
+  }
+
+  it('每行都有「详情」按钮，且在「编辑」左边', async () => {
+    setup();
+    await renderList();
+    await waitForRows();
+
+    const buttons = firstRowButtons();
+    expect(buttons, '操作列里没有「详情」按钮').toContain('详情');
+    expect(buttons.indexOf('详情')).toBeLessThan(buttons.indexOf('编辑'));
+  });
+
+  it('点「详情」打开只读抽屉（没有输入框 · 顶部标着「数据来自列表快照」）', async () => {
+    setup();
+    await renderList();
+    await waitForRows();
+
+    const detailButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '.ant-table-tbody tr.ant-table-row button',
+      ),
+    ).find((button) => button.textContent?.trim() === '详情');
+    expect(detailButton, '找不到「详情」按钮').toBeTruthy();
+    detailButton?.click();
+
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="task-detail-drawer"]'),
+        '点「详情」没打开抽屉',
+      ).toBeTruthy();
+    });
+
+    const drawer = document.querySelector<HTMLElement>(
+      '[data-testid="task-detail-drawer"]',
+    );
+    expect(drawer?.textContent ?? '').toContain('数据来自列表快照');
+    // 只读 ⇒ 抽屉里一个可编辑控件都没有
+    expect(drawer?.querySelectorAll('input').length ?? 1).toBe(0);
+    expect(drawer?.querySelectorAll('textarea').length ?? 1).toBe(0);
+  });
+
+  it('「详情」只要 `query` 权限（不需要 `update`）', async () => {
+    setup();
+    // 只有查询权限 ⇒ 「详情」照样在（「编辑」会变禁用，但那是另一件事）
+    mocks.grantedPerms = new Set(['module_pm_project:pm_task:query']);
+    await renderList();
+    await waitForRows();
+
+    expect(firstRowButtons()).toContain('详情');
+  });
+
+  it('没有 `query` 权限 ⇒ 「详情」按钮整个不出现', async () => {
+    setup();
+    mocks.grantedPerms = new Set([
+      'module_pm_project:pm_task:update',
+      'module_pm_project:pm_task:delete',
+      'module_pm_project:pm_task:create',
+    ]);
+    await renderList();
+    await waitForRows();
+
+    const buttons = firstRowButtons();
+    expect(buttons, '没权限时不该给一个点不开的「详情」').not.toContain('详情');
+    // 别的按钮还在（只是被禁用）⇒ 这不是「整个操作列都没了」
+    expect(buttons).toContain('编辑');
   });
 });
