@@ -2697,3 +2697,38 @@
      ⇒ ⇒ ⚠️ **worktree 的 `node_modules` 必须是 junction**（`worktree.cjs` 的做法）⇒ ⇒ **MSYS symlink 不行**（Windows node 认不了）
   2. **CI 一度红 6 项**（`build` 的 `ut test:coverage` + `e2e`）⇒ ⇒ 根因是 **CI 跑的是旧提交**（那 12 处「查询按钮」断言还没改全）
      ⇒ ⇒ 本地最新**全过**（640 用例）⇒ ⇒ 推上去后 CI 转绿 ⇒ ⇒ **不是代码问题，是「推得晚」**
+
+### 2026-12-14 · **v2.18 开单**（milestone #38 · issue #346）
+
+- **人 2026-12-14 的原话（带截图）**：
+  > 我标红的这个部分还是有很多空白，请把这个空白缩小
+  ⇒ ⇒ 标红的是**页签栏与其下方内容之间**的那条横向空白带
+- **人拍板**：「批」+ 目标 **0**（贴紧）⇒ ⇒ 建单。
+
+- **开单**：
+  | # | 需求 | 规模 | 风险 |
+  | -- | ---- | ---- | ---- |
+  | #346 | 项目详情页：收掉页签栏与内容之间那条空白带 | 小 | 中 |
+  - milestone **#38 `v2.18 · 布局收窄`**（due 2026-12-13）· 标签 `agent-task` + `ready`
+
+- **定位（读 antd 6 源码，不是猜）**：
+  | 事实 | 出处 |
+  | ---- | ---- |
+  | `.ant-tabs-nav { margin: var(--ant-tabs-horizontal-margin) }` | `antd/es/tabs/style/index.js:239` |
+  | `horizontalMargin = `0 0 ${token.margin}px 0`` ⇒ **页签栏自身 16px 下边距**（`token.margin` 默认 16） | 同上 `:876` |
+  | `.ant-tabs-top { margin-bottom: var(--ant-card-tabs-margin-bottom) }`（Card 内 = **-17px** = `-padding(16)-lineWidth(1)`） | 编译后 CSS + `card/style/index.js:336` |
+  ⇒ ⇒ **两个 margin 会叠加**（Tabs 是 flex 列容器 ⇒ 子项 margin **不折叠**）
+  ⇒ ⇒ ⚠️ **改的时候必须一起看净效果**（别改出负间距、也别反而更大）
+
+- **⭐ 关键 API 事实（让这条「只改一个文件」成为可能）**：
+  antd 6 的 Tabs 有**官方语义化 prop**：`styles` / `classNames`，其 key 含 `root` · `header`（= tabBar 区）· `content` · `body` · `item`
+  ⇒ ⇒ ⇒⇒ **可以用 `styles={{ header: { marginBottom: 0 } }}` 精确改这一个 Tabs** ⇒ ⇒ **不需要全局 CSS 覆盖 `.ant-tabs-nav`** ✔
+
+- **⚠️ 与 #247 的区别（记一下，免得下次又混）**：
+  | | 位置 | 处理 |
+  | -- | ---- | ---- |
+  | #247 | 页签栏**上方**（标题栏 → 页签栏） | Card body `paddingTop: 12`（已做） |
+  | **#346** | 页签栏**下方**（页签栏 → 内容） | Tabs 的 `styles.header`（本条） |
+
+- **⚠️ 连带必查**：`useContentHeight` 量的是「视图容器顶边 → 内容区底部」的可用高度 ⇒ ⇒ 改 Tabs 结构会影响它
+  ⇒ ⇒ ⇒ 必须跑「**三个视图高度一致：都吃满内容区，内容区不出现外层滚动条**」那条 e2e（已存在）
