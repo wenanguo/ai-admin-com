@@ -38,6 +38,17 @@ const FILES = {
   columns: 'frontend/src/components/pm/columns/task.tsx',
   /** 语义护栏：一行未改 */
   guard: 'frontend/src/components/pm/task/filterTasks.ts',
+  /**
+   * 四个列表页的搜索框（issue #342 ⇒ **统一**成了 `Input.Search` 形态）。
+   *
+   * ⚠️ 形态一致这件事**只能跨页断言** ⇒ 放在这里（任务列表是四个页面里
+   *    最老的那一个）⇒ 别的三个页面的脚本各自断言「自己那一页的形态」。
+   */
+  siblings: {
+    项目: 'frontend/src/components/pm/project/ProjectToolbar.tsx',
+    里程碑: 'frontend/src/components/pm/milestone/MilestoneToolbar.tsx',
+    风险: 'frontend/src/components/pm/risk/RiskToolbar.tsx',
+  },
 };
 
 const failures = [];
@@ -104,6 +115,16 @@ function findBaseRef() {
 }
 
 /**
+ * 去掉源码里的注释（行注释 + 块注释）。
+ *
+ * ⚠️ 必须去：注释里写着「不要再挂 `onPressEnter`」之类的话（提醒人别这么写）
+ *    不该被当成真代码。
+ */
+function stripComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+}
+
+/**
  * 取一段源码里的**函数体**（粗略但够用：按大括号配平）。
  *
  * ⚠️ 只用于「这个函数里有没有做某件事」这种断言 ⇒ 不需要真正的解析器。
@@ -150,31 +171,70 @@ console.log('① 任务列表不再用 ProTable 自带的查询表单');
   );
 }
 
-// ───────────────────────────── ② 工具栏三个控件 ─────────────────────────────
-console.log('② 工具栏：搜索框 + 查询 + 筛选');
+// ───────────────────────────── ② 工具栏：Input.Search 形态 ─────────────────────────────
+console.log('② 工具栏：搜索框（Input.Search · 右侧放大镜）+ 筛选');
 {
   const toolbar = read(FILES.toolbar);
-  for (const testId of ['task-search-input', 'task-query-button']) {
-    check(`TaskToolbar：${testId}`, toolbar.includes(testId), '少了这个控件');
+  /*
+    ⚠️ **断言看的是「代码」不是「注释」**（issue #342）：
+    工具栏的注释里写着「不要再挂 `onPressEnter`」之类的话 ⇒ 不去注释
+    ⇒ 那些话会被当成真代码 ⇒ 断言就假红了。
+  */
+  const code = stripComments(toolbar);
+
+  for (const testId of ['task-search-input', 'task-search-button']) {
+    check(`TaskToolbar：${testId}`, code.includes(testId), '少了这个控件');
   }
   check(
-    'TaskToolbar：工具栏里挂着筛选面板（面板里才是「筛选」按钮）',
-    toolbar.includes('<TaskFilterPopover'),
+    'TaskToolbar：独立的「查询」按钮**没有**了（职责归右侧那个放大镜）',
+    !code.includes('task-query-button'),
+    '「查询」按钮还在',
+  );
+  check(
+    'TaskToolbar：用的是 Input.Search（不是 Input）',
+    /<Input\.Search\b/.test(code),
+    '还在用 <Input>',
+  );
+  check(
+    'TaskToolbar：显式传了 enterButton（antd 默认 false ⇒ 默认**没有**按钮）',
+    code.includes('enterButton'),
+    '没传 enterButton',
+  );
+  check(
+    'TaskToolbar：左侧**没有**放大镜图标（prefix）',
+    !/prefix\s*=\s*\{\s*<SearchOutlined/.test(code),
+    '还留着 prefix={<SearchOutlined />}',
+  );
+  check('TaskToolbar：搜索框 allowClear（有「×」）', code.includes('allowClear'));
+  check(
+    'TaskToolbar：回车 / 点右侧放大镜即查询（onSearch）',
+    code.includes('onSearch'),
+    '搜索框没有把 onSearch 接上',
+  );
+  check(
+    'TaskToolbar：点「×」按 source 分流（**只**清空，不查询）',
+    code.includes("source === 'clear'") && code.includes('onClearKeyword()'),
+    'onSearch 里没有按 source 分流 ⇒ 点「×」会既清空又查询（破坏 #246 的语义）',
+  );
+  check(
+    'TaskToolbar：**没有**再挂 onPressEnter（antd 自己会转到 onSearch ⇒ 回车会查两次）',
+    !code.includes('onPressEnter'),
+    '还挂着 onPressEnter',
+  );
+  check(
+    'TaskToolbar：**没有**再挂 onClear（antd 自己会转到 onSearch ⇒ 「×」会清两次）',
+    !/onClear\s*=/.test(code),
+    '还挂着 onClear',
+  );
+  check(
+    'TaskToolbar：工具栏里挂着筛选面板（「筛选」按钮仍在）',
+    code.includes('<TaskFilterPopover'),
     '工具栏里没有 TaskFilterPopover',
   );
-  check('TaskToolbar：搜索框 allowClear（有「×」）', toolbar.includes('allowClear'));
   check(
-    'TaskToolbar：回车即查询（onPressEnter）',
-    toolbar.includes('onPressEnter'),
-  );
-  check(
-    'TaskToolbar：点「×」走 onClearKeyword（清掉已生效的关键词）',
-    toolbar.includes('onClear={onClearKeyword}'),
-    '搜索框没有把 onClear 接上',
-  );
-  check(
-    'TaskToolbar：点「查询」走 onQuery',
-    toolbar.includes('onClick={onQuery}'),
+    'TaskToolbar：搜索框宽 260（输入区不比改前的 220 窄）',
+    /width:\s*260/.test(code),
+    '宽度不是 260',
   );
 }
 
@@ -269,6 +329,56 @@ console.log('⑥ 语义护栏：filterTasks.ts 一行未改');
       );
     }
   }
+}
+
+// ───────────────────────────── ⑦ 四个列表页的搜索框形态一致 ─────────────────────────────
+console.log('⑦ 四个列表页的搜索框形态一致（issue #342）');
+{
+  /**
+   * 取搜索框的「形态签名」：用什么组件 / 有没有按钮 / 左侧有没有图标 /
+   * 怎么分流 / 多宽。
+   *
+   * ⚠️ 只看**代码**（去注释）⇒ 注释里的话不算。
+   */
+  const shape = (source) => {
+    const code = stripComments(source);
+    return JSON.stringify({
+      组件: /<Input\.Search\b/.test(code) ? 'Input.Search' : 'Input',
+      右侧按钮: code.includes('enterButton'),
+      左侧图标: /prefix\s*=\s*\{\s*<SearchOutlined/.test(code),
+      可清空: code.includes('allowClear'),
+      走onSearch: code.includes('onSearch'),
+      按source分流: code.includes("source === 'clear'"),
+      宽度: (code.match(/width:\s*(\d+)/) ?? [])[1] ?? null,
+    });
+  };
+
+  const taskShape = shape(read(FILES.toolbar));
+  for (const [page, rel] of Object.entries(FILES.siblings)) {
+    const other = shape(read(rel));
+    check(
+      `搜索框形态（${page}页）与任务页一致`,
+      other === taskShape,
+      `形态不一样：\n      任务页 ${taskShape}\n      ${page}页 ${other}`,
+    );
+  }
+  // 四个页面的搜索框形态**不许**再退回老样子（左侧图标 / 独立「查询」按钮）
+  const parsed = JSON.parse(taskShape);
+  check(
+    '四个页面的搜索框都是 Input.Search + 右侧按钮 + 左侧无图标 + 按 source 分流',
+    parsed.组件 === 'Input.Search' &&
+      parsed.右侧按钮 === true &&
+      parsed.左侧图标 === false &&
+      parsed.可清空 === true &&
+      parsed.走onSearch === true &&
+      parsed.按source分流 === true,
+    `形态不对：${taskShape}`,
+  );
+  check(
+    '四个页面的搜索框宽度一致（260）',
+    parsed.宽度 === '260',
+    `宽度不是 260：${parsed.宽度}`,
+  );
 }
 
 // ───────────────────────────── 汇总 ─────────────────────────────

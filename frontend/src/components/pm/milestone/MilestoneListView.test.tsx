@@ -10,9 +10,9 @@ import { render } from 'vitest-browser-react';
  *      行数的变化就成了「参数名对了」的证据。
  *
  * 钉死六件事：
- * 1. 工具栏上有「搜索框 + 查询 + 筛选」；
+ * 1. 工具栏上有「搜索框（**右侧放大镜按钮**）+ 筛选」（**没有**独立的「查询」按钮 —— issue #342）；
  * 2. **ProTable 自带的查询表单没了**（搜索与筛选收进工具栏了）；
- * 3. 打字**不**发请求；点「查询」后才发，且带上 `name`；
+ * 3. 打字**不**发请求；点右侧放大镜后才发，且带上 `name`；
  * 4. 筛选「确定」才应用 ⇒ 请求带上 `status_code`；
  * 5. ⚠️ **每一次请求都带着 `order_by`**（竖排时间线的行序不许丢）；
  * 6. 「新增」按钮仍在工具栏的**右边**（位置与权限判断没变）。
@@ -149,13 +149,30 @@ function lastRequest(): Record<string, unknown> {
   return (calls[calls.length - 1]?.[0] ?? {}) as Record<string, unknown>;
 }
 
+/**
+ * 搜索框里那个真正的 `<input>`。
+ *
+ * ⚠️ **issue #342**：`Input.Search` 会把 `data-*` 属性放到**根节点**上
+ *    （antd 的 `pickAttrs(restProps, { data: true })`）⇒ `getByTestId` 拿到的是
+ *    外层那个 `div` ⇒ 要往里找一层才是输入框。
+ */
+function searchInput(root: Element): HTMLInputElement {
+  const input = root.querySelector('input');
+  if (!input) throw new Error('搜索框里没有 input');
+  return input as HTMLInputElement;
+}
+
 describe('MilestoneListView 的工具栏', () => {
-  it('有搜索框、查询、筛选；ProTable 自带的查询表单不见了', async () => {
+  it('有搜索框（右侧放大镜）与筛选、没有独立的「查询」按钮；ProTable 自带的查询表单不见了', async () => {
     setup();
     const { getByTestId } = await renderList();
 
     await expect.element(getByTestId('milestone-search-input')).toBeVisible();
-    await expect.element(getByTestId('milestone-query-button')).toBeVisible();
+    // ⚠️ issue #342：独立的「查询」按钮没了 ⇒ 职责由**右侧那个放大镜**接管
+    await expect.element(getByTestId('milestone-search-button')).toBeVisible();
+    expect(
+      document.querySelector('[data-testid="milestone-query-button"]'),
+    ).toBeNull();
     await expect.element(getByTestId('milestone-filter-button')).toBeVisible();
 
     // ⚠️ 查询表单（ProTable 自带的那一整块）不该在了
@@ -183,7 +200,7 @@ describe('MilestoneListView 的工具栏', () => {
     ).toBe(true);
   });
 
-  it('打字不发请求；点「查询」后才发，且带上 name', async () => {
+  it('打字不发请求；点右侧放大镜后才发，且带上 name', async () => {
     setup();
     const { getByTestId } = await renderList();
 
@@ -192,14 +209,13 @@ describe('MilestoneListView 的工具栏', () => {
     });
     const callsBefore = mocks.listMilestones.mock.calls.length;
 
-    const input = getByTestId('milestone-search-input')
-      .element() as HTMLInputElement;
+    const input = searchInput(getByTestId('milestone-search-input').element());
     await typeKeyword(input, '上线');
 
-    // ⚠️ 打字过程中**不**生效（还没点「查询」）⇒ 一个请求都不该多
+    // ⚠️ 打字过程中**不**生效（还没点右侧的放大镜）⇒ 一个请求都不该多
     expect(mocks.listMilestones.mock.calls.length).toBe(callsBefore);
 
-    await getByTestId('milestone-query-button').click();
+    await getByTestId('milestone-search-button').click();
 
     await vi.waitFor(() => {
       expect(dataRows().length).toBe(1);

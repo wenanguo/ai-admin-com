@@ -1210,11 +1210,19 @@ test.describe('项目列表的搜索与筛选工具栏', () => {
     // 三个控件各**只有一个**（ProTable 自带的查询表单要是还在，
     // 页面上就会有两个搜索框、两个「查询」按钮）
     await expect(page.getByTestId('project-search-input')).toHaveCount(1);
-    await expect(page.getByTestId('project-query-button')).toHaveCount(1);
+    await expect(page.getByTestId('project-search-button')).toHaveCount(1);
     await expect(page.getByTestId('project-filter-button')).toHaveCount(1);
     await expect(page.getByTestId('project-search-input')).toBeVisible();
-    await expect(page.getByTestId('project-query-button')).toBeVisible();
+    await expect(page.getByTestId('project-search-button')).toBeVisible();
     await expect(page.getByTestId('project-filter-button')).toBeVisible();
+
+    // ⚠️ issue #342：独立的「查询」按钮**没有**了（职责归右侧那个放大镜）
+    await expect(page.getByTestId('project-query-button')).toHaveCount(0);
+
+    // ⚠️ 左侧**没有**放大镜图标了（人 2026-12-11 的截图里没有）
+    await expect(
+      page.getByTestId('project-search-input').locator('.ant-input-prefix'),
+    ).toHaveCount(0);
 
     // ⚠️ ProTable 自带的那一整块查询表单**不存在**
     await expect(page.locator('.ant-pro-query-filter')).toHaveCount(0);
@@ -1223,7 +1231,7 @@ test.describe('项目列表的搜索与筛选工具栏', () => {
     await expect(page.getByRole('button', { name: '新增' })).toBeVisible();
   });
 
-  test('输入关键词点「查询」按名称过滤；点「×」立刻恢复全部', async ({
+  test('输入关键词点右侧的放大镜按名称过滤；点「×」立刻恢复全部', async ({
     page,
   }) => {
     await setupProjectListPage(page);
@@ -1236,9 +1244,10 @@ test.describe('项目列表的搜索与筛选工具栏', () => {
 
     await expect(tableRows(page)).toHaveCount(3);
 
-    const input = page.getByTestId('project-search-input');
+    // ⚠️ `data-testid` 挂在 `Input.Search` 的**根节点**上 ⇒ 要往里找一层
+    const input = page.getByTestId('project-search-input').locator('input');
     await input.fill('部署');
-    await page.getByTestId('project-query-button').click();
+    await page.getByTestId('project-search-button').click();
 
     // 只剩名称命中的那一行
     await expect(tableRows(page)).toHaveCount(1);
@@ -1267,8 +1276,8 @@ test.describe('项目列表的搜索与筛选工具栏', () => {
     await expect(tableRows(page)).toHaveCount(3);
 
     // 「CORE」只在**编码**里（名称是「核心平台」）⇒ 命中的是编码那一列
-    await page.getByTestId('project-search-input').fill('CORE');
-    await page.getByTestId('project-query-button').click();
+    await page.getByTestId('project-search-input').locator('input').fill('CORE');
+    await page.getByTestId('project-search-button').click();
 
     await expect(tableRows(page)).toHaveCount(1);
     await expect(tableRows(page).first()).toContainText('核心平台');

@@ -7,9 +7,9 @@ import { render } from 'vitest-browser-react';
  * 项目列表的**接线**测试（真实组件 + 真实 ProTable + 假数据）。
  *
  * 钉死五件事：
- * 1. 工具栏上有「搜索框 + 查询 + 筛选」；
+ * 1. 工具栏上有「搜索框（**右侧放大镜按钮**）+ 筛选」（**没有**独立的「查询」按钮 —— issue #342）；
  * 2. **ProTable 自带的查询表单没了**（搜索与筛选收进工具栏了）；
- * 3. 点「查询」后，表格真的按关键词过滤了（条件经 `params` 传进 `request` ⇒
+ * 3. 点右侧放大镜后，表格真的按关键词过滤了（条件经 `params` 传进 `request` ⇒
  *    走的还是 `filterProjects` ⇒ 语义与改造前一致）；
  * 4. 关键词命中「**名称或编码**」（与卡片视图同一口径）；
  * 5. 「新增」按钮仍在工具栏的**右边**（位置与权限判断没变）。
@@ -110,13 +110,30 @@ async function typeKeyword(
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+/**
+ * 搜索框里那个真正的 `<input>`。
+ *
+ * ⚠️ **issue #342**：`Input.Search` 会把 `data-*` 属性放到**根节点**上
+ *    （antd 的 `pickAttrs(restProps, { data: true })`）⇒ `getByTestId` 拿到的是
+ *    外层那个 `div` ⇒ 要往里找一层才是输入框。
+ */
+function searchInput(root: Element): HTMLInputElement {
+  const input = root.querySelector('input');
+  if (!input) throw new Error('搜索框里没有 input');
+  return input as HTMLInputElement;
+}
+
 describe('ProjectListView 的工具栏', () => {
-  it('有搜索框、查询、筛选；ProTable 自带的查询表单不见了', async () => {
+  it('有搜索框（右侧放大镜）与筛选、没有独立的「查询」按钮；ProTable 自带的查询表单不见了', async () => {
     setup();
     const { getByTestId } = await renderList();
 
     await expect.element(getByTestId('project-search-input')).toBeVisible();
-    await expect.element(getByTestId('project-query-button')).toBeVisible();
+    // ⚠️ issue #342：独立的「查询」按钮没了 ⇒ 职责由**右侧那个放大镜**接管
+    await expect.element(getByTestId('project-search-button')).toBeVisible();
+    expect(
+      document.querySelector('[data-testid="project-query-button"]'),
+    ).toBeNull();
     await expect.element(getByTestId('project-filter-button')).toBeVisible();
 
     // ⚠️ 查询表单（ProTable 自带的那一整块）不该在了
@@ -144,7 +161,7 @@ describe('ProjectListView 的工具栏', () => {
     ).toBe(true);
   });
 
-  it('打字不筛选；点「查询」后才按关键词过滤', async () => {
+  it('打字不筛选；点右侧放大镜后才按关键词过滤', async () => {
     setup();
     const { getByTestId } = await renderList();
 
@@ -152,14 +169,13 @@ describe('ProjectListView 的工具栏', () => {
       expect(dataRows().length).toBe(3);
     });
 
-    const input = getByTestId('project-search-input')
-      .element() as HTMLInputElement;
+    const input = searchInput(getByTestId('project-search-input').element());
     await typeKeyword(input, '部署');
 
-    // ⚠️ 打字过程中**不**生效（还没点「查询」）
+    // ⚠️ 打字过程中**不**生效（还没点右侧的放大镜）
     expect(dataRows().length).toBe(3);
 
-    await getByTestId('project-query-button').click();
+    await getByTestId('project-search-button').click();
 
     await vi.waitFor(() => {
       expect(dataRows().length).toBe(1);

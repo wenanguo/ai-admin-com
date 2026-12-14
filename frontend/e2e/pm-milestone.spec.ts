@@ -679,11 +679,19 @@ test.describe('里程碑列表的搜索与筛选工具栏', () => {
     // 三个控件各**只有一个**（ProTable 自带的查询表单要是还在，
     // 页面上就会有两个搜索框、两个「查询」按钮）
     await expect(page.getByTestId('milestone-search-input')).toHaveCount(1);
-    await expect(page.getByTestId('milestone-query-button')).toHaveCount(1);
+    await expect(page.getByTestId('milestone-search-button')).toHaveCount(1);
     await expect(page.getByTestId('milestone-filter-button')).toHaveCount(1);
     await expect(page.getByTestId('milestone-search-input')).toBeVisible();
-    await expect(page.getByTestId('milestone-query-button')).toBeVisible();
+    await expect(page.getByTestId('milestone-search-button')).toBeVisible();
     await expect(page.getByTestId('milestone-filter-button')).toBeVisible();
+
+    // ⚠️ issue #342：独立的「查询」按钮**没有**了（职责归右侧那个放大镜）
+    await expect(page.getByTestId('milestone-query-button')).toHaveCount(0);
+
+    // ⚠️ 左侧**没有**放大镜图标了（人 2026-12-11 的截图里没有）
+    await expect(
+      page.getByTestId('milestone-search-input').locator('.ant-input-prefix'),
+    ).toHaveCount(0);
 
     // ⚠️ ProTable 自带的那一整块查询表单**不存在**
     await expect(page.locator('.ant-pro-query-filter')).toHaveCount(0);
@@ -692,7 +700,7 @@ test.describe('里程碑列表的搜索与筛选工具栏', () => {
     await expect(page.getByRole('button', { name: '新增' })).toBeVisible();
   });
 
-  test('关键词回车/点「查询」才生效；请求带 name；点「×」立刻恢复全部', async ({
+  test('关键词回车/点右侧放大镜才生效；请求带 name；点「×」立刻恢复全部', async ({
     page,
   }) => {
     const listRequests = await setupMilestoneListPage(page);
@@ -705,7 +713,8 @@ test.describe('里程碑列表的搜索与筛选工具栏', () => {
 
     await expect(tableRows(page)).toHaveCount(2);
 
-    const input = page.getByTestId('milestone-search-input');
+    // ⚠️ `data-testid` 挂在 `Input.Search` 的**根节点**上 ⇒ 要往里找一层
+    const input = page.getByTestId('milestone-search-input').locator('input');
     await input.fill('联调');
 
     // ⚠️ 打字过程中**不**生效 ⇒ 没有任何请求带着 name
@@ -716,7 +725,7 @@ test.describe('里程碑列表的搜索与筛选工具栏', () => {
       ),
     ).toHaveLength(0);
 
-    await page.getByTestId('milestone-query-button').click();
+    await page.getByTestId('milestone-search-button').click();
 
     // 只剩名称命中的那一行
     await expect(tableRows(page)).toHaveCount(1);

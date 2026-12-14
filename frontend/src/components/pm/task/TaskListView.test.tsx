@@ -7,9 +7,9 @@ import { render } from 'vitest-browser-react';
  * 任务列表的**接线**测试（真实组件 + 真实 ProTable + 假数据）。
  *
  * 钉死四件事：
- * 1. 工具栏上有「搜索框 + 查询 + 筛选」；
+ * 1. 工具栏上有「搜索框（**右侧放大镜按钮**）+ 筛选」（**没有**独立的「查询」按钮 —— issue #342）；
  * 2. **ProTable 自带的查询表单没了**（搜索与筛选收进工具栏了）；
- * 3. 点「查询」后，表格真的按标题过滤了（条件经 `params` 传进 `request` ⇒
+ * 3. 点右侧放大镜后，表格真的按标题过滤了（条件经 `params` 传进 `request` ⇒
  *    走的还是 `filterTasks` ⇒ 语义与改造前一致）；
  * 4. 点「筛选」能弹出筛选面板。
  *
@@ -106,20 +106,35 @@ async function renderList(onViewChange = vi.fn(), embedded = false) {
   );
 }
 
+/**
+ * 搜索框里那个真正的 `<input>`。
+ *
+ * ⚠️ **issue #342**：`Input.Search` 会把 `data-*` 属性放到**根节点**上
+ *    （antd 的 `pickAttrs(restProps, { data: true })`）⇒ `getByTestId` 拿到的是
+ *    外层那个 `div` ⇒ 要往里找一层才是输入框。
+ */
+function searchInput(root: Element): HTMLInputElement {
+  const input = root.querySelector('input');
+  if (!input) throw new Error('搜索框里没有 input');
+  return input as HTMLInputElement;
+}
+
 describe('TaskListView 的工具栏', () => {
-  it('有搜索框、查询、筛选；ProTable 自带的查询表单不见了', async () => {
+  it('有搜索框（右侧放大镜）与筛选、没有独立的「查询」按钮；ProTable 自带的查询表单不见了', async () => {
     setup();
     const { getByTestId } = await renderList();
 
     await expect.element(getByTestId('task-search-input')).toBeVisible();
-    await expect.element(getByTestId('task-query-button')).toBeVisible();
+    // ⚠️ issue #342：独立的「查询」按钮没了 ⇒ 职责由**右侧那个放大镜**接管
+    await expect.element(getByTestId('task-search-button')).toBeVisible();
+    expect(document.querySelector('[data-testid="task-query-button"]')).toBeNull();
     await expect.element(getByTestId('task-filter-button')).toBeVisible();
 
     // ⚠️ 查询表单（ProTable 自带的那一整块）不该在了
     expect(document.querySelector('.ant-pro-query-filter')).toBeNull();
   });
 
-  it('点「查询」后，表格按标题过滤（条件经 params 走 filterTasks）', async () => {
+  it('点右侧放大镜后，表格按标题过滤（条件经 params 走 filterTasks）', async () => {
     setup();
     const { getByTestId } = await renderList();
 
@@ -130,7 +145,7 @@ describe('TaskListView 的工具栏', () => {
       ).toBe(3);
     });
 
-    const input = getByTestId('task-search-input').element();
+    const input = searchInput(getByTestId('task-search-input').element());
     const setter = Object.getOwnPropertyDescriptor(
       window.HTMLInputElement.prototype,
       'value',
@@ -138,7 +153,7 @@ describe('TaskListView 的工具栏', () => {
     setter?.call(input, '部署');
     input.dispatchEvent(new Event('input', { bubbles: true }));
 
-    await getByTestId('task-query-button').click();
+    await getByTestId('task-search-button').click();
 
     await vi.waitFor(() => {
       const rows = document.querySelectorAll(
