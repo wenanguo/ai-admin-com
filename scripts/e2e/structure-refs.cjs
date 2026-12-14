@@ -194,7 +194,7 @@ function printUsage() {
  * 查一个（或多个）关键词。
  *
  * @param {string[]} keywords 关键词（去重、去空）。
- * @returns {number} 命中的文件数（给调用方做汇总）。
+ * @returns {{ files: number, hits: number }} 命中的**文件数**与**处数**。
  */
 function search(keywords) {
   const lowered = keywords.map((k) => k.toLowerCase());
@@ -241,34 +241,57 @@ function search(keywords) {
   console.log(`共 ${fileCount} 个文件 / ${hitCount} 处`);
   console.log('');
   console.log('💡 这些就是「改这个结构时**要一起改**」的地方 ⇒ 挨个改完再提 PR。');
-  return fileCount;
+  return { files: fileCount, hits: hitCount };
 }
 
 // ───────────────────────────── 入口 ─────────────────────────────
-const args = process.argv.slice(2);
 
-if (args.length === 0 || args.includes('-h') || args.includes('--help')) {
-  printUsage();
-  process.exit(0);
+/**
+ * 命令行入口（**只有直接跑这个脚本时才走** ⇒ 被 `require` 时不会自动执行）。
+ *
+ * @returns {number} 退出码。
+ */
+function main() {
+  const args = process.argv.slice(2);
+
+  // 无参数 / 要帮助 ⇒ 打印用法（**退出码 0** —— 不是错误）
+  if (args.length === 0 || args.includes('-h') || args.includes('--help')) {
+    printUsage();
+    return 0;
+  }
+
+  const unknown = args.filter((a) => a.startsWith('-'));
+  if (unknown.length > 0) {
+    console.error(`❌ 不认识的参数：${unknown.join(' ')}`);
+    console.error('');
+    printUsage();
+    return 1;
+  }
+
+  const keywords = [...new Set(args.map((a) => a.trim()).filter((a) => a.length > 0))];
+  if (keywords.length === 0) {
+    printUsage();
+    return 0;
+  }
+
+  try {
+    search(keywords);
+  } catch (err) {
+    console.error(`❌ 查询失败：${err && err.message ? err.message : String(err)}`);
+    return 1;
+  }
+  return 0;
 }
 
-const unknown = args.filter((a) => a.startsWith('-'));
-if (unknown.length > 0) {
-  console.error(`❌ 不认识的参数：${unknown.join(' ')}`);
-  console.error('');
-  printUsage();
-  process.exit(1);
-}
+module.exports = {
+  main,
+  search,
+  printUsage,
+  collectTargets,
+  COMMON_KEYWORDS,
+};
 
-const keywords = [...new Set(args.map((a) => a.trim()).filter((a) => a.length > 0))];
-if (keywords.length === 0) {
-  printUsage();
-  process.exit(0);
-}
-
-try {
-  search(keywords);
-} catch (err) {
-  console.error(`❌ 查询失败：${err && err.message ? err.message : String(err)}`);
-  process.exit(1);
+// ⚠️ **只有直接跑它才执行**（被测试 `require` 时只导出函数 ⇒ 不会自己跑一遍）
+if (require.main === module) {
+  process.exit(main());
 }

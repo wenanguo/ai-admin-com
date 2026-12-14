@@ -34,6 +34,10 @@ jobs:
       #    `lib/task-message.test.cjs`）⇒ 以前只跑 `scripts/agent/*.test.cjs`
       #    ⇒ **lib 下的测试从来没在 CI 里跑过**（已修）。
       - run: node --test "scripts/agent/*.test.cjs" "scripts/agent/lib/*.test.cjs"
+      # ⚠️ **issue #350**：结构断言查询工具（**只读**）的验收脚本 ——
+      #    钉住「查得到那十几处断言 / 查得到白底与 label 的断言 / 无参数退出码 0 /
+      #    跑完工作区不变（只读）/ 两个 README 都写了「改结构前先跑它」」。
+      - run: node --test "scripts/e2e/*.test.cjs"
       # ⚠️ **v2.0（issue #238）**：派活器的 dsh 插件挪到了 `scripts/agent/dsh-plugin/`
       #    ⇒ 这条守卫（pi 拔干净 / provider 归位 / 开发资产在位）跟着它走 ⇒ 放进本 job。
       - run: node scripts/e2e/dispatch-dsh.static.cjs
