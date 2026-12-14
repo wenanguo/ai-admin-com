@@ -200,6 +200,21 @@ export interface CrudColumnCommon<T> {
   deletePerm: string;
   /** 实体中文名,用于删除二次确认的文案 */
   entityName: string;
+  /**
+   * 点「详情」(只读入口,issue #359)。
+   *
+   * ⚠️ **可选**：不给就**不渲染**「详情」按钮(别的模块还是老样子)。
+   *    给了就必须**成对**给 `detailPerm` —— 缺一个都不渲染(见 `useCrudColumns`)。
+   */
+  onDetail?: (record: T) => void;
+  /**
+   * 「详情」按钮的权限码。
+   *
+   * ⚠️ **只读入口也要门控**：没有权限就别给人一个点不开的按钮。
+   *    但**不许为此新造权限码** —— 用**已有的**查询权限
+   *    (如 `module_pm_project:pm_task:query`)。
+   */
+  detailPerm?: string;
 }
 
 /** 有编辑入口的形态:`onEdit` 与 `editPerm` **必须成对**出现 */
@@ -267,16 +282,47 @@ export function useCrudColumns<T>(
   // (Rules of Hooks 的命名约定,biome 的 useHookAtTopLevel 规则也是这么判的)
   const access = useAccess();
   const { onEdit, onDelete, editPerm, deletePerm, entityName } = options;
+  const { onDetail, detailPerm } = options;
+
+  /*
+    「详情」按钮(只读入口,issue #359)。
+
+    ⚠️ **缺一不渲染**(`onDetail` 与 `detailPerm` 必须成对)—— 与「编辑」同一个口径:
+      忘了给权限码就**静默少一个按钮**,是最难发现的一类 bug ⇒ 宁可不渲染。
+    ⚠️ **没有权限就整个不渲染**(不是 disabled):「详情」是**只读**入口,
+      没有它只是少看一个抽屉 ⇒ 不给人一个点不开的按钮。
+      (「编辑 / 删除」不一样:它们是写操作入口,惯例是**禁用**而不是消失。)
+  */
+  const detailHandler = onDetail;
+  const detailPermission = detailPerm;
+  const hasDetail = detailHandler != null && detailPermission != null;
 
   return [
     {
       title: '操作',
       valueType: 'option',
-      width: 160,
+      // ⚠️ **有「详情」时留宽一点**(三个按钮:详情 / 编辑 / 删除)
+      //    —— 没给详情入口的模块还是老宽度(别把别的模块的列宽带走)
+      width: hasDetail ? 200 : 160,
       // ⚠️ 钉在右边(见上面的注释)。页面若改了这一列的宽度,
       //    记得也留够宽度,否则按钮会被挤掉。
       fixed: 'right',
       render: (_, record) => [
+        // 「详情」在「编辑」**左边**(只读入口在前,写操作在后)
+        ...(detailHandler &&
+        detailPermission &&
+        access.hasPermission(detailPermission)
+          ? [
+              <Button
+                key="detail"
+                type="link"
+                size="small"
+                onClick={() => detailHandler(record)}
+              >
+                详情
+              </Button>,
+            ]
+          : []),
         // 类型上已保证 onEdit / editPerm 成对(见 CrudColumnOptions),
         // 这里再兜一层:万一有人用 as 绕过类型,缺一也不渲染(只读页)
         ...(onEdit && editPerm
