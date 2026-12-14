@@ -2763,3 +2763,45 @@
 - **⚠️ 一次 CI 假红（外部网络）**：PR #347 的 `coverage CI` 一度 FAILURE
   ⇒ ⇒ 根因是 `npx playwright install --with-deps chromium` 拉 apt 源被拒
   （`packages.microsoft.com/ubuntu/26.04 … 403 Forbidden`）⇒ ⇒ **不是代码问题** ⇒ ⇒ `gh run rerun --failed` 即好。
+
+### 2026-12-14 · **v2.19 开单**（milestone #39 · issue #350 / #351）
+
+- **人 2026-12-14 的选择**：「做 1 2」⇒ ⇒ ① 根治「既有测试没跟着改」· ② 四条环境坑写进 PM 验收口径；拍板 ① 用**甲（查询工具）**。
+
+- **开单两条**：
+  | # | 需求 | 规模 | 风险 |
+  | -- | ---- | ---- | ---- |
+  | #350 | 根治「既有测试没跟着改」：`structure-refs.cjs` 查询工具 + 写进验收口径 | 小 | 低 |
+  | #351 | 把四条环境坑写进 `docs/pm/README.md` 的验收口径 | 极小 | 低 |
+  - milestone **#39 `v2.19 · 流程加固`**（due 2026-12-13）· 标签 `agent-task` + `ready`
+
+- **① 为什么值得单开一条（已经踩了三次）**：
+  | # | 改了什么 | 漏改了什么 | 后果 |
+  | - | -------- | -------- | ---- |
+  | 1 | **#327** 改 label（「开始日期」→「计划区间」） | #322 的 `form-control-variant.spec.ts` | CI 红 |
+  | 2 | **#336** 详情页不套白卡 | #306 的 `task-tab-layout.spec.ts`（两条找「白底」） | CI 红 2 项 |
+  | 3 | **#342** 搜索框改 `Input.Search`（去「查询」按钮） | **12 处** `xx-query-button` 断言 | CI 一度红 6 项 |
+  ⇒ ⇒ **共同点**：改的是**结构** ⇒ ⇒ 断言那个结构的测试**散落在多个文件**（守卫 + 组件测试 + e2e + **别的模块的 e2e**）⇒ ⇒ 改的人**不知道要一起改**。
+
+- **① 现状盘点（实测，不是估计）**：
+  | 项 | 数字 |
+  | -- | ---- |
+  | 静态守卫数量 | **18 个**（`scripts/e2e/*.static.cjs`） |
+  | 守卫断言总数 | 约 **470 条** |
+  | 断言「结构」的文件 | **18 个**（白底 / 标题 / 布局 / 搜索框 / 配色 / 页脚） |
+  | `scripts/e2e/README.md` | **已有** 33 行守卫索引，但**没有**「哪个结构被哪些文件断言」的映射 |
+
+- **① 落法（人拍板：甲 = 查询工具，不是静态清单）**：
+  - **为什么不写静态 md 清单** ⇒ ⇒ **它会过期**（下次加了守卫就漏了）⇒ ⇒ **那正是本条要根治的病**
+  - ⇒ ⇒ `node scripts/e2e/structure-refs.cjs <关键词>` ⇒ 扫守卫 / e2e / 组件测试 ⇒ 输出**文件:行号** ⇒ **只读**
+  - ⇒ ⇒ 无参数时打印用法 + **内置常用关键词**（`ProCard` · `headerTitle` · `query-button` · `search-input` · `embedded` · `marginBottom` …）
+  - ⇒ ⇒ 验收要求它能复现**三次历史案例**（`query-button` 12 处 / `ProCard` 白底 / `开始日期` label）
+
+- **② 四条环境坑（这周真踩的，每条都让验收绕了弯路）**：
+  | # | 坑 | 现象 | 处置 |
+  | - | -- | ---- | ---- |
+  | 1 | **本地验 e2e 必须先 build**（**4 次**） | 直接 `npx playwright test` ⇒ **验的是旧 dist** ⇒ 断言红得莫名其妙 | 必须 `npm run e2e`；⚠️ `reuseExistingServer: !CI` ⇒ 本地有旧服务时连 build 都不够 |
+  | 2 | **Windows 版 node 看不到 MSYS 风格 PATH** | `dispatch.cjs` 报 `spawnSync git ENOENT` / `gh ENOENT` | `export PATH="/c/Program Files/GitHub CLI:/c/Program Files/Git/cmd:$PATH"` |
+  | 3 | **worktree 的 `node_modules` 必须是 junction** | 误建普通目录（只 124 包）⇒ 子会话自己跑不了测试；**MSYS symlink 不行** | 按 `worktree.cjs` 建 **Windows junction**；坏了就改名让位 + 重建 |
+  | 4 | **CI 假红：apt 源 403** | `playwright install --with-deps` 拉 `packages.microsoft.com/ubuntu/26.04` **403** ⇒ build FAILURE | **不是代码问题** ⇒ `gh run rerun <run-id> --failed` |
+  ⇒ ⇒ **共同后果**：让人误判「是代码坏了」⇒ ⇒ 做成多余动作（改代码、反复重推）
