@@ -2805,3 +2805,45 @@
   | 3 | **worktree 的 `node_modules` 必须是 junction** | 误建普通目录（只 124 包）⇒ 子会话自己跑不了测试；**MSYS symlink 不行** | 按 `worktree.cjs` 建 **Windows junction**；坏了就改名让位 + 重建 |
   | 4 | **CI 假红：apt 源 403** | `playwright install --with-deps` 拉 `packages.microsoft.com/ubuntu/26.04` **403** ⇒ build FAILURE | **不是代码问题** ⇒ `gh run rerun <run-id> --failed` |
   ⇒ ⇒ **共同后果**：让人误判「是代码坏了」⇒ ⇒ 做成多余动作（改代码、反复重推）
+
+### 2026-12-14 · **v2.19 收工**（milestone #39 · issue #350 / #351）
+
+- **两条都完成**：
+  | # | 需求 | PR | 结果 |
+  | -- | ---- | -- | ---- |
+  | #350 | 根治「既有测试没跟着改」：`structure-refs.cjs` 查询工具 + 写进验收口径 | #353 `bf0b22a` | ✅ |
+  | #351 | 把四条环境坑写进 `docs/pm/README.md` 的验收口径 | #355 `1ed184f` | ✅ |
+
+- **① 落了什么**：**只读查询工具** `scripts/e2e/structure-refs.cjs`
+  ```bash
+  node scripts/e2e/structure-refs.cjs <关键词> [更多关键词…]
+  # ⇒ 输出：文件 : 行号 : 该行内容（按文件分组）+ 「共 N 个文件 / M 处」
+  # ⇒ 无参数时打印用法 + 内置常用关键词（ProCard / ant-pro-card / headerTitle / task-view-title /
+  #    query-button / search-input / embedded / marginBottom / variant / title）
+  ```
+  | 文件 | 改动 |
+  | ---- | ---- |
+  | `scripts/e2e/structure-refs.cjs`（新） | **297 行** · 只读扫描（守卫 + e2e + 组件测试） |
+  | `scripts/e2e/structure-refs.test.cjs`（新） | 自带单测 **7 条** |
+  | `scripts/e2e/README.md` | +61 行（怎么用 + 「改结构前先跑它」） |
+  | `docs/pm/README.md` | +23 行（验收硬规矩：改结构前先跑它 ⇒ 把输出贴进 PR） |
+  | `.github/workflows/ci.yml` | +4 行（把它接进 `agent 脚本测试` job） |
+
+- **⭐ PM 的独立验收（三次历史案例都能复现）**：
+  | 关键词 | 结果 | 对应历史案例 |
+  | ------ | ---- | ------------ |
+  | `query-button` | **16 个文件 / 16 处** | #342（搜索框改 `Input.Search` ⇒ 12 处漏改） |
+  | `ProCard` | **11 个文件 / 80 处** | #336（详情页不套白卡 ⇒ #306 的 e2e 漏改） |
+  | `开始日期` | **7 个文件 / 31 处** | #327（改 label ⇒ #322 的 e2e 漏改） |
+  ⇒ ⇒ **只读性**：跑完 `git status` **干净** ✔ · 无参数时**退出码 0** 且打印用法 ✔ · 自带单测 **7/7** ✔
+
+- **② 落了什么**：`docs/pm/README.md` **+31 / -1**
+  - **追加**四条环境坑（与现有表**同格式**「现象 → 处置」）：
+    ① 本地验 e2e **必须先 build**（4 次）· ② Windows 版 node 看不到 MSYS 风格 PATH ·
+    ③ worktree 的 `node_modules` **必须是 junction**（MSYS symlink 不行）· ④ **CI 假红**：apt 源 403 ⇒ rerun
+  - **新增**「本地验收的标准动作」小节（命令可直接复制）
+  - **唯一的 -1 行**：标题「⚠️ 三个实测坑」→「⚠️ 实测坑（持续补充）」⇒ ⇒ 因为坑在持续增加
+  - ⇒ ⇒ **原有 3 条坑 + 「非必过的红也会误导人」那条一条没删** ✔（PM 实测 grep 确认）
+
+- **⭐ 这一整轮的价值**：以后改「结构」（label / 白底 / 布局 / 搜索框形态 / 配色）之前，
+  **1 秒**就能拿到「要一起改」的完整清单 ⇒ ⇒ 「漏改既有测试」这个坑从「靠人记得」变成「有工具查」✔
