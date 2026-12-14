@@ -105,6 +105,16 @@ function findBaseRef() {
 }
 
 /**
+ * 去掉源码里的注释（行注释 + 块注释）。
+ *
+ * ⚠️ 必须去：注释里写着「不要再挂 `onPressEnter`」之类的话（提醒人别这么写）
+ *    不该被当成真代码。
+ */
+function stripComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+}
+
+/**
  * 取一段源码里的**函数体**（粗略但够用：按大括号配平）。
  *
  * ⚠️ 只用于「这个函数里有没有做某件事」这种断言 ⇒ 不需要真正的解析器。
@@ -156,31 +166,70 @@ console.log('① 项目列表不再用 ProTable 自带的查询表单');
   );
 }
 
-// ───────────────────────────── ② 工具栏三个控件 ─────────────────────────────
-console.log('② 工具栏：搜索框 + 查询 + 筛选');
+// ───────────────────────────── ② 工具栏：Input.Search 形态 ─────────────────────────────
+console.log('② 工具栏：搜索框（Input.Search · 右侧放大镜）+ 筛选');
 {
   const toolbar = read(FILES.toolbar);
-  for (const testId of ['project-search-input', 'project-query-button']) {
-    check(`ProjectToolbar：${testId}`, toolbar.includes(testId), '少了这个控件');
+  /*
+    ⚠️ **断言看的是「代码」不是「注释」**（issue #342）：
+    工具栏的注释里写着「不要再挂 `onPressEnter`」之类的话 ⇒ 不去注释
+    ⇒ 那些话会被当成真代码 ⇒ 断言就假红了。
+  */
+  const code = stripComments(toolbar);
+
+  for (const testId of ['project-search-input', 'project-search-button']) {
+    check(`ProjectToolbar：${testId}`, code.includes(testId), '少了这个控件');
   }
   check(
-    'ProjectToolbar：工具栏里挂着筛选面板（面板里才是「筛选」按钮）',
-    toolbar.includes('<ProjectFilterPopover'),
+    'ProjectToolbar：独立的「查询」按钮**没有**了（职责归右侧那个放大镜）',
+    !code.includes('project-query-button'),
+    '「查询」按钮还在',
+  );
+  check(
+    'ProjectToolbar：用的是 Input.Search（不是 Input）',
+    /<Input\.Search\b/.test(code),
+    '还在用 <Input>',
+  );
+  check(
+    'ProjectToolbar：显式传了 enterButton（antd 默认 false ⇒ 默认**没有**按钮）',
+    code.includes('enterButton'),
+    '没传 enterButton',
+  );
+  check(
+    'ProjectToolbar：左侧**没有**放大镜图标（prefix）',
+    !/prefix\s*=\s*\{\s*<SearchOutlined/.test(code),
+    '还留着 prefix={<SearchOutlined />}',
+  );
+  check('ProjectToolbar：搜索框 allowClear（有「×」）', code.includes('allowClear'));
+  check(
+    'ProjectToolbar：回车 / 点右侧放大镜即查询（onSearch）',
+    code.includes('onSearch'),
+    '搜索框没有把 onSearch 接上',
+  );
+  check(
+    'ProjectToolbar：点「×」按 source 分流（**只**清空，不查询）',
+    code.includes("source === 'clear'") && code.includes('onClearKeyword()'),
+    'onSearch 里没有按 source 分流 ⇒ 点「×」会既清空又查询（破坏 #246 的语义）',
+  );
+  check(
+    'ProjectToolbar：**没有**再挂 onPressEnter（antd 自己会转到 onSearch ⇒ 回车会查两次）',
+    !code.includes('onPressEnter'),
+    '还挂着 onPressEnter',
+  );
+  check(
+    'ProjectToolbar：**没有**再挂 onClear（antd 自己会转到 onSearch ⇒ 「×」会清两次）',
+    !/onClear\s*=/.test(code),
+    '还挂着 onClear',
+  );
+  check(
+    'ProjectToolbar：工具栏里挂着筛选面板（「筛选」按钮仍在）',
+    code.includes('<ProjectFilterPopover'),
     '工具栏里没有 ProjectFilterPopover',
   );
-  check('ProjectToolbar：搜索框 allowClear（有「×」）', toolbar.includes('allowClear'));
   check(
-    'ProjectToolbar：回车即查询（onPressEnter）',
-    toolbar.includes('onPressEnter'),
-  );
-  check(
-    'ProjectToolbar：点「×」走 onClearKeyword（清掉已生效的关键词）',
-    toolbar.includes('onClear={onClearKeyword}'),
-    '搜索框没有把 onClear 接上',
-  );
-  check(
-    'ProjectToolbar：点「查询」走 onQuery',
-    toolbar.includes('onClick={onQuery}'),
+    'ProjectToolbar：搜索框宽 260（输入区不比改前的 220 窄）',
+    /width:\s*260/.test(code),
+    '宽度不是 260',
   );
 }
 

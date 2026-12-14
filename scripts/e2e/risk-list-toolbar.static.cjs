@@ -135,6 +135,16 @@ function stripComments(source) {
 }
 
 /**
+ * 去掉源码里的注释（行注释 + 块注释）。
+ *
+ * ⚠️ 必须去：注释里写着「不要再挂 `onPressEnter`」之类的话（提醒人别这么写）
+ *    不该被当成真代码。
+ */
+function stripComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+}
+
+/**
  * 取一段源码里的**函数体**（粗略但够用：按大括号配平）。
  *
  * ⚠️ 只用于「这个函数里有没有做某件事」这种断言 ⇒ 不需要真正的解析器。
@@ -224,31 +234,70 @@ console.log('② params：已生效条件 + 热力图格子 + 页签限定，三
   );
 }
 
-// ───────────────────────────── ③ 工具栏三个控件 ─────────────────────────────
-console.log('③ 工具栏：搜索框 + 查询 + 筛选');
+// ───────────────────────────── ③ 工具栏：Input.Search 形态 ─────────────────────────────
+console.log('③ 工具栏：搜索框（Input.Search · 右侧放大镜）+ 筛选');
 {
   const toolbar = read(FILES.toolbar);
-  for (const testId of ['risk-search-input', 'risk-query-button']) {
-    check(`RiskToolbar：${testId}`, toolbar.includes(testId), '少了这个控件');
+  /*
+    ⚠️ **断言看的是「代码」不是「注释」**（issue #342）：
+    工具栏的注释里写着「不要再挂 `onPressEnter`」之类的话 ⇒ 不去注释
+    ⇒ 那些话会被当成真代码 ⇒ 断言就假红了。
+  */
+  const code = stripComments(toolbar);
+
+  for (const testId of ['risk-search-input', 'risk-search-button']) {
+    check(`RiskToolbar：${testId}`, code.includes(testId), '少了这个控件');
   }
   check(
-    'RiskToolbar：工具栏里挂着筛选面板（面板里才是「筛选」按钮）',
-    toolbar.includes('<RiskFilterPopover'),
+    'RiskToolbar：独立的「查询」按钮**没有**了（职责归右侧那个放大镜）',
+    !code.includes('risk-query-button'),
+    '「查询」按钮还在',
+  );
+  check(
+    'RiskToolbar：用的是 Input.Search（不是 Input）',
+    /<Input\.Search\b/.test(code),
+    '还在用 <Input>',
+  );
+  check(
+    'RiskToolbar：显式传了 enterButton（antd 默认 false ⇒ 默认**没有**按钮）',
+    code.includes('enterButton'),
+    '没传 enterButton',
+  );
+  check(
+    'RiskToolbar：左侧**没有**放大镜图标（prefix）',
+    !/prefix\s*=\s*\{\s*<SearchOutlined/.test(code),
+    '还留着 prefix={<SearchOutlined />}',
+  );
+  check('RiskToolbar：搜索框 allowClear（有「×」）', code.includes('allowClear'));
+  check(
+    'RiskToolbar：回车 / 点右侧放大镜即查询（onSearch）',
+    code.includes('onSearch'),
+    '搜索框没有把 onSearch 接上',
+  );
+  check(
+    'RiskToolbar：点「×」按 source 分流（**只**清空，不查询）',
+    code.includes("source === 'clear'") && code.includes('onClearKeyword()'),
+    'onSearch 里没有按 source 分流 ⇒ 点「×」会既清空又查询（破坏 #246 的语义）',
+  );
+  check(
+    'RiskToolbar：**没有**再挂 onPressEnter（antd 自己会转到 onSearch ⇒ 回车会查两次）',
+    !code.includes('onPressEnter'),
+    '还挂着 onPressEnter',
+  );
+  check(
+    'RiskToolbar：**没有**再挂 onClear（antd 自己会转到 onSearch ⇒ 「×」会清两次）',
+    !/onClear\s*=/.test(code),
+    '还挂着 onClear',
+  );
+  check(
+    'RiskToolbar：工具栏里挂着筛选面板（「筛选」按钮仍在）',
+    code.includes('<RiskFilterPopover'),
     '工具栏里没有 RiskFilterPopover',
   );
-  check('RiskToolbar：搜索框 allowClear（有「×」）', toolbar.includes('allowClear'));
   check(
-    'RiskToolbar：回车即查询（onPressEnter）',
-    toolbar.includes('onPressEnter'),
-  );
-  check(
-    'RiskToolbar：点「×」走 onClearKeyword（清掉已生效的关键词）',
-    toolbar.includes('onClear={onClearKeyword}'),
-    '搜索框没有把 onClear 接上',
-  );
-  check(
-    'RiskToolbar：点「查询」走 onQuery',
-    toolbar.includes('onClick={onQuery}'),
+    'RiskToolbar：搜索框宽 260（输入区不比改前的 220 窄）',
+    /width:\s*260/.test(code),
+    '宽度不是 260',
   );
 }
 
@@ -375,15 +424,21 @@ console.log('⑥ 边界护栏：列定义与已上线的三个列表一个字节
   if (!baseRef) {
     console.log('  ⚠ 找不到基线分支（git 历史不可用）⇒ 跳过本项（只警告，不失败）');
   } else {
+    /*
+      ⚠️ **issue #342 把「工具栏」从这份护栏里拿掉了**：
+      任务 / 项目 / 里程碑 / 风险 **四个**列表页的搜索框**统一**成了
+      `Input.Search` 形态 ⇒ 别的页面的工具栏**本来就会变** ⇒
+      还拿它们跟基线逐字比 ⇒ 每次改搜索框都会假红。
+      ⇒ 护栏只留**筛选语义**那几份（popover / filters）—— 那才是本单不许碰的。
+      ⇒ 四个页面的搜索框形态是否一致，由 `task-list-toolbar.static.cjs`
+        的「四个列表页的搜索框形态一致」那一节断言。
+    */
     const guards = [
       FILES.columns,
-      FILES.taskToolbar,
       FILES.taskPopover,
       FILES.taskFilters,
-      FILES.projectToolbar,
       FILES.projectPopover,
       FILES.projectFilters,
-      FILES.milestoneToolbar,
       FILES.milestonePopover,
       FILES.milestoneFilters,
     ];
