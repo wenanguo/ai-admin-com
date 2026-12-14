@@ -982,8 +982,8 @@
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
-| #350 | **根治「既有测试没跟着改」**：加 `structure-refs.cjs` 查询工具 + 写进验收口径 | 小 | 低 | 🟢 **ready** |
-| #351 | **把四条环境坑写进 `docs/pm/README.md` 的验收口径** | 极小 | 低 | 🟢 **ready** |
+| #350 | **根治「既有测试没跟着改」**：加 `structure-refs.cjs` 查询工具 + 写进验收口径 | 小 | 低 | ✅ **已完成**（PR #353 `bf0b22a`） |
+| #351 | **把四条环境坑写进 `docs/pm/README.md` 的验收口径** | 极小 | 低 | ✅ **已完成**（PR #355 `1ed184f`） |
 
 - **① 为什么（已经踩了三次）**：
   | # | 改了什么 | 漏改了什么 | 后果 |
@@ -1064,5 +1064,6 @@
 | 2026-12-14 | **v2.18 开单**（人拍板「批」+ 目标 **0**）：milestone #38 + issue #346（项目详情页：收掉页签栏与内容之间那条空白带）⇒ ⭐ **读 antd 6 源码定位**：`.ant-tabs-nav` 有 **16px** 下边距（`horizontalMargin: 0 0 ${token.margin}px 0`）+ `.ant-tabs-top` 有 `margin-bottom: var(--ant-card-tabs-margin-bottom)`（Card 内 **-17px**）⇒ ⇒ **两个 margin 叠加**（flex 列容器里不折叠）⇒ ⇒ 必须一起看净效果；⭐ **antd 6 的 Tabs 有 `styles.header`** ⇒ ⇒ **能精确改这一个 Tabs，不用全局 CSS** ⇒ ⚠️ 与 #247 区分：#247 收的是页签栏**上方**（Card body paddingTop 12）⇒ ⇒ 本条是**下方**；⚠️ 改 Tabs 会影响 `useContentHeight` 的可用高度 ⇒ ⇒ 必须跑「三视图高度一致」那条 e2e |
 | 2026-12-14 | **v2.18 收工**（milestone #38 归档 · #346 已关 · PR #348 `e82cca6`）⇒ 改法就是 antd 6 的**语义化 prop**：`styles={{ header: { marginBottom: 0 } }}`（`header` = 页签栏那块）⇒ ⇒ **只改 1 个文件**（`detail.tsx`）⇒ ⇒ **不写全局 CSS**⇒ 新增守卫 `project-detail-tab-gap.static.cjs`（**12 项**：五个页签还在 · nav 的 margin 收成 0 · 不许全局覆盖）· `detail.test.tsx` +55 行⇒ **PM 独立验收**：守卫 12 项全过 · 前端单测 **78 文件 / 642 用例**全过 · e2e **202 passed**（本地有 1 条 flaky：`project-workspace` 的「切视图用 replace」`goBack` 超时 ⇒ **CI 上是绿的** ⇒ 与本次改动无关） |
 | 2026-12-14 | **v2.19 开单**（人拍板「批」，① 按推荐**甲**）：milestone #39 + **两条** issue（#350 结构断言查询工具 · #351 四条环境坑写进口径）⇒ **① 的由来**：「既有测试没跟着改」**已踩三次**（#327 改 label ⇒ #322 漏改；#336 改白底 ⇒ #306 漏改；#342 改搜索框 ⇒ **12 处**漏改）⇒ ⇒ 盘点：18 个守卫（~470 断言）· **18 个文件**断言结构⇒ ⇒ 落法：**查询工具** `structure-refs.cjs <关键词>`（扫守卫/e2e/组件测试 ⇒ 列文件:行号 ⇒ 只读）⇒ ⇒ **不写静态 md 清单**（会过期 ⇒ 那正是要根治的病）⇒ **② 的四条**（这周真踩的）：本地验 e2e 必须先 build（4 次）· Windows 版 node 看不到 MSYS PATH · worktree 的 node_modules 必须是 junction · CI 假红 apt 403 ⇒ rerun |
+| 2026-12-14 | **v2.19 收工**（milestone #39 归档 · #350/#351 全合 · PR #353 `bf0b22a` + #355 `1ed184f`）⇒ **① 结构断言查询工具** `node scripts/e2e/structure-refs.cjs <关键词>`（**只读** · 扫守卫/e2e/组件测试 ⇒ 输出**文件:行号**）⇒ ⭐ **三次历史案例都能复现**：`query-button` → **16 文件 / 16 处** · `ProCard` → **11 / 80** · `开始日期` → **7 / 31**；无参数时打印用法 + 常用关键词（退出码 0）⇒ **② 四条环境坑**已进 `docs/pm/README.md`（build / MSYS PATH / junction / apt 403）⇒ ⇒ **原有 3 条坑 + 「非必过的红也会误导人」一条没删**（只把标题「三个实测坑」改成不写死数字）⇒ **PM 独立验收**：工具在 main 上可用 ✔ · 跑完 `git status` **干净**（只读）✔ · 工具自带单测 **7/7** ✔ |
 | 2026-12-11 | **v2.15 收工**（milestone #35 归档 · #331 已关 · PR #333 `eb613b7`）⇒ 删 `components/Footer/`（组件文件 + `components/index.ts` 导出）+ `app.tsx` 与 **`login/index.tsx` 两处**接线 + 注释改写⇒ **实测（删前 → 删后）**：页面内容 **72→810（738）** → **72→884（812）**（**+74px**）· 页脚 **810→884（74px）** → **不存在** · 下方余量 16px → **0（底部紧接内容）** · 页面级溢出 **0 → 0**（**没多出第二条滚动条**）⇒ ⭐ **更正 PM 的一处措辞**：那个「+74px」量的是**视图容器**（`.ant-pro-layout-content > div > div`），**不是**列表里那张 `.ant-pro-card`（后者删前删后都是 **216px**，表格体自己滚）⇒ ⚠️ **过程中一条既有 e2e 变红**（删页脚 ⇒ 页面高 74px ⇒ 表格体 10 行正好填满 490px ⇒ **表格体不再滚** ⇒ 那条守卫测不到东西）⇒ ⇒ 修法是**改测试数据**（第一条加长标题 ⇒ 表格体必溢出）**不是放松断言**⇒ **PM 独立验收**：组件文件已删 ✔ · 无页面再渲染 `<Footer>` ✔ · 前端单测 **78 文件 / 615 用例**全过 · **Playwright 真浏览器 197 passed**（+2） |
 | 2026-12-04 | **v2.8 收工**（milestone #28 归档 · #288 已关 · PR #290 `4b416a8`）⇒ **PM 独立验收**：① `deploy.yml` 已从 `.github/workflows/` 消失（**12 个其它 workflow 完好**）② 新守卫 `deploy-gone.static.cjs` **20 项全过** ③ **⭐ 守卫确实会红**（把 `deploy.yml` 放回 main 上跑 ⇒ 报 3 项失败：「它又回来了」+ cname + all-blocks）④ 必过 5 个 context **全绿**（`build` 来自 coverage CI） |
