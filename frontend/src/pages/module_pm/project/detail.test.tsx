@@ -96,6 +96,61 @@ describe('项目详情页 · 子标签上方的空白', () => {
 });
 
 /**
+ * **页签栏与内容之间那条空白带**（issue #346）。
+ *
+ * 人 2026-12-14 标红的那条：页签栏（概览 / 里程碑 / 任务 / 风险 / 成员）
+ * 与**其下方内容**之间的一条横向空白带。
+ *
+ * ⚠️ **根因**（读 antd 6 源码，不是猜）：`.ant-tabs-nav`（页签栏）自带
+ *    `margin: 0 0 16px 0` ⇒ 页签栏自己就有 16px 的下边距。
+ * ⇒ 改法：用 antd 6 的**语义化样式 prop** `styles.header`（= 页签栏那块）
+ *    **精确收掉这一条** ⇒ **不写全局 CSS 覆盖 `.ant-tabs-nav`**（会影响全站所有 Tabs）。
+ *
+ * ⚠️ **这里钉的是「机制」**（页签栏自己的下外边距 = 0）——
+ *    **实测像素**由 `frontend/e2e/project-detail-tab-gap.spec.ts`（真浏览器）量。
+ */
+describe('项目详情页 · 页签栏与内容之间的空白带', () => {
+  it('页签栏的下外边距是 0（antd 默认的 16px 收掉了）', async () => {
+    mocks.getProjectDetail.mockResolvedValue({
+      data: { id: 1, name: '项目一', code: 'P-001' },
+    });
+
+    const { container } = await render(<ProjectDetail />);
+
+    const nav = container.querySelector<HTMLElement>('.ant-tabs-nav');
+    expect(nav).toBeTruthy();
+
+    // ⚠️ 收成 0，**不许是负数**（负间距 ⇒ 内容会顶到页签文字上）
+    expect(getComputedStyle(nav as HTMLElement).marginBottom).toBe('0px');
+  });
+
+  it('内容没有顶到页签文字上（净效果 ≥ 0）', async () => {
+    mocks.getProjectDetail.mockResolvedValue({
+      data: { id: 1, name: '项目一', code: 'P-001' },
+    });
+
+    const { container } = await render(<ProjectDetail />);
+
+    const activeTab = container.querySelector<HTMLElement>('.ant-tabs-tab-active');
+    const pane = container.querySelector<HTMLElement>('.ant-tabs-content-active');
+    expect(activeTab).toBeTruthy();
+    expect(pane).toBeTruthy();
+
+    // 页签**文字**的底边（页签元素本身还带 12px 下内边距 ⇒ 不能拿元素的底边当文字底边）
+    const range = document.createRange();
+    range.selectNodeContents(activeTab as HTMLElement);
+    const rects = Array.from(range.getClientRects());
+    expect(rects.length).toBeGreaterThan(0);
+    const textBottom = Math.max(...rects.map((rect) => rect.bottom));
+
+    const paneTop = (pane as HTMLElement).getBoundingClientRect().top;
+
+    // 内容不许压到页签文字上（负数 = 压上去了）
+    expect(paneTop).toBeGreaterThanOrEqual(textBottom);
+  });
+});
+
+/**
  * **页签里的三个视图都不套白卡**（issue #336 · 方案「乙」）。
  *
  * ⚠️ **判据是显式的 `embedded` 标记**（不是「有没有 projectId」）

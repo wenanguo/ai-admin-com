@@ -23,6 +23,7 @@
 | `risk-list-toolbar.static.cjs` | **静态断言**风险列表的搜索与筛选工具栏（issue #295）：查询表单不许回来 · 条件经 `params` 进 `request`（**页签限定的 `project_id` 不许丢**·**热力图的 `probability`/`impact` 不许丢**）· 面板**四个**字段（不多不少）· 「重置」立即生效 · 参数名照后端 API（`title` / `project_id` / `category_code` / `status_code` / `owner_id`）· **`columns/risk.tsx` 与已上线的三个列表一行未改**（边界护栏） ⇒ **不需要浏览器** |
 | `task-page-title.static.cjs` | **静态断言**任务页「任务管理」标题的**位置**与看板/甘特的**白底**（issue #272 · #277 · #282 · #336）：标题在 ProTable 的 `headerTitle` 上（表格上方那一行 · 与查询同行靠左）· 工作台不再写一遍（不许出现两个标题）· 看板/甘特不许没标题 · **独立页**的白底来自 `ProCard`（不许手写 `bg-white` 模仿）· **详情页的页签不套白卡**（三个视图一致）· 参照物 `MilestoneListView` 一行未改 ⇒ **不需要浏览器** |
 | `task-view-switcher.static.cjs` | **静态断言**任务页「列表/看板/甘特」**视图切换器的位置**（issue #282 · #336）：切换器只有一处实现（三个视图共用）· 列表：落在 `toolBarRender` 末尾（= 「新增」之后 ⇒ 齿轮左边 ⇒ 最右）· 看板/甘特：落在 `ProCard` 的 `extra`（独立页）或自己那一行（详情页）⇒ 都切得回来 · 工作台不再自己渲染切换器（不许两个）· 切视图只改 URL（不重新取数） ⇒ **不需要浏览器** |
+| `project-detail-tab-gap.static.cjs` | **静态断言**项目详情页「页签栏与内容之间那条空白带」（issue #346）：收边距只能走 Tabs 的**语义化 `styles` prop**（`styles.header`，不许全局 CSS 覆盖 `.ant-tabs-nav`）· 页签栏的下外边距收成 **0**（不许是负数）· PM 模块里不许有全局的页签栏样式覆盖 · Card 的 padding（#336 定的 12）与五个页签不许被这次改动带走 ⇒ **不需要浏览器** |
 | `readme-ai-service.static.cjs` | **静态断言**README 顶部（issue #248）：简介与目录树**不许**再写已删除的 AI 服务（`backend/ai/`）· 「已在 v2.0 删除」的说明**不许被一起删掉** · `AGENTS.md` 的历史段保持现状 ⇒ **不需要浏览器** |
 | `flaky-off-pr.static.cjs` | **静态断言**「前端抗 flaky（连跑）」**不许回到 PR 路径**（issue #266）：`flaky-frontend.yml` 的 `on:` 段里没有 `pull_request` · `schedule` / `workflow_dispatch` 保留 · **main 兜底**（`ci.yml` 的 `frontend-flaky-nightly`）还在且仍只认 push→main · 连跑脚本还在 · 五个必过检查还在 ⇒ **不需要浏览器** |
 | `deploy-gone.static.cjs` | **静态断言**模板遗留的 Pages 部署链**不许复活**（issue #288）：`deploy.yml` 不存在 · workflow 里不许再出现那个 cname 域名 / 那个**远端不存在**的触发分支 · 五个必过检查还在 · 别的既有 workflow 一个都不许少 ⇒ **不需要浏览器** |
@@ -306,6 +307,37 @@ node scripts/e2e/task-view-switcher.static.cjs     # 或：npm run e2e:task-view
 ⇒ 切换器最多到「齿轮左边」⇒ 断言按「齿轮左边」写。
 
 浏览器里的真验收在 `frontend/e2e/task-workspace.spec.ts`（playwright ⇒ CI 的 `e2e` job 跑）。
+
+## 项目详情页「页签栏与内容之间那条空白带」（issue #346）
+
+```bash
+node scripts/e2e/project-detail-tab-gap.static.cjs     # 或：npm run e2e:project-detail-tab-gap:static
+```
+
+⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
+人 2026-12-14 标红的那条：项目详情页（`/pm/project/:id`）的**页签栏**（概览 / 里程碑 / 任务 / 风险 / 成员）
+与**其下方内容**之间的那条**横向空白带**。
+
+根因（读 antd 6 源码，不是猜）：`.ant-tabs-nav`（页签栏）自带 `margin: 0 0 16px 0`
+⇒ 页签栏自己就有 16px 的下边距；antd 给「Card 里的 Tabs」还有一层负的 `--ant-card-tabs-margin-bottom`
+⇒ **两层 margin 会叠加**（Tabs 是 flex 列容器 ⇒ 子项 margin 不折叠）⇒ 改的时候必须**一起看净效果**。
+
+⇒ 改法：用 antd 6 的**语义化样式 prop** `styles={{ header: { marginBottom: 0 } }}`
+（`header` = 页签栏那块）**精确收掉这一条** ⇒ **不写全局 CSS 覆盖 `.ant-tabs-nav`**（会影响全站所有 Tabs）。
+
+它钉住：
+
+| # | 断言 |
+| - | ---- |
+| ① | 收边距走的是 Tabs 的**语义化 `styles` prop**（`styles.header`）⇒ 不许用全局 CSS 覆盖 `.ant-tabs-nav` |
+| ② | 页签栏的下外边距收成 **0**（不许是负数 ⇒ 内容不许顶到页签文字上） |
+| ③ | **PM 模块里没有**覆盖 `.ant-tabs-nav` / `.ant-tabs-top` 的样式（会影响整个模块） |
+| ④ | Card 的 body padding **还是 12**（#336 定的值不许被这次改动带走）· Tabs 的位置没改（不许 `tabPosition`）· 五个页签还在（它们共用这一个 Tabs） |
+
+浏览器里的真验收在 `frontend/e2e/project-detail-tab-gap.spec.ts`（playwright ⇒ CI 的 `e2e` job 跑）：
+**实测像素**（`getBoundingClientRect`）——「页签栏下沿 → 面板内容顶边」≤ 2px（人拍板的方案「甲」= 0）·
+净效果 ≥ 0（内容不许顶到页签文字上）· **五个页签都量一遍**（一致）·
+收掉空白带后内容区**不滚**（滚动条仍然只有表格体那条 ⇒ #306 的成果不许回退）。
 
 ## README 顶部的 AI 服务描述（issue #248）
 

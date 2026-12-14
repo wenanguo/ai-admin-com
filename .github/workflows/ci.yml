@@ -60,6 +60,12 @@ jobs:
       #    列表：切换器在 toolBarRender 末尾（= 齿轮左边 ⇒ 最右）· 看板/甘特：在 ProCard 的 extra
       #    （切过去回得来）· 工作台不再自己渲染切换器（不许两个切换器）· 切视图不重新取数。
       - run: node scripts/e2e/task-view-switcher.static.cjs
+      # ⚠️ **issue #346**：项目详情页「页签栏与内容之间那条空白带」收成 0 ⇒ 钉住「不许回退」——
+      #    收边距只能走 Tabs 的语义化 styles prop（不许全局 CSS 覆盖 .ant-tabs-nav）
+      #    · 页签栏的下外边距收成 0（不许是负数）· PM 模块里不许有全局的页签栏样式覆盖
+      #    · Card 的 padding（#336 定的 12）与五个页签不许被这次改动带走。
+      #    ⇒ 「实测像素」由 Playwright e2e 量（frontend/e2e/project-detail-tab-gap.spec.ts）。
+      - run: node scripts/e2e/project-detail-tab-gap.static.cjs
       # ⚠️ **issue #322**：表单控件去掉灰底 —— 全局 `antd.configProvider.variant`
       #    必须是 `'outlined'`（`'filled'` 的背景是 `colorFillTertiary` = 灰），
       #    且全站不许有组件级的 `variant="filled"` 把灰底带回来，
