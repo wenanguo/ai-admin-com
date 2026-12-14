@@ -201,6 +201,28 @@ node scripts/e2e/structure-refs.cjs <关键词> [更多关键词…]
 | 怎么用 | 见 [`scripts/e2e/README.md`](../../scripts/e2e/README.md) 的「结构断言查询工具」一节 |
 | 抽查口径 | 我抽查 PR 时：**看不到这段输出 ⇒ 视为没查**（与「高风险四类」一样算抽查项） |
 
+### 本地验收的标准动作（2026-12-14 立 · issue #351）
+
+> **来历**：本地验收的坑**这周连踩四次**（详见 §10「实测坑」表里的**后 4 条**：
+> build / PATH / junction / apt 403）⇒ ⇒ 每次都让人**误判「是代码坏了」**
+> ⇒ ⇒ 于是定一条**标准动作** —— **照着跑，别自己发挥**。
+
+```bash
+cd frontend
+npm run lint && npm run test && npm run e2e    # ★ e2e 含 build，别直接 npx playwright test
+cd .. && node scripts/pm/check-queue.cjs
+```
+
+| 步 | 命令 | 说明 |
+| -- | ---- | ---- |
+| 1 | `cd frontend && npm run lint` | Biome + tsc |
+| 2 | `npm run test` | Vitest（单测） |
+| 3 | `npm run e2e` | = `build && playwright test` ⇒ **含 build** ⇒ ⇒ **别直接 `npx playwright test`**（那验的是旧 dist） |
+| 4 | `cd .. && node scripts/pm/check-queue.cjs` | 开单纪律巡检（**只读** · 不改任何文件） |
+
+⚠️ **本地若已有旧 dev server 在跑** ⇒ `playwright.config.ts` 的 `reuseExistingServer: !CI` 会**复用它**
+⇒ ⇒ **连 build 都不够** ⇒ ⇒ **先把旧服务停掉**。
+
 ---
 
 ## 6. 我的主动提案义务
@@ -295,13 +317,21 @@ node scripts/agent/dispatch.cjs --collect 101             # 收集结果（PM �
 4. **起子会话**：`node <pi-launcher.js> -p ... --append-system-prompt .pi/prompts/dev.md`（**后台**，日志落盘）
 5. **记状态**：`.scratch/dispatch/<号>.json`（pid / 日志 / 工作区 / 分支）
 
-### ⚠️ 三个实测坑（都已在脚本里处理）
+### ⚠️ 实测坑（持续补充）
+
+> **前 3 条是派活器自己的坑**（`dispatch.cjs` **都已在脚本里处理**）⇒ ⇒
+> **后 4 条是环境 / 流程的坑**（`2026-12-03 ~ 12-14` 真踩的 ⇒ ⇒ 处置就在表里 ⇒ ⇒ 照做即可）⇒ ⇒
+> **坑在持续增加 ⇒ ⇒ 标题不写死数字**（每条后面标了**踩过的日期** ⇒ 便于判断是否还成立）。
 
 | 坑 | 现象 | 处理 |
 | -- | ---- | ---- |
 | `pi` 在 Windows 上是 **POSIX sh 脚本** | `spawn('pi', …)` 直接执行会 ENOENT | 改成 spawn **node + pi-launcher.js** |
 | `shell: true` 会让 cmd **重新解析参数** | 中文/括号/星号被拆坏 ⇒ **进程活着但日志空白** | **不用 shell** |
 | **pi 的 print 模式只在会话结束时输出** | 中途日志是空的 | **中途看进度靠 git**（`--status` 现在会显示工作区改动 + 最近提交） |
+| **本地验 e2e 必须先 build**（**2026-12-03 起踩了 4 次**） | 直接 `npx playwright test` ⇒ **验的是旧 dist** ⇒ ⇒ 断言红得莫名其妙（曾差点误判成「实现有问题」） | **必须用 `npm run e2e`**（= `build && playwright test`）；⚠️ `reuseExistingServer: !CI` ⇒ 本地若有旧服务在跑，**连 build 都不够** |
+| **Windows 版 node 看不到 MSYS 风格的 PATH**（**2026-12-11 踩**） | `dispatch.cjs` 报 `spawnSync git ENOENT` / `spawnSync gh ENOENT` | `export PATH="/c/Program Files/GitHub CLI:/c/Program Files/Git/cmd:$PATH"` |
+| **worktree 的 `node_modules` 必须是 junction**（**2026-12-14 踩**） | 子会话误建**普通目录**（只含 124 个包）⇒ ⇒ **它自己跑不了测试**；⚠️ **MSYS symlink 不行**（Windows node 认不了） | 按 `worktree.cjs` 的做法建 **Windows junction**（`fs.symlinkSync(src, dst, 'junction')`）；坏了就**改名让位** + 重建 |
+| **CI 假红：apt 源 403**（**2026-12-14 踩**） | `coverage CI` 的 `npx playwright install --with-deps chromium` 拉 `packages.microsoft.com/ubuntu/26.04 …` **403 Forbidden** ⇒ ⇒ build FAILURE | **不是代码问题** ⇒ ⇒ `gh run rerun <run-id> --failed` |
 
 ### ⚠️ 必过检查只有 5 个（别被矩阵分片的红吓到）
 
