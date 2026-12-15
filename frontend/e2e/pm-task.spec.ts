@@ -697,6 +697,108 @@ test.describe('任务管理页', () => {
     expect(JSON.stringify(body)).not.toContain('进行中');
   });
 
+  test('新增任务：默认值 + 预估工时自动算 + 没有评审人（issue #365）', async ({
+    page,
+  }) => {
+    const createRequests: { url: string; method: string; body: unknown }[] = [];
+
+    await setupTaskPage(page);
+
+    // 候选里**没有**当前登录用户（id 1）⇒ 负责人默认值只能来自「当前登录用户」
+    // ⇒ 框里显示的是**当前用户的名字**（管理员），不是一个裸 id
+    await page.unroute(USER_LIST_URL);
+    await page.route(USER_LIST_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ...userListResponse,
+          data: {
+            items: [userListResponse.data.items[1]],
+            total: 1,
+            page_no: 1,
+            page_size: 100,
+            has_next: false,
+          },
+        }),
+      }),
+    );
+
+    await page.route(TASK_CREATE_URL, (route) => {
+      const request = route.request();
+      createRequests.push({
+        url: request.url(),
+        method: request.method(),
+        body: request.postDataJSON(),
+      });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(okResponse),
+      });
+    });
+
+    await gotoModulePage(
+      page,
+      TASK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('任务管理'),
+    );
+
+    await page.getByRole('button', { name: '新增' }).click();
+    await expect(page.locator('.ant-modal')).toBeVisible();
+
+    // ① 独立任务页没有「当前项目」⇒ 所属项目**不预填**（只剩占位提示）
+    await expect(modalFormItem(page, '所属项目')).toContainText('选择所属项目');
+
+    // ② 类型/状态/优先级：默认就是「功能 / 待办 / 低」（issue #365）
+    await expect(
+      modalFormItem(page, '类型').locator('.ant-select-content'),
+    ).toContainText('功能');
+    await expect(
+      modalFormItem(page, '状态').locator('.ant-select-content'),
+    ).toContainText('待办');
+    await expect(
+      modalFormItem(page, '优先级').locator('.ant-select-content'),
+    ).toContainText('低');
+
+    // ③ 负责人：默认当前登录用户（显示名字）
+    await expect(
+      modalFormItem(page, '负责人').locator('.ant-select-content'),
+    ).toContainText('管理员');
+
+    // ④ 预估工时：只读 + 还没填日期 ⇒ 空
+    const estimateInput = modalFormItem(page, '预估工时').locator('input');
+    await expect(estimateInput).toHaveJSProperty('readOnly', true);
+    await expect(estimateInput).toHaveValue('');
+
+    // ⑤ 弹窗里没有「评审人」这个字段
+    await expect(modalFormItem(page, '评审人')).toHaveCount(0);
+
+    // ⑥ 填完必填项提交 ⇒ 请求体里是**线上码**的默认值
+    await pickChecked(page, '所属项目', 'AIPM 核心项目');
+    await modalFormItem(page, '任务标题').locator('input').fill('E2E 默认值任务');
+    // 计划起止：今天 ~ 今天 = **1 天** ⇒ 预估工时自动算成 **8**
+    await pickTodayRange(page, '计划起止');
+    await expect(estimateInput).toHaveValue('8');
+
+    await page.locator('.ant-modal-footer button.ant-btn-primary').click();
+
+    await expect.poll(() => createRequests.length).toBe(1);
+    const body = createRequests[0].body as Record<string, unknown>;
+    expect(body).toMatchObject({
+      project_id: 1,
+      title: 'E2E 默认值任务',
+      type_code: 'feature',
+      status_code: 'todo',
+      priority_code: 'P3',
+      assignee_id: 1,
+      estimate_hours: 8,
+      reviewers: null,
+    });
+    // 表单里看到的中文标签没有混进请求体
+    expect(JSON.stringify(body)).not.toContain('待办');
+  });
+
   test('任务表单提交全部必填字段', async ({ page }) => {
     /*
       这个用例最重:连开 6 个下拉(项目/里程碑/类型/状态/优先级/负责人)
@@ -749,17 +851,28 @@ test.describe('任务管理页', () => {
     // 负责人:远程搜索下拉,候选来自 listUsers
     await pickChecked(page, '负责人', '张三');
 
-    // 工时是数字(后端是 Decimal);排序不再由人填(见下面的创建载荷断言)
-    await modalFormItem(page, '预估工时').locator('input').fill('8');
+    // ⚠️ **issue #365**：预估工时**只读**（按计划起止自动算 · 每天 8 小时）
+    //    ⇒ 这里**不许手填** ⇒ 值在下面断言（今天~今天 = 1 天 ⇒ 8 小时）
+    await expect(
+      modalFormItem(page, '预估工时').locator('input'),
+    ).toHaveJSProperty('readOnly', true);
+
+    // 实际工时是数字(后端是 Decimal);排序不再由人填(见下面的创建载荷断言)
     await modalFormItem(page, '实际工时').locator('input').fill('4');
 
-    // 评审人是逗号分隔的 id 字符串;标签是 JSON 数组字符串(都不是数组)
-    await modalFormItem(page, '评审人').locator('input').fill('3,5');
+    // ⚠️ **issue #365**：「评审人」这个字段**已从弹窗里去掉** ⇒ 弹窗里没有这一项
+    await expect(modalFormItem(page, '评审人')).toHaveCount(0);
+
+    // 标签是 JSON 数组字符串(不是数组)
     await modalFormItem(page, '标签')
       .locator('textarea')
       .fill('["财务","合规"]');
 
+    // ⭐ 计划起止：今天 ~ 今天 = **1 天** ⇒ 预估工时自动算成 **8**
     await pickTodayRange(page, '计划起止');
+    await expect(
+      modalFormItem(page, '预估工时').locator('input'),
+    ).toHaveValue('8');
 
     await modalFormItem(page, '阻塞原因')
       .locator('textarea')
@@ -789,11 +902,14 @@ test.describe('任务管理页', () => {
       type_code: 'feature',
       status_code: 'in_progress',
       priority_code: 'P1',
+      // ⭐ **issue #365**：预估工时是**自动算**的（今天~今天 = 1 天 × 8 小时）
+      //    ⇒ 不是人填的 8，是算出来的 8
       estimate_hours: 8,
       actual_hours: 4,
       assignee_id: 1,
-      // 评审人是逗号分隔的字符串,标签是 JSON 数组字符串 —— 都不是数组
-      reviewers: '3,5',
+      // ⚠️ **issue #365**：评审人字段**已从弹窗里去掉** ⇒ 新增时没有原值
+      //    ⇒ 载荷里是 null（编辑时才是行里的原值）
+      reviewers: null,
       labels: '["财务","合规"]',
       blocked_reason: '等待三方接口联调',
     });
@@ -966,8 +1082,13 @@ test.describe('任务管理页', () => {
     // 读回来的其它字段原样带回(读-改-写不是只发改的那个字段)
     expect(body).toMatchObject({
       milestone_id: 11,
-      estimate_hours: 8,
+      // ⚠️ **issue #365**：预估工时**也自动算**（拍板点 ③）
+      //    ⇒ 2026-11-06 → 2026-11-15 = **10 天**（含首尾）× 8 = **80**
+      //    ⇒ 行里那个手填的 8 会被覆盖（**已知取舍**）
+      estimate_hours: 80,
       actual_hours: 4,
+      // ⚠️ **issue #365**：弹窗里没有「评审人」这个字段了
+      //    ⇒ 但**原值不许丢**（编辑保存时照旧带回去）
       reviewers: '3,5',
       labels: '["财务","合规"]',
       start_date: '2026-11-06',

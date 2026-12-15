@@ -475,6 +475,9 @@ export function TaskListView({
         onSubmit={crud.handleSubmit}
         projectOptions={projectOptions}
         optionsLoading={optionsLoading}
+        // ⚠️ **当前项目**（issue #365）：新增任务时「所属项目」默认填它
+        // ⇒ 独立任务页（`/pm/task`）不传 ⇒ **不预填**（那里看的是全部项目）
+        projectId={projectId}
       />
       {/*
         **只读详情抽屉**（issue #359）⇒ 数据来自**列表行**，不请求 detail 接口。
