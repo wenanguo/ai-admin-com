@@ -484,6 +484,9 @@ export function TaskGantt({
         onSubmit={crud.handleSubmit}
         projectOptions={projectOptions}
         optionsLoading={optionsLoading}
+        // ⚠️ **当前项目**（issue #365）：与列表视图同一口径
+        // ⇒ 项目详情页的页签里预填、独立页（`/pm/task`）不预填
+        projectId={projectId}
       />
     </>
   );

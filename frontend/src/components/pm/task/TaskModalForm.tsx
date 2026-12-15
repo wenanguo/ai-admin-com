@@ -9,8 +9,9 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { useModel } from '@umijs/max';
-import { Alert, Spin } from 'antd';
+import { Alert, Form, Spin } from 'antd';
 import type React from 'react';
+import { useEffect } from 'react';
 import { DictSelect } from '@/components/pm/DictSelect';
 import {
   MODAL_FORM_DATE_PICKER_STYLE,
@@ -44,6 +45,14 @@ export type TaskModalProps = {
   projectOptions: ProjectOption[];
   /** 侧载是否还在途(在途时下拉是空的,先转圈别让人干瞪眼) */
   optionsLoading: boolean;
+  /**
+   * **当前项目**(issue #365:新增时「所属项目」默认填它)。
+   *
+   * ⚠️ **不传 = 独立任务页(`/pm/task`)⇒ 不预填**:
+   *    独立页看的是**全部项目**,没有「当前项目」这回事
+   *    ⇒ 一刀切预填会把任务挂到某个项目上(用户的本意是「还没定」)。
+   */
+  projectId?: number;
 };
 
 /**
@@ -55,6 +64,9 @@ export type TaskModalProps = {
  * - `reporter_id` / `sort_order` / `created_via_code`:这三列**不是用户可编辑的**
  *   (报告人是创建人、排序是看板顺序、创建方式是来源),新增时由 payload 构造器
  *   按固定规则补齐,更新时一个都不带
+ * - `reviewers`:**评审人字段已从弹窗里移除**(issue #365:人 2026-12-14 说
+ *   「评审人不要显示这个字段」)⇒ 表单里**没有**这一项
+ *   ⇒ 编辑保存时**原值照旧带回去**(见 `toBasePayload`),不被清空
  *
  * 提交时表单外的字段一个都不带 ⇒ 后端 `model_dump(exclude_unset=True)`
  * 原样保留库里的值,不会被「整对象 PUT」抹掉。
@@ -76,14 +88,12 @@ type TaskFormValues = {
   status_code: string;
   /** 优先级(字典 module_pm_priority) */
   priority_code: string;
-  /** 预估工时(后端是 Decimal,提交数字) */
+  /** 预估工时(后端是 Decimal,提交数字)—— **自动算,不许手填**(issue #365) */
   estimate_hours?: number;
   /** 实际工时(后端是 Decimal,提交数字) */
   actual_hours?: number;
   /** 负责人 */
   assignee_id?: number;
-  /** 评审人(逗号分隔的 id 字符串,不是数组) */
-  reviewers?: string;
   /** 标签(JSON 数组字符串,不是数组) */
   labels?: string;
   /**
@@ -186,6 +196,94 @@ function toDateRange(
   return [start ?? undefined, due ?? undefined];
 }
 
+/* -------------------------------------------------------------------------- */
+/* 默认值与自动计算(issue #365)                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 新增时的默认值 —— **字典项一律用线上码**(后端不认中文)。
+ *
+ * ⚠️ 这三个码是**后端种子数据里的真实值**:
+ * 类型 `feature`(功能) · 状态 `todo`(待办) · 优先级 `P3`(低)。
+ */
+const DEFAULT_TYPE_CODE = 'feature';
+const DEFAULT_STATUS_CODE = 'todo';
+const DEFAULT_PRIORITY_CODE = 'P3';
+
+/** 一天算几个小时的工时(人 2026-12-14:「每天算 8 个小时」)。 */
+const HOURS_PER_DAY = 8;
+
+/**
+ * 表单里的日期值 → `YYYY-MM-DD`。
+ *
+ * ⚠️ **表单里存的是 dayjs 对象**(`dateFormatter='string'` 只影响**提交**的载荷)
+ * ⇒ 直接 `format('YYYY-MM-DD')`,**不转 Date** ⇒ 不踩时区(转 Date 会差一天)。
+ */
+function toYmd(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed ? trimmed.slice(0, 10) : undefined;
+  }
+  if (value && typeof (value as { format?: unknown }).format === 'function') {
+    return (value as { format: (pattern: string) => string }).format(
+      'YYYY-MM-DD',
+    );
+  }
+  return undefined;
+}
+
+/** `YYYY-MM-DD` → 天数序号(**按 UTC 算** ⇒ 不踩时区)。 */
+function ymdToDayNumber(value: string): number | undefined {
+  const matched = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!matched) return undefined;
+  const [, year, month, day] = matched;
+  const stamp = Date.UTC(Number(year), Number(month) - 1, Number(day));
+  return Number.isNaN(stamp) ? undefined : Math.floor(stamp / 86_400_000);
+}
+
+/**
+ * 计划起止 → 预估工时(**含首尾**,人 2026-12-14 拍板:`(截止 - 开始 + 1) × 8`)。
+ *
+ * - 例:8/1 → 8/10 ⇒ **10 天 = 80 小时**
+ * - **只填了一个日期 ⇒ 不算**(留空)—— 拍板点 ②
+ * - 截止早于开始 ⇒ 不算(负天数没有意义)
+ */
+export function calcEstimateHours(
+  dateRange?: (unknown | null)[] | null,
+): number | undefined {
+  const start = toYmd(dateRange?.[0]);
+  const due = toYmd(dateRange?.[1]);
+  if (!start || !due) return undefined;
+  const startDay = ymdToDayNumber(start);
+  const dueDay = ymdToDayNumber(due);
+  if (startDay === undefined || dueDay === undefined) return undefined;
+  const days = dueDay - startDay + 1;
+  if (days <= 0) return undefined;
+  return days * HOURS_PER_DAY;
+}
+
+/**
+ * 新增时的默认值(issue #365)。
+ *
+ * - 所属项目 = **当前项目**(独立任务页没有「当前项目」⇒ 不预填)
+ * - 类型 = 功能(`feature`) · 状态 = 待办(`todo`) · 优先级 = 低(`P3`)
+ * - 负责人 = **当前登录用户**
+ *
+ * ⚠️ **编辑态不用它** —— 编辑一律用列表行里的值(见 `toFormValues`)。
+ */
+function defaultFormValues(params: {
+  projectId?: number;
+  currentUserId?: number | null;
+}): Partial<TaskFormValues> {
+  return {
+    project_id: params.projectId,
+    type_code: DEFAULT_TYPE_CODE,
+    status_code: DEFAULT_STATUS_CODE,
+    priority_code: DEFAULT_PRIORITY_CODE,
+    assignee_id: params.currentUserId ?? undefined,
+  };
+}
+
 /**
  * 列表行 → 表单值(只取表单里的字段)。
  *
@@ -193,6 +291,9 @@ function toDateRange(
  * `ModulePmTaskOutSchema`(它继承 CreateSchema),行里已经带着表单要的
  * 每一个字段。再发一次 `/pm_project/pm_task/detail/` 只会多要一个 `…:detail` 权限 ——
  * 有 update 没 detail 的角色会打开一个「加载任务详情失败」的废弹窗。
+ *
+ * ⚠️ **不含 `reviewers`**:评审人字段已从弹窗里移除(issue #365)
+ * ⇒ 原值由载荷构造器直接带回去(见 `toBasePayload`)。
  */
 function toFormValues(row: TaskOut | undefined): Partial<TaskFormValues> {
   return {
@@ -207,7 +308,6 @@ function toFormValues(row: TaskOut | undefined): Partial<TaskFormValues> {
     estimate_hours: row?.estimate_hours ?? undefined,
     actual_hours: row?.actual_hours ?? undefined,
     assignee_id: row?.assignee_id ?? undefined,
-    reviewers: row?.reviewers ?? undefined,
     labels: row?.labels ?? undefined,
     // ⚠️ 两个日期合成**一个**范围(issue #327):表单里只有一个范围选择器
     date_range: toDateRange(row?.start_date, row?.due_date),
@@ -222,8 +322,14 @@ function toFormValues(row: TaskOut | undefined): Partial<TaskFormValues> {
  * 一个都不能少 —— 后端缺任何一个都 422。
  * 没在表单里的字段(actual_start_date / actual_end_date / reporter_id /
  * sort_order / created_via_code)不提交,后端 `exclude_unset=True` ⇒ 原样保留。
+ *
+ * @param reviewers **评审人原值**(issue #365:弹窗里没有这个字段了,
+ *   但编辑保存时**不能把它清空** ⇒ 由调用方把行里的原值带回来)
  */
-function toBasePayload(values: TaskFormValues): TaskUpdateParams {
+function toBasePayload(
+  values: TaskFormValues,
+  reviewers?: string | null,
+): TaskUpdateParams {
   return {
     project_id: values.project_id,
     title: values.title,
@@ -236,7 +342,9 @@ function toBasePayload(values: TaskFormValues): TaskUpdateParams {
     estimate_hours: values.estimate_hours ?? null,
     actual_hours: values.actual_hours ?? null,
     assignee_id: values.assignee_id ?? null,
-    reviewers: values.reviewers ?? null,
+    // ⚠️ 弹窗里**没有**评审人字段(issue #365)⇒ 这里带的是**行里的原值**
+    //   (新增时没有原值 ⇒ null)
+    reviewers: reviewers ?? null,
     labels: values.labels ?? null,
     // ⚠️ **后端契约一个字都不改**:表单里是一个范围,这里**拆成两个字段**
     //   (`date_range` 是纯前端字段,后端不认识它)
@@ -283,6 +391,33 @@ const FULL_WIDTH = { span: 24 } as const;
 const THIRD_WIDTH = { span: 8 } as const;
 
 /**
+ * **预估工时的自动回填**（issue #365）。
+ *
+ * 人 2026-12-14：「预估工时不用手工填写，是根据开始日期减去截止日期自动计算，
+ * 每天算8个小时」⇒ 公式 `(截止 - 开始 + 1) × 8`（**含首尾**，拍板点 ①）。
+ *
+ * ⚠️ **必须放在 `ModalForm` 的 children 里** —— 只有在表单上下文里，
+ *    `Form.useWatch` / `Form.useFormInstance` 才拿得到那张表
+ *    （写在 `TaskModalForm` 自己身上 ⇒ 拿不到上下文 ⇒ 报错）。
+ *
+ * ⚠️ **只填了一个日期 ⇒ 不算**（留空）—— 拍板点 ②。
+ * ⚠️ **编辑态也自动算**（行里的手工工时会被覆盖）—— 拍板点 ③（**已知取舍**）。
+ */
+function AutoEstimateHours(): null {
+  // ⚠️ 表单里存的是 **dayjs 对象**（`dateFormatter='string'` 只影响**提交**的载荷）
+  const dateRange = Form.useWatch('date_range') as unknown[] | undefined;
+  const form = Form.useFormInstance();
+  const estimate = calcEstimateHours(dateRange);
+
+  useEffect(() => {
+    // 算不出（只填了一个日期 / 清空 / 截止早于开始）⇒ **留空**
+    form.setFieldsValue({ estimate_hours: estimate });
+  }, [estimate, form]);
+
+  return null;
+}
+
+/**
  * 任务表单。
  *
  * 后端的坑:
@@ -326,6 +461,7 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
   onSubmit,
   projectOptions,
   optionsLoading,
+  projectId,
 }) => {
   // 编辑对象的 id(新增时是 null)
   const taskId = record?.id ?? null;
@@ -336,12 +472,24 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
   // ⚠️ useModel('@@initialState') 拿到的是**模型**(initialState / loading / …),
   // 真正的初始状态在它的 initialState 上(与 plugin-access 的读法一致)
   const { initialState } = useModel('@@initialState');
-  const currentUserId = initialState?.currentUser?.id ?? null;
+  const currentUser = initialState?.currentUser;
+  const currentUserId = currentUser?.id ?? null;
 
   // 侧载还在途时,项目/里程碑的下拉是空的 —— 先转圈别让人干瞪眼
   // 新增必须有当前登录用户(编辑不带 reporter_id,不受影响)
   const reporterMissing = !editing && currentUserId == null;
   const formReady = !optionsLoading && !reporterMissing;
+
+  /*
+    表单的初始值(issue #365):
+
+    - **编辑** ⇒ 列表行里的值(`toFormValues`)⇒ 默认值**不许**盖掉行内值;
+    - **新增** ⇒ 默认值(当前项目 / 功能 / 待办 / 低 / 当前登录用户)
+      ⇒ 独立任务页**没有**「当前项目」⇒ `projectId` 不传 ⇒ 所属项目**不预填**。
+  */
+  const initialValues = editing
+    ? toFormValues(record)
+    : defaultFormValues({ projectId, currentUserId });
 
   return (
     <ModalForm<TaskFormValues>
@@ -366,8 +514,8 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
       // ⇒ 「四个弹窗一致」是结构保证，不是靠自觉
       labelCol={MODAL_FORM_LABEL_COL}
       wrapperCol={MODAL_FORM_WRAPPER_COL}
-      // 表单值直接来自列表行(编辑)或空(新增)—— 同步就有,不用等详情
-      initialValues={toFormValues(record)}
+      // 表单值直接来自列表行(编辑)或默认值(新增)—— 同步就有,不用等详情
+      initialValues={initialValues}
       onOpenChange={onOpenChange}
       onFinish={async (values) => {
         // 新增要带上后端 NOT NULL 的三列;更新一个都不带
@@ -378,7 +526,9 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
           // 成功提示由请求层统一弹(后端信封里的 msg),这里返回 true/false 决定是否关闭弹窗
           return onSubmit(toCreatePayload(values, currentUserId));
         }
-        return onSubmit(toBasePayload(values));
+        // ⚠️ 评审人字段已从弹窗里移除(issue #365)⇒ 这里把**行里的原值**带回去
+        //   (不带就是 null ⇒ 编辑保存一次就把库里的评审人清空了)
+        return onSubmit(toBasePayload(values, record?.reviewers ?? null));
       }}
     >
       {formReady ? (
@@ -520,18 +670,39 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
             showSearch
             debounceTime={300}
             fieldProps={{ placeholder: '输入姓名搜索' }}
-            // 行里的负责人(assignee_by)一并当候选:远程搜索只回一页,
-            // 负责人不在那一页里时,编辑框里就只是个裸 id
-            request={(params) => fetchUserOptions(params, record?.assignee_by)}
+            /*
+              负责人候选 = 远程搜索 + 一个「补位」的:
+
+              - **编辑** ⇒ 行里的负责人(assignee_by)一并当候选:远程搜索只回一页,
+                负责人不在那一页里时,编辑框里就只是个裸 id;
+              - **新增** ⇒ 默认值是**当前登录用户**(issue #365)⇒ 把他也当候选
+                ⇒ 当前用户不在那一页里时,框里显示的是**名字**而不是裸 id。
+            */
+            request={(params) =>
+              fetchUserOptions(
+                params,
+                editing ? record?.assignee_by : currentUser,
+              )
+            }
           />
-          {/* 工时是数字(后端是 Decimal,不是字符串) */}
+          {/*
+            预估工时:**自动算 + 只读**（issue #365）。
+
+            人 2026-12-14：「预估工时不用手工填写，是根据开始日期减去截止日期
+            自动计算，每天算8个小时」⇒ 值由 `<AutoEstimateHours />` 按
+            `(截止 - 开始 + 1) × 8`（**含首尾**）回填 ⇒ 这里**不许手填**
+            （`readOnly` ⇒ 输入框只读，提交的值仍是后端要的数字）。
+          */}
           <ProFormDigit
             name="estimate_hours"
             label="预估工时"
             min={0}
             // 数字只占几个字符 ⇒ 铺满一格反而更难看 ⇒ 限宽（issue #312）
             width={MODAL_FORM_NUMERIC_WIDTH}
-            fieldProps={{ placeholder: '预估工时(>= 0)' }}
+            fieldProps={{
+              readOnly: true,
+              placeholder: '按计划起止自动算(每天 8 小时)',
+            }}
           />
           <ProFormDigit
             name="actual_hours"
@@ -557,11 +728,20 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
               style: MODAL_FORM_DATE_PICKER_STYLE,
             }}
           />
-          <ProFormText
-            name="reviewers"
-            label="评审人"
-            fieldProps={{ placeholder: '评审人 id,逗号分隔,如 3,5' }}
-          />
+          {/*
+            **预估工时的自动回填**（issue #365）：盯着「计划起止」，
+            按 `(截止 - 开始 + 1) × 8`（含首尾）算 ⇒ 写进只读的「预估工时」。
+            ⚠️ 它渲染不出任何东西（返回 null）⇒ 不占栅格。
+          */}
+          <AutoEstimateHours />
+          {/*
+            ⚠️ **「评审人」字段已整个去掉**（issue #365：人 2026-12-14 说
+            「评审人不要显示这个字段」）⇒ 弹窗里**没有**这一项
+            ⇒ DOM 里连那个 label 都不存在。
+
+            编辑保存时**原值照旧**（不被清空）⇒ 由 `toBasePayload` 把行里的
+            `reviewers` 带回去（见 onFinish）。
+          */}
           <ProFormTextArea
             name="labels"
             label="标签"
