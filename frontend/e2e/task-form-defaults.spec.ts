@@ -69,7 +69,11 @@ test.describe('任务弹窗的默认值（issue #365）', () => {
       }),
     );
 
-    await gotoModulePage(page, '/pm/project/1', page.getByText('AIPM 核心项目'));
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
     await page.getByRole('tab', { name: '任务' }).click();
     await expect(page.locator('.ant-table-body')).toBeVisible();
 
