@@ -31,6 +31,7 @@
 | `dsh-profile-real-pnpm.cjs` | **真 pnpm** 验收派活插件装进 dsh profile（issue #261）：首次安装 · 路径搬家自愈 · 幂等 ⇒ **要联网 + 要装 pnpm** |
 | `structure-refs.cjs` | **只读查询工具**（issue #350）：按**关键词**列出「守卫 / e2e / 组件测试」三类文件里提到该**结构**的行（**文件 + 行号 + 该行内容**）⇒ **改结构前先跑它** ⇒ 免得漏改既有断言 ⇒ **不装依赖 / 不联网 / 不需要浏览器 / 不改任何文件** |
 | `task-detail-drawer.static.cjs` | **静态断言**任务详情抽屉（issue #359 · **只读**）：用 antd 的 `Drawer` · **不请求** detail 接口（数据来自**列表行**）· 抽屉里**没有可编辑控件**（不是第二个编辑弹窗）· 顶部标注「数据来自列表快照」· 字段清单与 `TaskModalForm` 对齐 · 「详情」入口的权限码是**已有的** `…:query`（**不许新造** `…:detail`）⇒ **不需要浏览器** |
+| `task-form-defaults.static.cjs` | **静态断言**任务弹窗的默认值与预估工时（issue #365）：默认值用**线上码**（类型 `feature` / 状态 `todo` / 优先级 `P3` —— **不是中文**）· 负责人默认**当前登录用户** · 预估工时按 `(截止 - 开始 + 1) × 8`（**含首尾**）自动算且输入框**只读** · 只填一个日期就不算 · 弹窗里**没有**「评审人」（编辑保存时原值不许丢）· 所属项目默认**当前项目**（两个入口同一口径）· 后端契约零改动 ⇒ **不需要浏览器** |
 
 ## 用法
 
@@ -532,6 +533,33 @@ node scripts/e2e/task-detail-drawer.static.cjs     # 或：npm run e2e:task-deta
 浏览器里的真验收在 `frontend/src/components/pm/task/TaskDetailDrawer.test.tsx` 与
 `frontend/src/components/pm/task/TaskListView.test.tsx`（vitest 浏览器模式 ⇒ CI 的 `build` job 之外的
 测试 job 跑；`frontend/e2e/*.spec.ts` 那边只钉**页面级**的行为）。
+
+## 任务弹窗的默认值与预估工时（issue #365）
+
+```bash
+node scripts/e2e/task-form-defaults.static.cjs     # 或：npm run e2e:task-form-defaults:static
+```
+
+⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
+
+新增任务时，弹窗里**先填好一部分**（人 2026-12-14 的要求）：
+所属项目 = **当前项目** · 类型 = **功能** · 状态 = **待办** · 优先级 = **低** ·
+负责人 = **当前登录用户**；**预估工时不用手填**（按计划起止自动算，每天 8 小时）；
+**评审人**这个字段**不显示**。
+
+它钉住：
+
+| # | 断言 |
+| | - | ---- |
+| ① | 默认值用的是**线上码**（`feature` / `todo` / `P3`）—— **不是中文**（后端不认中文）· 负责人默认当前登录用户 |
+| ② | 预估工时 = `(截止 - 开始 + 1) × 8`（**含首尾** · 8/1→8/10 = 80）· 只填一个日期就不算 · 输入框**只读**（实际工时照旧能手填） |
+| ③ | 弹窗里**没有**「评审人」这个字段/label · 但提交时**仍然带上** `reviewers`（编辑时是行里的原值 ⇒ 不许被清空） |
+| ④ | 所属项目默认**当前项目**（独立任务页没有「当前项目」⇒ 不预填）· 列表视图与甘特视图**同一口径** |
+| ⑤ | 后端契约零改动（`services/api/pm/task.ts` 里没有 `date_range` · `estimate_hours` / `reviewers` 照旧） |
+
+浏览器里的真验收在 `frontend/src/components/pm/task/TaskModalForm.test.tsx`
+（vitest 浏览器模式 ⇒ 默认值/自动算/只读/无评审人/编辑态都有用例）与
+`frontend/e2e/pm-task.spec.ts`（页面级：提交出去的请求体里是什么）。
 
 ## 环境变量
 
