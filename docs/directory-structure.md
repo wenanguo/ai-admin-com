@@ -25,7 +25,8 @@
 
 ⚠️ **本仓没有 AI 服务** —— 它（`backend/ai/`，Express 5 + pi SDK）已在 **v2.0 整体删除**
 （issue #238 · PR #240）⇒ 旧代码在 tag **`ai-legacy-v1.5`** / 分支 **`archive/ai-legacy-v1.5`** 里
-⇒ **本仓现在只剩** `backend/prisma-legacy/`（那套 Prisma schema 的冻结存档）。
+⇒ 原先的 `backend/prisma-legacy/`（那套 Prisma schema 的冻结存档）已在 **issue #395 删除**
+⇒ **本仓现在没有 `backend/` 目录了**（备份：tag `ai-legacy-v1.5`）。
 
 ---
 
@@ -35,7 +36,6 @@
 | ---- | ---------- | --------- |
 | `frontend/` | ★ 前端（Umi Max 4 + React 19 + antd 6 + ProComponents 3） | ✅ |
 | `dsh/` | ★ **独立项目**：DeepSeek Harness 运行时（自带 package.json / lock） | ✅ |
-| `backend/` | 只剩 `backend/prisma-legacy/` —— 已删 AI 服务的 Prisma schema（**冻结存档** · 不接任何命令） | ✅ |
 | `docker/` | 部署（本仓主线：前端静态一个容器） | ✅ |
 | `docs/` | 文档（流程 · 现状 · 交接 · 排期 · 归档） | ✅ |
 | `scripts/` | 辅助脚本（agent 工作流 · e2e 验收 · PM 巡检） | ✅ |
@@ -129,7 +129,7 @@
 | 位置 | 是什么 |
 | ---- | ------ |
 | `frontend/src/pages/account/` | 个人中心（`center/` · `settings/`）—— 模板 |
-| `frontend/src/pages/chatbot/` | 对话页 —— ⚠️ **AI 残留**（另一个 issue 会删）⇒ 本单**照实写** |
+| `frontend/src/pages/chatbot/` | 🚫 **已删除**（issue #395）—— 旧的 AI 对话页（路由 `/chatbot` 与 `menu.chatbot` 一并删除）⇒ 本仓不再有 |
 | `frontend/src/pages/dashboard/` | 仪表盘（`analysis/` · `monitor/` · `workplace/`）—— 模板 |
 | `frontend/src/pages/exception/` | 403 / 404 / 500 —— 模板 |
 | `frontend/src/pages/form/` | 基础 / 高级 / 分步表单 —— 模板 |
@@ -228,7 +228,7 @@ ls -A | grep -v '^\.git$'               # 顶层**目录**（含未跟踪的本�
 ls frontend/src frontend/src/pages frontend/src/components frontend/src/locales frontend/src/services
 
 # ③ 本文档点名的路径是否都还在（逐个验，缺一个就说明文档过期了）
-for p in frontend dsh backend/prisma-legacy docker docs scripts .pi/skills .agents/skills .claude/skills \
+for p in frontend dsh docker docs scripts .pi/skills .agents/skills .claude/skills \
          frontend/src frontend/src/pages/module_pm frontend/src/pages/module_system \
          frontend/src/components/pm frontend/src/services/api/pm frontend/src/services/api/system \
          frontend/src/locales/zh-CN frontend/src/locales/en-US \

@@ -25,6 +25,7 @@
 | `task-view-switcher.static.cjs` | **静态断言**任务页「列表/看板/甘特」**视图切换器的位置**（issue #282 · #336）：切换器只有一处实现（三个视图共用）· 列表：落在 `toolBarRender` 末尾（= 「新增」之后 ⇒ 齿轮左边 ⇒ 最右）· 看板/甘特：落在 `ProCard` 的 `extra`（独立页）或自己那一行（详情页）⇒ 都切得回来 · 工作台不再自己渲染切换器（不许两个）· 切视图只改 URL（不重新取数） ⇒ **不需要浏览器** |
 | `project-detail-tab-gap.static.cjs` | **静态断言**项目详情页「页签栏与内容之间那条空白带」（issue #346）：收边距只能走 Tabs 的**语义化 `styles` prop**（`styles.header`，不许全局 CSS 覆盖 `.ant-tabs-nav`）· 页签栏的下外边距收成 **0**（不许是负数）· PM 模块里不许有全局的页签栏样式覆盖 · Card 的 padding（#336 定的 12）与五个页签不许被这次改动带走 ⇒ **不需要浏览器** |
 | `readme-ai-service.static.cjs` | **静态断言**README 顶部（issue #248）：简介与目录树**不许**再写已删除的 AI 服务（`backend/ai/`）· 「已在 v2.0 删除」的说明**不许被一起删掉** · `AGENTS.md` 的历史段保持现状 ⇒ **不需要浏览器** |
+| `ai-residue-gone.static.cjs` | **静态断言**AI 残留已删（issue #395）：前端 AI 聊天页目录 · 那条路由 · 所有 locale 的菜单项 · `backend/` 下的 AI 元数据表冻结存档目录 —— **都不许复活** · 全仓（`frontend/` · `scripts/` · `.github/` · `config/`）搜不到那个关键词 ⇒ **不需要浏览器** |
 | `flaky-off-pr.static.cjs` | **静态断言**「前端抗 flaky（连跑）」**不许回到 PR 路径**（issue #266）：`flaky-frontend.yml` 的 `on:` 段里没有 `pull_request` · `schedule` / `workflow_dispatch` 保留 · **main 兜底**（`ci.yml` 的 `frontend-flaky-nightly`）还在且仍只认 push→main · 连跑脚本还在 · 五个必过检查还在 ⇒ **不需要浏览器** |
 | `deploy-gone.static.cjs` | **静态断言**模板遗留的 Pages 部署链**不许复活**（issue #288）：`deploy.yml` 不存在 · workflow 里不许再出现那个 cname 域名 / 那个**远端不存在**的触发分支 · 五个必过检查还在 · 别的既有 workflow 一个都不许少 ⇒ **不需要浏览器** |
 | `workflow-schema.static.cjs` | **静态断言**workflow 结构（issue #218）：job 级不许有 `paths` 键（GitHub 的 schema 里没这个键 ⇒ 整份文件校验失败 ⇒ 0 个 job ⇒ 必过检查全没有状态） |
@@ -358,10 +359,30 @@ AI 服务（`backend/ai/`，Express + pi SDK）已在 v2.0 删除（issue #238 �
 | # | 断言 |
 | - | ---- |
 | ① | 顶部简介**不再**出现「AI 服务（Express + pi SDK）」 |
-| ② | 目录树里**不再有** `backend/ai/`（`backend/` 只剩 `prisma-legacy/`） |
+| ② | 目录树里**不再有** `backend/ai/`（`backend/` 整个目录已删 · issue #395） |
 | ③ | README 里两处「已在 v2.0 删除」的说明**还在**（有效信息 ⇒ 不许被一起删掉） |
 | ④ | `AGENTS.md` 的 AI 段**保持现状**（标着「只留作历史背景」） |
-| ⑤ | 事实侧：仓里**真的**没有 `backend/ai/` 目录（文档不许比现实更超前） |
+| ⑤ | 事实侧：仓里**真的**没有 `backend/ai/` 目录（文档不许比现实更超前）· 也没有 AI 元数据表的冻结存档目录与 `backend/`（issue #395） |
+
+## AI 残留已删（issue #395）
+
+```bash
+node scripts/e2e/ai-residue-gone.static.cjs     # 或：npm run e2e:ai-residue-gone:static
+```
+
+⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
+v2.0 删 AI 产品线（issue #238）时**漏了两处**：前端的 AI 聊天页目录（连带那条路由与菜单项）
+与 `backend/` 下的 AI 元数据表冻结存档目录 ⇒ **issue #395 补删** ⇒ 这个脚本钉住「不许复活」。
+
+它钉住：
+
+| # | 断言 |
+| - | ---- |
+| ① | 那个前端页面目录**不存在** |
+| ② | 路由表里**没有**那条路由（`path` / `name` / `component` 三处） |
+| ③ | 所有 locale 的 `menu.ts` 里**没有**对应的菜单项（⇒ 侧边栏不留空白项 / 死链） |
+| ④ | 那个存档目录**不存在**（连 `backend/` 目录整个都不存在） |
+| ⑤ | 全仓（`frontend/` · `scripts/` · `.github/` · `config/`）**搜不到**那个关键词 |
 
 ## 「连跑」不许回 PR 路径（issue #266）
 

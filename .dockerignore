@@ -59,7 +59,7 @@ node_modules
 #    （utoopack 的 `*.md` loader）⇒ 排掉它 ⇒ 镜像里构建直接报
 #    "Module not found: Can't resolve '../../../docs/legacy/ant-design-pro/cheatsheet.en-US.md'"。
 # ⚠️ **backend/ 现在可以整目录排掉**（v2.0 · issue #238）：AI 服务已删 ⇒
-#    镜像不再从这儿取任何东西 ⇒ 剩下的 `backend/prisma-legacy/`（冻结存档）
+#    镜像不再从这儿取任何东西 ⇒ 连 AI 元数据表的冻结存档（issue #395 已删）
 #    也不该进构建上下文。
 backend/
 frontend/cloudflare-worker/

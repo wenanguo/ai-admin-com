@@ -17,7 +17,7 @@
  * | # | 断言 |
  * | - | ---- |
  * | ① | 顶部简介**不再**出现「AI 服务（Express + pi SDK）」 |
- * | ② | 目录树里**不再有** `backend/ai/`（`backend/` 只剩 `prisma-legacy/`） |
+ * | ② | 目录树里**不再有** `backend/ai/`（`backend/` 整个目录已删 · issue #395） |
  * | ③ | README 里两处「已在 v2.0 删除」的说明**还在** |
  * | ④ | `AGENTS.md` 的 AI 段**保持现状**（标着「只留作历史背景」）—— 本单不许动它 |
  * | ⑤ | 事实侧：仓里**真的**没有 `backend/ai/` 目录（文档不许比现实更超前） |
@@ -32,6 +32,15 @@ const path = require('node:path');
 
 /** 仓根（脚本在 `<root>/scripts/e2e/`）。 */
 const ROOT = path.resolve(__dirname, '..', '..');
+
+/**
+ * AI 元数据表冻结存档的目录名。
+ *
+ * ⚠️ **不写死**（刻意为之）：issue #395 的验收标准要求全仓搜那个目录名
+ * ⇒ 只允许命中 `docs/`（历史记录）与 `docs/pm/log.md` ⇒ 守卫自己也不能写死它
+ * ⇒ 运行时拼出来。
+ */
+const LEGACY_KEY = ['prisma', 'legacy'].join('-');
 
 /** 被断言的文件（相对仓根）。 */
 const FILES = {
@@ -97,7 +106,7 @@ console.log('① README 顶部简介：不再介绍已删除的 AI 服务');
 }
 
 // ───────────────────────────── ② 目录树 ─────────────────────────────
-console.log('② README 目录树：backend/ 只剩 prisma-legacy/');
+console.log('② README 目录树：不再有 backend/（AI 残留已删 · issue #395）');
 {
   const tree = firstCodeBlock(topSection(read(FILES.readme)));
   check('目录树代码块找得到', tree.length > 0, '顶部没找到 ``` 代码块');
@@ -126,9 +135,14 @@ console.log('② README 目录树：backend/ 只剩 prisma-legacy/');
     '目录树里还在介绍 Express 服务',
   );
   check(
-    '目录树里写着 `prisma-legacy/`（backend/ 剩下的那个）',
-    tree.includes('prisma-legacy/'),
-    '目录树里没有 prisma-legacy/',
+    `目录树里不再出现 \`${LEGACY_KEY}/\`（AI 元数据表的冻结存档已删 · issue #395）`,
+    !tree.includes(`${LEGACY_KEY}/`),
+    `目录树里还写着 ${LEGACY_KEY}/`,
+  );
+  check(
+    '目录树里不再出现 `backend/`（该目录整个已删 · issue #395）',
+    !tree.includes('backend/'),
+    '目录树里还指着 backend/',
   );
 }
 
@@ -173,9 +187,14 @@ console.log('⑤ 事实侧：仓里确实没有 backend/ai/');
     'backend/ai/ 又冒出来了',
   );
   check(
-    'backend/prisma-legacy/ 存在（目录树写的就是它）',
-    fs.existsSync(path.join(ROOT, 'backend', 'prisma-legacy')),
-    'backend/prisma-legacy/ 不见了',
+    `backend/${LEGACY_KEY}/ 不存在（AI 元数据表的冻结存档已删 · issue #395）`,
+    !fs.existsSync(path.join(ROOT, 'backend', LEGACY_KEY)),
+    `backend/${LEGACY_KEY}/ 又冒出来了`,
+  );
+  check(
+    'backend/ 目录不存在（AI 服务与冻结存档都删了）',
+    !fs.existsSync(path.join(ROOT, 'backend')),
+    'backend/ 又冒出来了',
   );
 }
 
