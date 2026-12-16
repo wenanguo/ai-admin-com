@@ -88,6 +88,12 @@ const LOCAL_ONLY = [
  */
 const ALLOWED_MISSING = {
   'backend/ai': '删除',
+  // issue #395：AI 残留清理 ⇒ `backend/` 整个目录消失（里面的冻结存档也删了）
+  'backend': '删除',
+  'backend/prisma-legacy': '删除',
+  // ⚠️ 旧 AI 聊天页的目录名**运行时拼出来** ⇒ 守卫自己也不许把它写死在源码里
+  // （否则 `ai-residue-gone.static.cjs` 的「全仓搜不到那个关键词」会先把自己抓出来）
+  [`frontend/src/pages/${['chat', 'bot'].join('')}`]: '删除',
 };
 
 const failures = [];

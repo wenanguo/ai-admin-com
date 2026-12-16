@@ -17,9 +17,6 @@ ai-admin-com/
 ├── docs/                     文档（流程 · 现状 · 交接 · 排期 · 归档）
 ├── scripts/                  辅助脚本（agent 工作流 · e2e 验收 · PM 巡检）
 │
-├── backend/
-│   └── prisma-legacy/        已删 AI 服务的 Prisma schema（**冻结存档** · 不接任何命令）
-│
 ├── .pi/                      pi 宿主配置：只留 skills/（旧的 prompts/ 已退役）
 ├── .agents/                  项目级技能正文（antd、pro-upgrade）—— 只有这一份
 ├── .claude/                  项目级技能的指路存根
@@ -65,7 +62,8 @@ npm run lint             # 前端 lint（biome + tsc）
 ⚠️ **依赖各装各的**（`frontend/` 与 `dsh/` 各一套 npm 依赖）⇒ 根目录**没有** `node_modules` ⇒
 husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二进制。
 
-⚠️ **AI 服务（`backend/ai/`）已在 v2.0 删除**（issue #238）⇒ 本仓**不再有 AI 服务与 AI 界面**。
+⚠️ **AI 服务（`backend/ai/`）已在 v2.0 删除**（issue #238）⇒ 本仓**不再有 AI 服务与 AI 界面**
+⇒ ⚠️ 残留的 AI 聊天页与 AI 元数据表冻结存档也已在 **issue #395** 一并删除（备份：tag `ai-legacy-v1.5`）。
 
 ---
 
@@ -78,7 +76,6 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 | `docker/` | ★ **本仓主线的部署路径**：前端静态（nginx）一个容器；`deploy.sh` 默认只检查、`--yes` 才动手（手册见 [`docker/README.md`](docker/README.md)） |
 | `docs/` | 文档总目录：**研发循环（`flow/研发循环.md` —— 流程唯一事实源）**· 现状（`directory-structure.md`）· 流程细节（`process.md`）· 交接（`notes/`）· 排期（`pm/`）· 归档（`legacy/`、`archive/`） |
 | `scripts/` | 辅助脚本：`agent/`（领活 · 合并 · 工作区）· `e2e/`（**入库的**端到端验收脚本）· `pm/`（巡检） |
-| `backend/` | 只剩 `backend/prisma-legacy/` —— 已删 AI 服务的 Prisma schema（**冻结存档** · 不接任何命令） |
 | `.pi/` | pi 宿主配置：**只留技能**（`skills/`）—— 旧的流程提示词（`prompts/`）已随 issue #387 退役 ⇒ 流程见 [`docs/flow/研发循环.md`](docs/flow/研发循环.md) |
 | `.agents/` | ★ **项目级技能正文**（`antd`、`pro-upgrade`）—— **只有这一份** |
 | `.claude/` | 项目级技能的**指路存根**（给只扫 `.claude/` 的宿主；别在这里改正文） |

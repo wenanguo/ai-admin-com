@@ -31,6 +31,7 @@
     "e2e:footer-gone:static": "node scripts/e2e/footer-gone.static.cjs",
     "e2e:form-control-variant:static": "node scripts/e2e/form-control-variant.static.cjs",
     "e2e:readme-ai-service:static": "node scripts/e2e/readme-ai-service.static.cjs",
+    "e2e:ai-residue-gone:static": "node scripts/e2e/ai-residue-gone.static.cjs",
     "e2e:flaky-off-pr:static": "node scripts/e2e/flaky-off-pr.static.cjs",
     "e2e:deploy-gone:static": "node scripts/e2e/deploy-gone.static.cjs",
     "e2e:task-detail-drawer:static": "node scripts/e2e/task-detail-drawer.static.cjs",

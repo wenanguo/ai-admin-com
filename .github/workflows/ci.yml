@@ -79,6 +79,10 @@ jobs:
       # ⚠️ **issue #248**：README 顶部不许再写已删除的 AI 服务（`backend/ai/`）——
       #    简介与目录树都不许提它，且「已在 v2.0 删除」的说明**不许被一起删掉**。
       - run: node scripts/e2e/readme-ai-service.static.cjs
+      # ⚠️ **issue #395**：v2.0 删 AI 产品线时漏的两处（前端 AI 聊天页目录 + `backend/` 下的
+      # AI 元数据表冻结存档）已补删 ⇒ 钉住「不许复活」—— 页面目录 / 路由 / 菜单项 /
+      # 存档目录都不许回来，且全仓搜不到那个关键词。
+      - run: node scripts/e2e/ai-residue-gone.static.cjs
       # ⚠️ **issue #266**：「前端抗 flaky（连跑）」**不许回到 PR 路径**——
       #    PR 上那次连跑要多等 4~7 分钟，而且它**不是必过检查**（红了也不卡合并）⇒ 挪走了。
       #    ⇒ 这里钉住：PR 路径没有 `pull_request` 触发 + 覆盖靠 main 兜底 / 手动 / schedule 三条路。
@@ -157,7 +161,7 @@ jobs:
   # ⇒ 保留的 job：agent 脚本测试 / Node 版本基线 / workflow 结构守卫 / 前端 lint·tsc·build。
   #
   # ⚠️ **「Skill 文件系统」那套（`.pi/skills/**`）仍然保留** ⇒
-  #    技能资产挪到了**仓根 `.pi/skills/`**（与 `backend/prisma-legacy/` 同批迁移）。
+  #    技能资产挪到了**仓根 `.pi/skills/`**（与旧的 `backend/ai/.pi/skills/` 同批迁移）。
   #    ⚠️ **issue #387**：仓根 `.pi/prompts/`（旧的 pi 流程提示词）**已退役**
   #       ⇒ 流程提示词的事实源是 **`docs/flow/研发循环.md`**；
   #       `.pi/skills/`（技能资产）**保留**。
