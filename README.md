@@ -12,9 +12,25 @@ ai-admin-com/
 │   ├── e2e/                  Playwright 端到端
 │   └── package.json
 │
-└── backend/
-    └── prisma-legacy/        已删 AI 服务的 Prisma schema（**冻结存档** · 不接任何命令）
+├── dsh/                      独立项目：DeepSeek Harness 运行时（自带 package.json / lock）
+├── docker/                   部署（本仓主线：前端静态一个容器）
+├── docs/                     文档（流程 · 现状 · 交接 · 排期 · 归档）
+├── scripts/                  辅助脚本（agent 工作流 · e2e 验收 · PM 巡检）
+│
+├── backend/
+│   └── prisma-legacy/        已删 AI 服务的 Prisma schema（**冻结存档** · 不接任何命令）
+│
+├── .pi/                      pi 宿主配置：只留 skills/（旧的 prompts/ 已退役）
+├── .agents/                  项目级技能正文（antd、pro-upgrade）—— 只有这一份
+├── .claude/                  项目级技能的指路存根
+├── .github/                  Issue / PR 模板 + CI workflows
+├── .husky/                   Git hooks（lint-staged / commitlint）
+│
+├── AGENTS.md                 ★ 唯一一份 agent 指引（CLAUDE.md 只留指路）
+└── package.json              根聚合脚本（dev/test/lint/build/e2e 都从这儿进）
 ```
+
+⇒ 完整目录清单见 [`docs/directory-structure.md`](docs/directory-structure.md)（每个路径都能 `ls` 验）。
 
 ---
 
@@ -62,10 +78,12 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 | `docker/` | ★ **本仓主线的部署路径**：前端静态（nginx）一个容器；`deploy.sh` 默认只检查、`--yes` 才动手（手册见 [`docker/README.md`](docker/README.md)） |
 | `docs/` | 文档总目录：**研发循环（`flow/研发循环.md` —— 流程唯一事实源）**· 现状（`directory-structure.md`）· 流程细节（`process.md`）· 交接（`notes/`）· 排期（`pm/`）· 归档（`legacy/`、`archive/`） |
 | `scripts/` | 辅助脚本：`agent/`（领活 · 合并 · 工作区）· `e2e/`（**入库的**端到端验收脚本）· `pm/`（巡检） |
+| `backend/` | 只剩 `backend/prisma-legacy/` —— 已删 AI 服务的 Prisma schema（**冻结存档** · 不接任何命令） |
 | `.pi/` | pi 宿主配置：**只留技能**（`skills/`）—— 旧的流程提示词（`prompts/`）已随 issue #387 退役 ⇒ 流程见 [`docs/flow/研发循环.md`](docs/flow/研发循环.md) |
 | `.agents/` | ★ **项目级技能正文**（`antd`、`pro-upgrade`）—— **只有这一份** |
 | `.claude/` | 项目级技能的**指路存根**（给只扫 `.claude/` 的宿主；别在这里改正文） |
 | `.github/` | Issue / PR 模板 + CI workflows（lint · 单测 · e2e · 镜像构建 · PR 正文检查） |
+| `.husky/` | Git hooks（lint-staged / commitlint） |
 | `AGENTS.md` | ★ **唯一一份 agent 指引**（项目结构 · 命令 · 硬规矩 · 研发循环 · 工作区隔离）；`CLAUDE.md` 只留指路 |
 | `package.json` | 根聚合脚本（`dev:*` / `test` / `lint` / `build` / `e2e:*`） |
 | `biome.json` | 唯一的 lint / 格式化配置（**没有 ESLint、没有 Prettier**） |

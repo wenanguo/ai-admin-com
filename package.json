@@ -35,6 +35,7 @@
     "e2e:deploy-gone:static": "node scripts/e2e/deploy-gone.static.cjs",
     "e2e:task-detail-drawer:static": "node scripts/e2e/task-detail-drawer.static.cjs",
     "e2e:task-form-defaults:static": "node scripts/e2e/task-form-defaults.static.cjs",
+    "e2e:directory-structure:static": "node scripts/e2e/directory-structure.static.cjs",
     "e2e:dsh-profile": "node scripts/e2e/dsh-profile-real-pnpm.cjs",
     "biome": "npm --prefix frontend run biome",
     "tsc": "npm --prefix frontend run tsc",
