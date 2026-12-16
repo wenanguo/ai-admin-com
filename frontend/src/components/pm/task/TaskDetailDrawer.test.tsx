@@ -197,3 +197,110 @@ describe('TaskDetailDrawer（issue #359）', () => {
     expect(mocks.getTaskDetail).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * **「刷新」按钮**（issue #370）。
+ *
+ * 钉死四件事：
+ * 1. **有 `module_pm_project:pm_task:detail` 权限** ⇒ 按钮**显示**
+ *    ⇒ 点它 ⇒ 请求 `getTaskDetail` ⇒ 抽屉内容变最新 + 标注变「已按最新数据刷新」；
+ * 2. **没有**该权限 ⇒ 按钮**不出现**（不是 disabled）⇒ 抽屉其余功能**完全不受影响**；
+ * 3. 刷新失败 ⇒ 抽屉里有**错误提示**，**其余内容仍可看**（不是整页错误）；
+ * 4. 「刷新」是**按钮**不是输入控件 ⇒ 「只读」这条性质**没被破坏**。
+ */
+describe('TaskDetailDrawer 的「刷新」按钮（issue #370）', () => {
+  /** 抽屉里的「刷新」按钮（没权限时是 null） */
+  function refreshButton(): HTMLElement | null {
+    return drawerBody().querySelector<HTMLElement>(
+      '[data-testid="task-detail-refresh"]',
+    );
+  }
+
+  it('有 `…:detail` 权限 ⇒ 显示「刷新」按钮；点它 ⇒ 请求 detail 接口 ⇒ 内容变最新', async () => {
+    mocks.getTaskDetail.mockResolvedValue({
+      data: { ...ROW, title: '部署服务（已刷新）' },
+    });
+
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    const button = refreshButton();
+    expect(button, '有 `…:detail` 权限却看不到「刷新」按钮').toBeTruthy();
+
+    button?.click();
+
+    await vi.waitFor(() => {
+      expect(mocks.getTaskDetail).toHaveBeenCalledWith(ROW.id);
+    });
+    // 内容换成最新数据
+    await vi.waitFor(() => {
+      expect(drawerBody().textContent ?? '').toContain('部署服务（已刷新）');
+    });
+    // 顶部标注从「数据来自列表快照」改成「已按最新数据刷新」
+    expect(drawerBody().textContent ?? '').toContain('已按最新数据刷新');
+    expect(drawerBody().textContent ?? '').not.toContain('数据来自列表快照');
+  });
+
+  it('没有 `…:detail` 权限 ⇒ 按钮**不出现**（抽屉其余功能完全不受影响）', async () => {
+    // 只给 query（**不给** detail）⇒ 典型的「有 update 没 detail」那种角色
+    mocks.grantedPerms = new Set(['module_pm_project:pm_task:query']);
+
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    expect(
+      refreshButton(),
+      '没 `…:detail` 权限却出现了「刷新」按钮 ⇒ 点了就报错',
+    ).toBeFalsy();
+    // 抽屉**照常能用**（列表快照看得见）
+    expect(drawerBody().textContent ?? '').toContain('部署服务');
+    expect(drawerBody().textContent ?? '').toContain('数据来自列表快照');
+    // 也没请求 detail 接口
+    expect(mocks.getTaskDetail).not.toHaveBeenCalled();
+  });
+
+  it('刷新失败 ⇒ 抽屉里有错误提示，其余内容**仍可看**（不是整页错误）', async () => {
+    mocks.getTaskDetail.mockRejectedValue(new Error('权限不足'));
+
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    refreshButton()?.click();
+
+    await vi.waitFor(() => {
+      expect(
+        drawerBody().querySelector('[data-testid="task-detail-refresh-error"]'),
+        '刷新失败却没有错误提示 ⇒ 用户只看到「点了没反应」',
+      ).toBeTruthy();
+    });
+    expect(drawerBody().textContent ?? '').toContain('权限不足');
+    // ⚠️ **其余内容仍可看**（不是把整个抽屉变成错误页）
+    expect(
+      drawerBody().querySelector('[data-testid="task-detail-descriptions"]'),
+      '刷新失败把抽屉内容也弄没了 ⇒ 应该是「一条提示 + 内容照常」',
+    ).toBeTruthy();
+    expect(drawerBody().textContent ?? '').toContain('部署服务');
+  });
+
+  it('「刷新」是**按钮**不是输入控件 ⇒ 「只读」这条性质没被破坏', async () => {
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    const body = drawerBody();
+    expect(body.querySelectorAll('input').length).toBe(0);
+    expect(body.querySelectorAll('textarea').length).toBe(0);
+    expect(body.querySelectorAll('select').length).toBe(0);
+  });
+});

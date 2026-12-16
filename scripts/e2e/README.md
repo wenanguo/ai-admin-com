@@ -30,7 +30,7 @@
 | `workflow-schema.static.cjs` | **静态断言**workflow 结构（issue #218）：job 级不许有 `paths` 键（GitHub 的 schema 里没这个键 ⇒ 整份文件校验失败 ⇒ 0 个 job ⇒ 必过检查全没有状态） |
 | `dsh-profile-real-pnpm.cjs` | **真 pnpm** 验收派活插件装进 dsh profile（issue #261）：首次安装 · 路径搬家自愈 · 幂等 ⇒ **要联网 + 要装 pnpm** |
 | `structure-refs.cjs` | **只读查询工具**（issue #350）：按**关键词**列出「守卫 / e2e / 组件测试」三类文件里提到该**结构**的行（**文件 + 行号 + 该行内容**）⇒ **改结构前先跑它** ⇒ 免得漏改既有断言 ⇒ **不装依赖 / 不联网 / 不需要浏览器 / 不改任何文件** |
-| `task-detail-drawer.static.cjs` | **静态断言**任务详情抽屉（issue #359 · **只读**）：用 antd 的 `Drawer` · **不请求** detail 接口（数据来自**列表行**）· 抽屉里**没有可编辑控件**（不是第二个编辑弹窗）· 顶部标注「数据来自列表快照」· 字段清单与 `TaskModalForm` 对齐 · 「详情」入口的权限码是**已有的** `…:query`（**不许新造** `…:detail`）⇒ **不需要浏览器** |
+| `task-detail-drawer.static.cjs` | **静态断言**任务详情抽屉（issue #359 · **只读** · 二轮 #370）：用 antd 的 `Drawer` · **打开时不请求** detail 接口（数据来自**列表行 / 看板卡片**）· 「刷新」按钮**只在点击回调里**调 detail 且**按已有的** `…:detail` 权限门控 · 抽屉里**没有可编辑控件**（不是第二个编辑弹窗）· 顶部标注「数据来自列表快照」/ 刷新后「已按最新数据刷新」· 刷新失败有错误提示 · 字段清单与 `TaskModalForm` 对齐 · 「详情」入口的权限码是**已有的** `…:query` · **看板**点卡片能开抽屉且**拖拽不误触发** ⇒ **不需要浏览器** |
 | `task-form-defaults.static.cjs` | **静态断言**任务弹窗的默认值与预估工时（issue #365）：默认值用**线上码**（类型 `feature` / 状态 `todo` / 优先级 `P3` —— **不是中文**）· 负责人默认**当前登录用户** · 预估工时按 `(截止 - 开始 + 1) × 8`（**含首尾**）自动算且输入框**只读** · 只填一个日期就不算 · 弹窗里**没有**「评审人」（编辑保存时原值不许丢）· 所属项目默认**当前项目**（两个入口同一口径）· 后端契约零改动 ⇒ **不需要浏览器** |
 
 ## 用法
@@ -508,7 +508,7 @@ node scripts/e2e/structure-refs.cjs 开始日期
 它自己的验收脚本：`node --test scripts/e2e/structure-refs.test.cjs`
 （CI 的 `agent-scripts` job 每次都跑）。
 
-## 任务详情抽屉（只读 · issue #359）
+## 任务详情抽屉（只读 · issue #359 · 二轮 #370）
 
 ```bash
 node scripts/e2e/task-detail-drawer.static.cjs     # 或：npm run e2e:task-detail-drawer:static
@@ -517,20 +517,24 @@ node scripts/e2e/task-detail-drawer.static.cjs     # 或：npm run e2e:task-deta
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
 
 任务列表的操作列多了一个「详情」入口 ⇒ 点开是**只读抽屉**（数据来自**列表行**，
-**不请求** detail 接口 —— 与编辑弹窗同一口径 ⇒ **不引入新权限码**）。
+**打开时**不请求 detail 接口 —— 与编辑弹窗同一口径）。
+**二轮（#370）**：**看板**点卡片也能打开同一个抽屉（拖拽不误触发），
+抽屉里多了一个**「刷新」按钮**（**按 `module_pm_project:pm_task:detail` 权限门控**）。
 
 它钉住：
 
 | # | 断言 |
 | | - | ---- |
-| ① | 抽屉用 antd 的 `Drawer` · 内容用 `Descriptions` · **不请求** detail 接口 · 顶部标注「数据来自列表快照」· 类型/状态/优先级**复用 `DictTag`** |
+| ① | 抽屉用 antd 的 `Drawer` · 内容用 `Descriptions` · detail 接口**只调一次**且**只在「刷新」按钮的回调里** · 「刷新」按 `…:detail` 权限门控 · 顶部标注「数据来自列表快照」/ 刷新后「已按最新数据刷新」· 刷新失败有错误提示 · 类型/状态/优先级**复用 `DictTag`** |
 | ② | 抽屉里**没有**任何可编辑控件（`Input` / `Select` / `DatePicker` / `Form` …）⇒ 它**不是第二个编辑弹窗** |
 | ③ | 字段清单与 `TaskModalForm` 对齐（表单的字段一个都不许少） |
 | ④ | 入口：操作列有「详情」· 权限码是**已有的** `module_pm_project:pm_task:query`（**不是** `update`） |
-| ⑤ | **不许新造权限码**：前端里出现的 `pm_task:*` 只能是 `query` / `create` / `update` / `delete` 四个 |
+| ⑤ | **不许新造权限码**：前端里出现的 `pm_task:*` 只能是 `query` / `create` / `update` / `delete` / `detail` 五个（`detail` 是**后端 detail 接口要的码**，见 issue #370 的查证） |
 | ⑥ | 共享脚手架 `useCrudColumns` 支持 `onDetail` / `detailPerm`（成对给才渲染 · 没权限就不渲染 · 「详情」在「编辑」左边） |
+| ⑦ | **看板**：渲染同一个 `TaskDetailDrawer` · 详情入口按 `…:query` 门控 · **用位移阈值区分「点」与「拖」** · **拖拽改状态的逻辑没丢** |
 
-浏览器里的真验收在 `frontend/src/components/pm/task/TaskDetailDrawer.test.tsx` 与
+浏览器里的真验收在 `frontend/src/components/pm/task/TaskDetailDrawer.test.tsx`、
+`frontend/src/components/pm/task/TaskBoard.test.tsx` 与
 `frontend/src/components/pm/task/TaskListView.test.tsx`（vitest 浏览器模式 ⇒ CI 的 `build` job 之外的
 测试 job 跑；`frontend/e2e/*.spec.ts` 那边只钉**页面级**的行为）。
 
