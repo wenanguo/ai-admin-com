@@ -160,6 +160,62 @@ export async function getProjectMembers(
   );
 }
 
+/**
+ * 添加项目成员的入参（后端 ProjectMemberAddSchema）。
+ *
+ * - `project_id` / `user_id` 必填；
+ * - `role_code` 是**线上码**（字典 `module_pm_project_role`），
+ *   后端默认 `member` —— 前端显式带上，别指望后端兜底。
+ */
+export type ProjectMemberAddParams = {
+  /** 项目 id */
+  project_id: number;
+  /** 用户 id（sys_user.id） */
+  user_id: number;
+  /** 角色线上码（字典 module_pm_project_role） */
+  role_code: string;
+};
+
+/** 移除项目成员的入参（后端 ProjectMemberRemoveSchema） */
+export type ProjectMemberRemoveParams = {
+  /** 项目 id */
+  project_id: number;
+  /** 用户 id */
+  user_id: number;
+};
+
+/**
+ * 添加项目成员。
+ *
+ * ⚠️ **路径是 `/member/add`（单数）**，与读列表的 `/members/{id}`（复数）**不是同一个**。
+ * ⇒ 两个路径都由 `PM_PROJECT_PREFIX` 拼出，别手写字面量。
+ */
+export async function addProjectMember(
+  params: ProjectMemberAddParams,
+): Promise<ApiResponse<ProjectMemberOut | null>> {
+  return request<ApiResponse<ProjectMemberOut | null>>(
+    `${PM_PROJECT_PREFIX}/member/add`,
+    {
+      method: 'POST',
+      data: params,
+    },
+  );
+}
+
+/**
+ * 移除项目成员（**软删**：被移除的人不在成员列表里，历史数据还在）。
+ *
+ * ⚠️ 路径是 `/member/remove`（单数）—— 同上，别与 `/members/{id}` 混。
+ */
+export async function removeProjectMember(
+  params: ProjectMemberRemoveParams,
+): Promise<ApiResponse<null>> {
+  return request<ApiResponse<null>>(`${PM_PROJECT_PREFIX}/member/remove`, {
+    method: 'POST',
+    data: params,
+  });
+}
+
 /** 创建项目 */
 export async function createProject(
   params: ProjectCreateParams,

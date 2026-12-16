@@ -11,14 +11,42 @@
  *
  * `getProjectMembers` 是**路径参数**接口（`/pm_project/pm_project/members/{id}`），
  * 返回的是**数组**（带 `user_info` 冗余），**不是**分页信封 ⇒ `res?.data ?? []`。
+ *
+ * ## 增删成员（issue #383）
+ *
+ * - **权限码**：`module_pm_project:pm_project:member:write`（**四段**）。
+ *   菜单里只有「项目成员新增」一个按钮节点 ⇒ **添加与移除共用这一条码**。
+ *   ⚠️ 门控口径 = **有该码才渲染按钮**（不是 disabled）：没码的角色看不到入口。
+ * - 写操作路径是 `/member/add` 与 `/member/remove`（**单数**），
+ *   与读列表的 `/members/{id}`（复数）**不是同一个**。
+ * - 成功后**重新拉成员列表**（不本地改数组 ⇒ 与后端一致）。
  */
-import { Table, type TableProps } from 'antd';
-import { useEffect, useState } from 'react';
+import { PlusOutlined } from '@ant-design/icons';
+import { useAccess } from '@umijs/max';
+import { Alert, Button, Popconfirm, Table, type TableProps } from 'antd';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DictTag } from '@/components/pm/DictTag';
+import MemberModalForm, {
+  DEFAULT_MEMBER_ROLE,
+  type MemberFormValues,
+} from '@/components/pm/project/MemberModalForm';
 import {
+  addProjectMember,
   getProjectMembers,
   type ProjectMemberOut,
+  removeProjectMember,
 } from '@/services/api/pm/project';
+import { readableErrorMessage } from '@/services/response';
+
+/**
+ * 成员增删的权限码（**四段**：模块:插件:实体:动作）。
+ *
+ * ⚠️ **别按三段式种** —— `frontend/README.md` 的 PM 菜单那节写着
+ * 「项目成员那条是四段：`module_pm_project:pm_project:member:write`」。
+ * 查证方式：登录后取线上 `GET /system/user/current/info` 的 `menus` 树，
+ * 「项目清单 → 项目成员新增」那个按钮级节点的 `permission` 就是它。
+ */
+export const MEMBER_WRITE_PERMISSION = 'module_pm_project:pm_project:member:write';
 
 /**
  * 成员页签。
@@ -28,9 +56,19 @@ import {
  * （`loading` 与「确实没有成员」天然区分得开：前者转圈，后者显示空状态。）
  */
 export function MembersTab({ projectId }: { projectId: number }) {
+  const access = useAccess();
+  /** 有没有成员增删的权限码（没有 ⇒ 两个入口都不渲染） */
+  const canWrite = access.hasPermission(MEMBER_WRITE_PERMISSION);
+
   const [members, setMembers] = useState<ProjectMemberOut[]>([]);
   /** 请求期间为 true ⇒ 表格转圈 */
   const [loading, setLoading] = useState(true);
+  /** 「添加成员」弹窗是否打开 */
+  const [addOpen, setAddOpen] = useState(false);
+  /** 移除失败的提示（显示在表格上方） */
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  /** 改它就重新拉成员列表（增删成功后 +1） */
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,7 +84,55 @@ export function MembersTab({ projectId }: { projectId: number }) {
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, reloadKey]);
+
+  /** 重新拉成员列表 */
+  const reload = useCallback(() => {
+    setReloadKey((key) => key + 1);
+  }, []);
+
+  /** 已在成员列表里的用户 id（候选下拉要剔掉他们） */
+  const memberUserIds = useMemo(
+    () =>
+      members
+        .map((member) => member.user_id)
+        .filter((id): id is number => id != null),
+    [members],
+  );
+
+  /**
+   * 添加成员。
+   *
+   * **失败要 throw** ⇒ 弹窗里会把错误显示出来并保持打开（不静默失败）。
+   */
+  const handleAdd = async (values: MemberFormValues): Promise<void> => {
+    if (values.user_id == null) {
+      throw new Error('请选择用户');
+    }
+    await addProjectMember({
+      project_id: projectId,
+      user_id: values.user_id,
+      role_code: values.role_code ?? DEFAULT_MEMBER_ROLE,
+    });
+    reload();
+  };
+
+  /** 移除成员（软删）—— 失败时给出可读提示，成员仍在列表里 */
+  const handleRemove = async (record: ProjectMemberOut): Promise<void> => {
+    if (record.user_id == null) return;
+    setRemoveError(null);
+    try {
+      await removeProjectMember({
+        project_id: projectId,
+        user_id: record.user_id,
+      });
+      reload();
+    } catch (error) {
+      setRemoveError(
+        readableErrorMessage(error, '移除成员失败，请稍后重试'),
+      );
+    }
+  };
 
   const columns: TableProps<ProjectMemberOut>['columns'] = [
     {
@@ -72,14 +158,66 @@ export function MembersTab({ projectId }: { projectId: number }) {
       render: (_, record) =>
         record.joined_at ? record.joined_at.replace('T', ' ') : '-',
     },
+    // ⚠️ **没有权限码就不渲染这一列**（口径：有码才渲染，不是 disabled）
+    ...(canWrite
+      ? [
+          {
+            title: '操作',
+            key: 'actions',
+            width: 100,
+            render: (_: unknown, record: ProjectMemberOut) => (
+              <Popconfirm
+                title="确认移除该成员?"
+                okText="移除"
+                cancelText="取消"
+                onConfirm={() => handleRemove(record)}
+              >
+                <Button type="link" size="small" danger>
+                  移除
+                </Button>
+              </Popconfirm>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
-    <Table<ProjectMemberOut>
-      rowKey="id"
-      columns={columns}
-      dataSource={members}
-      loading={loading}
-    />
+    <>
+      {canWrite ? (
+        <div className="mb-3 flex justify-end">
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setAddOpen(true)}
+          >
+            添加成员
+          </Button>
+        </div>
+      ) : null}
+      {removeError ? (
+        <Alert
+          type="error"
+          showIcon
+          title="移除成员失败"
+          description={removeError}
+          className="mb-3"
+        />
+      ) : null}
+      <Table<ProjectMemberOut>
+        rowKey="id"
+        columns={columns}
+        dataSource={members}
+        loading={loading}
+      />
+      {canWrite ? (
+        <MemberModalForm
+          open={addOpen}
+          onOpenChange={setAddOpen}
+          onSubmit={handleAdd}
+          memberUserIds={memberUserIds}
+        />
+      ) : null}
+    </>
   );
 }

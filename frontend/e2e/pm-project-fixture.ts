@@ -113,6 +113,26 @@ export const pmCurrentUserResponse = {
                 hidden: false,
                 children: null,
               },
+              {
+                /*
+                  「项目成员新增」按钮节点（issue #383）。
+
+                  ⚠️ **权限码是四段**：`module_pm_project:pm_project:member:write`
+                  —— 后端菜单里就这一个按钮节点 ⇒ **添加与移除共用它**。
+                  （查证：线上 `GET /system/user/current/info` 的 menus 树。）
+                */
+                id: 33,
+                parent_id: 3,
+                name: '项目成员新增',
+                type: 3,
+                order: 4,
+                route_path: '',
+                title: '项目成员新增',
+                permission: 'module_pm_project:pm_project:member:write',
+                status: 0,
+                hidden: false,
+                children: null,
+              },
             ],
           },
         ],

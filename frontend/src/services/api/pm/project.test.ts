@@ -1,11 +1,13 @@
 import { request } from '@umijs/max';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  addProjectMember,
   createProject,
   deleteProjects,
   getProjectDetail,
   getProjectMembers,
   listProjects,
+  removeProjectMember,
   updateProject,
 } from './project';
 
@@ -130,6 +132,28 @@ describe('pm project service', () => {
         due_date: '2026-12-31',
         visibility_code: 'private',
       },
+    });
+  });
+
+  it('adds a project member (role_code is the online code)', async () => {
+    await addProjectMember({
+      project_id: 7,
+      user_id: 3,
+      role_code: 'member',
+    });
+
+    expect(request).toHaveBeenCalledWith('/pm_project/pm_project/member/add', {
+      method: 'POST',
+      data: { project_id: 7, user_id: 3, role_code: 'member' },
+    });
+  });
+
+  it('removes a project member', async () => {
+    await removeProjectMember({ project_id: 7, user_id: 3 });
+
+    expect(request).toHaveBeenCalledWith('/pm_project/pm_project/member/remove', {
+      method: 'POST',
+      data: { project_id: 7, user_id: 3 },
     });
   });
 

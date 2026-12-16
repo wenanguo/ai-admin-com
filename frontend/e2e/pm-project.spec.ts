@@ -59,6 +59,8 @@ import {
 
 const PROJECT_DETAIL_URL = `**/api/v1${PM_PROJECT_PREFIX}/detail/1`;
 const PROJECT_MEMBERS_URL = `**/api/v1${PM_PROJECT_PREFIX}/members/1`;
+const PROJECT_MEMBER_ADD_URL = `**/api/v1${PM_PROJECT_PREFIX}/member/add**`;
+const PROJECT_MEMBER_REMOVE_URL = `**/api/v1${PM_PROJECT_PREFIX}/member/remove**`;
 const MILESTONE_LIST_URL = `**/api/v1${PM_MILESTONE_PREFIX}/list**`;
 const TASK_LIST_URL = `**/api/v1${PM_TASK_PREFIX}/list**`;
 const RISK_LIST_URL = `**/api/v1${PM_RISK_PREFIX}/list**`;
@@ -1320,5 +1322,193 @@ test.describe('项目列表的搜索与筛选工具栏', () => {
     await page.getByTestId('project-filter-reset').click();
 
     await expect(tableRows(page)).toHaveCount(3);
+  });
+});
+
+/**
+ * **项目详情页「成员」页签的添加 / 移除成员**（issue #383）。
+ *
+ * 钉的是**端到端的请求与表格刷新**：
+ * - 添加成员 ⇒ `POST /pm_project/pm_project/member/add`（带 project_id / user_id / role_code）
+ *   ⇒ 弹窗关闭 ⇒ **成员表重新拉取**并含新成员；
+ * - 移除成员 ⇒ `POST /pm_project/pm_project/member/remove`（带 project_id / user_id）
+ *   ⇒ 二次确认后该行**消失** ⇒ 表格刷新。
+ *
+ * ⚠️ **成员列表是「有状态的」**：add/remove 之后列表要真的变
+ *    ⇒ 才能证明前端是**重新拉取**的（而不是本地改数组）。
+ */
+test.describe('项目详情页 · 成员页签的添加/移除成员（issue #383）', () => {
+  /** 装好成员页签：登录态 + 菜单树(含 member:write 权限码) + 详情 + 成员列表 + 两个写接口 */
+  async function setupMemberWritePage(page: Page) {
+    const addRequests: { url: string; method: string; body: unknown }[] = [];
+    const removeRequests: { url: string; method: string; body: unknown }[] = [];
+
+    // 成员列表（可变）：初始只有张三
+    let members: unknown[] = [memberRow];
+
+    await setupProjectDetailPage(page, { members: [memberRow] });
+
+    /*
+      覆盖 members 路由（Playwright：**后注册的先匹配**）
+      ⇒ 列表随增删变化 ⇒ 表格刷新看得出来。
+    */
+    await page.route(PROJECT_MEMBERS_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(membersResponse(members)),
+      }),
+    );
+
+    await page.route(PROJECT_MEMBER_ADD_URL, (route) => {
+      const request = route.request();
+      const body = request.postDataJSON() as {
+        user_id: number;
+        role_code: string;
+      };
+      addRequests.push({
+        url: request.url(),
+        method: request.method(),
+        body,
+      });
+      members = [
+        ...members,
+        {
+          id: 42,
+          project_id: 1,
+          user_id: body.user_id,
+          role_code: body.role_code,
+          joined_at: '2026-12-16T10:00:00',
+          user_info: { id: body.user_id, username: 'lisi', name: '李四' },
+        },
+      ];
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(okResponse),
+      });
+    });
+
+    await page.route(PROJECT_MEMBER_REMOVE_URL, (route) => {
+      const request = route.request();
+      const body = request.postDataJSON() as { user_id: number };
+      removeRequests.push({
+        url: request.url(),
+        method: request.method(),
+        body,
+      });
+      members = members.filter(
+        (member) => (member as { user_id: number }).user_id !== body.user_id,
+      );
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(okResponse),
+      });
+    });
+
+    return { addRequests, removeRequests };
+  }
+
+  test('添加成员：远程搜索选人 → 提交 → 成员表刷新并含新成员', async ({
+    page,
+  }) => {
+    const { addRequests } = await setupMemberWritePage(page);
+
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
+    await page.getByRole('tab', { name: '成员' }).click();
+
+    // 有 member:write 权限码 ⇒ 「添加成员」按钮在
+    await page.getByRole('button', { name: '添加成员' }).click();
+    await expect(page.locator('.ant-modal')).toBeVisible();
+
+    // 角色默认「成员」（五档里的中间那档，提交的是线上码 member）
+    await expect(
+      modalFormItem(page, '角色').locator('.ant-select-content'),
+    ).toContainText('成员');
+
+    // 用户：远程搜索下拉（候选来自 listUsers）
+    await pickInModal(page, '用户', '李四');
+
+    await page.locator('.ant-modal-footer button.ant-btn-primary').click();
+
+    // 请求：POST member/add，带 project_id / user_id / role_code
+    await expect.poll(() => addRequests.length).toBe(1);
+    expect(addRequests[0].method).toBe('POST');
+    expect(addRequests[0].url).toContain(
+      `${PM_PROJECT_PREFIX}/member/add`,
+    );
+    expect(addRequests[0].body).toMatchObject({
+      project_id: 1,
+      user_id: 2,
+      role_code: 'member',
+    });
+
+    // 弹窗关闭 + 成员表重新拉取（张三 + 李四 两行）
+    await expect(page.locator('.ant-modal')).toBeHidden();
+    await expect(tableRows(page)).toHaveCount(2);
+    await expect(tableRows(page).nth(1)).toContainText('李四');
+    // 角色显示**中文标签**，不是线上码
+    await expect(tableRows(page).nth(1)).toContainText('成员');
+  });
+
+  test('移除成员：二次确认 → 该行消失并刷新', async ({ page }) => {
+    const { removeRequests } = await setupMemberWritePage(page);
+
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
+    await page.getByRole('tab', { name: '成员' }).click();
+
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('张三');
+
+    // 点「移除」⇒ 先弹二次确认
+    await page.getByRole('button', { name: '移除' }).first().click();
+    await expect(page.locator('.ant-popconfirm')).toBeVisible();
+
+    // 确认（Popconfirm 的主按钮用 class 定位：文案随 antd locale 变）
+    await page.locator('.ant-popconfirm-buttons .ant-btn-primary').click();
+
+    // 请求：POST member/remove，带 project_id / user_id
+    await expect.poll(() => removeRequests.length).toBe(1);
+    expect(removeRequests[0].method).toBe('POST');
+    expect(removeRequests[0].url).toContain(
+      `${PM_PROJECT_PREFIX}/member/remove`,
+    );
+    expect(removeRequests[0].body).toEqual({ project_id: 1, user_id: 1 });
+
+    // 该行消失（表格重新拉取 ⇒ 空了）
+    await expect(tableRows(page)).toHaveCount(0);
+  });
+
+  test('取消二次确认 ⇒ 不发请求、表格不动', async ({ page }) => {
+    const { removeRequests } = await setupMemberWritePage(page);
+
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
+    await page.getByRole('tab', { name: '成员' }).click();
+
+    await page.getByRole('button', { name: '移除' }).first().click();
+    await expect(page.locator('.ant-popconfirm')).toBeVisible();
+
+    // 取消（非主按钮）
+    await page
+      .locator('.ant-popconfirm-buttons .ant-btn:not(.ant-btn-primary)')
+      .click();
+
+    await page.waitForTimeout(500);
+    expect(removeRequests).toHaveLength(0);
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('张三');
   });
 });
