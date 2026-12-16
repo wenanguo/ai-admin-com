@@ -30,7 +30,7 @@ ai-admin-com/
 ├── docker/                  # 部署（本仓主线：前端静态一个容器）
 ├── docs/                    # 文档（现状 / 流程 / 排期 / 交接 / 归档）
 ├── scripts/                 # 辅助脚本（agent 工作流 · e2e 验收 · PM 巡检）
-├── .pi/                     # pi 宿主配置：prompts/（/pm、/dev 两个角色提示词）+ skills/（4 份技能）
+├── .pi/                     # pi 宿主配置：skills/（4 份技能）—— 旧的 prompts/ 已退役（issue #387）
 ├── .agents/                 # ★ 项目级技能正文（antd、pro-upgrade）—— 只有这一份
 ├── .claude/                 # 项目级技能的**指路存根**（给只扫 .claude/ 的宿主）
 ├── .github/                 # Issue/PR 模板 + CI workflows
@@ -79,7 +79,7 @@ ai-admin-com/
 | `backend/ai/src/plugins/pm/` | 🚫 **已删**（旧的 PM 业务插件） |
 | `backend/ai/src/core/routes/` | 🚫 **已删**（旧的 HTTP 层：会话 / SSE / 待确认 / 审计） |
 | `backend/ai/.pi/skills/` | ✅ **已挪到仓根** ⇒ [`../../.pi/skills/`](../../.pi/skills/)（`create-task` / `list-tasks` / `update-task` / `patch-task-status`）—— **业务能力 = 加一个 markdown** |
-| `backend/ai/.pi/prompts/` | ✅ 仓根 `.pi/prompts/{dev,pm}.md` 已是新版本（留在仓根） |
+| `backend/ai/.pi/prompts/` | 🚫 **已退役**（issue #387）—— 旧的 pi 流程提示词没了 ⇒ 流程提示词的事实源是 [`../flow/研发循环.md`](../flow/研发循环.md)；**技能仍在仓根 `.pi/skills/`** |
 | `backend/ai/prisma/` | ✅ **已挪到** [`../../backend/prisma-legacy/`](../../backend/prisma-legacy/)（7 张 AI 表**孤儿化**：不删不改） |
 | `backend/ai/dsh-plugin/` | ✅ **已挪到** [`../../scripts/agent/dsh-plugin/`](../../scripts/agent/dsh-plugin/)（派活器的 dsh 插件） |
 | `dsh/` | **独立项目**（自带 package.json / lock）—— DeepSeek Harness 运行时，issue 明确要求不动 |
@@ -136,10 +136,10 @@ git ls-files | awk -F/ 'NF==1' | sort   # 顶层**文件**
 ls -A | grep -v '^\.git$'               # 顶层**目录**（含未跟踪的本地目录）
 
 # ② 关键目录的内容（对照 §2~§6）
-ls docker .pi/prompts docs/pm scripts/agent scripts/e2e frontend/cloudflare-worker
+ls docker .pi/skills docs/flow docs/pm scripts/agent scripts/e2e frontend/cloudflare-worker
 
 # ③ 本文档点名的路径是否都还在（逐个验，缺一个就说明文档过期了）
-for p in frontend dsh docker .pi/prompts .pi/skills backend/prisma-legacy docs/pm docs/notes docs/legacy docs/archive \
+for p in frontend dsh docker .pi/skills docs/flow backend/prisma-legacy docs/pm docs/notes docs/legacy docs/archive \
          scripts/agent scripts/agent/dsh-plugin scripts/e2e frontend/cloudflare-worker; do
   [ -e "$p" ] && echo "✓ $p" || echo "✗ 缺失 $p"
 done

@@ -101,44 +101,42 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 `scripts/check-dsh-boundary.cjs` · `scripts/e2e/ai-subtraction-inventory.static.cjs` 等。
 ⇒ 派活器现在的守卫是 `node scripts/e2e/dispatch-dsh.static.cjs`。
 
-## PM 调度层（可选角色）
+## 研发循环：两个 Orca bot（★ 唯一流程）
 
-本仓除了「开发 agent」外，还有一个 **PM 调度角色**（人 ↔ PM ↔ GitHub ↔ 开发 agent）。
+**唯一事实源**：[`docs/flow/研发循环.md`](docs/flow/研发循环.md) —— 冲突时**以它为准**。
 
-**何时进入 PM 模式**：用户说「排期 / 里程碑 / 今天做什么 / 建个 issue / 现在到哪了」。
+本仓只有**一条**研发流程：**人 → 需求人员 → GitHub `ready` 队列 → 开发人员 → PR**。
 
-| 角色 | 干什么 | 不干什么 |
-| ---- | ------ | -------- |
-| **人** | 说需求 · 拍板排期 · review 高风险 PR | 手写 issue 正文（PM 写） |
-| **PM 调度 agent** | 沟通 · 拆需求 · 排版本/能力块 · 写 milestone + issue · 维护 `docs/pm/` · 抽查高风险 PR | ❌ 写产品代码 ❌ 合并 PR |
-| **开发 agent** | 领 issue · 设计/实现/自审 · 提 PR · 测试 · 合并 · 关 issue · 删分支 · **自动领下一条** | 决定排期 · 自造需求 |
+| 角色 | 形态 | 干什么 | 不干什么 |
+| ---- | ---- | ------ | -------- |
+| **人** | —— | 说需求 · 拍板排期 · review 高风险 PR | 手写 issue 正文（需求人员写） |
+| **需求人员** | Orca bot | 沟通澄清（superpowers `brainstorming`）· 拆需求 · 排版本/能力块 · 写 milestone + issue · 维护 `docs/pm/` · 抽查高风险 PR | ❌ 写产品代码 ❌ 合并 PR ❌ 自造需求 |
+| **开发人员** | Orca bot | 领 issue · 设计/实现/自审 · 提 PR · 测试 · 合并 · 关 issue · 删分支 · **自动领下一条** | 决定排期 · 自造需求 · 改别人的 PR |
 
-**开发 agent 的自动续做**：做完一条且收尾干净后，若 `ready` 队列里还有、依赖已满足、且**不是高风险四类**，
-就**直接领下一条继续干**（不用每次问人）。必停：高风险四类 / 队列空 / 超范围 / 卡住 / 本 milestone 做完。
-详见 `.pi/prompts/dev.md` §⑨。**人掌握「做什么」** ⇒ PM 往 `ready` 里放什么，它就能做什么。
-
-**判定规则**：说「领 #12 去做」⇒ **开发模式**（角色不变）；说「今天排什么」⇒ **PM 模式**。
-
-**PM 是唯一对外接口（2026-11-17 起）**：
-
-- **人只跟 PM 说需求** ⇒ PM 建 issue、**派活**给开发 agent（headless 子会话）、收结果、汇总给��。
-- 开发 agent **不再由人直接启动** ⇒ 人不需要「领 #xx 去做」；需要人拍板的事（高风险 PR、设计 review、需求变更）
-  由 **PM 去找人**。
-- 派活脚本：`node scripts/agent/dispatch.cjs --issue <号> [--no-merge]`；看进度 `--status`；收结果 `--collect`。
-
-**两个角色的命令**：
-
-| 角色 | 命令 | 干什么 |
-| ---- | ---- | ------ |
-| PM 调度 | `/pm` | 读排期 → 报状态 → 给候选 → 等拍板 → 建/改 milestone 与 issue |
-| 开发 agent | `/dev` | 领活 → 实现 → 测试 → PR → 合并 → 关 issue → 删分支 |
+**GitHub 的 `ready` 队列是唯一事实源**（人掌握「做什么」⇒ 需求人员往 `ready` 里放什么，开发人员就能做什么）。
+**触发** = Orca automation「开发循环：定时领活并开发」（**每 30 分钟**一轮）⇒ 人不需要起会话、不需要点命令、不需要派活。
 
 **领活**：`node scripts/agent/pick-next.cjs --claim`（挑 `ready` 里依赖已合并的那一条；`--issue <号>` 指定）。
 **状态看板**：`ready` = 可领 · `in-progress` = 在途 · `agent-task` = 给 agent 的活。
+**巡检**：`node scripts/pm/check-queue.cjs`（需求侧开单纪律）。
 
-**PM 模式的动作**：读 `docs/pm/README.md` → `docs/pm/roadmap.md` → `docs/pm/log.md` 末尾，
-查 GitHub 现状，报状态 + 给 3~5 条候选，**等用户拍板**后才建/改 milestone 与 issue。
-唤醒命令：`/pm`（pi 项目级 prompt 模板 `.pi/prompts/pm.md`）。
+**开发人员的自动续做**：做完一条且收尾干净后，若 `ready` 队列里还有、依赖已满足、且**不是高风险四类**，
+就**直接领下一条继续干**（不用每次问人）。必停：高风险四类 / 队列空 / 超范围 / 卡住 / 本 milestone 做完。
+详见 [`docs/flow/研发循环.md`](docs/flow/研发循环.md) §5。**人掌握「做什么」** ⇒ 需求人员往 `ready` 里放什么，它就能做什么。
+
+### 硬规矩（两个 bot 都适用）
+
+- ⛔ **不许动 `docs/pm/log.md`**（那是需求人员的账本 ⇒ 只增不改）
+- ⛔ **不许删既有测试**（要改就改，不许整块删掉别的 `describe`）
+- ⛔ **不许超出 issue「不做」栏的范围**（发现了写进 PR 正文的「范围外的发现」）
+- ⛔ **不直落 main**（一个 issue 一个分支 ⇒ 完工提 PR）
+
+### 旧链路的去处（⛔ 别再当主链路用）
+
+- ⚠️ **旧的 pi 斜杠命令（`/pm` / `/dev`）与 `.pi/prompts/` 已退役**（issue #387）
+  ⇒ 本仓**不再有第二套研发流程** ⇒ 流程只看 [`docs/flow/研发循环.md`](docs/flow/研发循环.md)。
+- ⚠️ **`scripts/agent/dispatch.cjs`（headless dsh 子代理）不再是主链路**
+  ⇒ 它保留为**「人工手动派一条 issue」的备用通道**（平时不动它）。
 
 ## agent 工作区隔离（worktree）
 

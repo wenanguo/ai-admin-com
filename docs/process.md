@@ -201,7 +201,11 @@ node scripts/agent/merge-pr.cjs 8 --yes --strategy merge
 | **需求人员**（Orca bot） | 沟通澄清（superpowers `brainstorming`）· 拆需求 · 排版本/能力块 · 写 milestone + issue · 维护 `docs/pm/` · 抽查高风险 PR | ❌ 写产品代码 ❌ 合并 PR ❌ 自造需求 |
 | **开发人员**（Orca bot） | 领 issue · 设计/计划 · 实现 · 自审 · 提 PR · 测试 · 合并 · 关 issue · 删分支 · 自动续做 | 决定排期 · 自造需求 |
 
-> 旧的「PM 调度 agent」概念（pi 项目里的 `/pm` 斜杠命令 + `.pi/prompts/pm.md`）**已退役**。
+> 旧的「PM 调度 agent」概念（pi 项目里的 `/pm` / `/dev` 斜杠命令 + `.pi/prompts/{pm,dev}.md`）**已退役**
+> （issue #387）⇒ 流程的唯一事实源是 [`docs/flow/研发循环.md`](flow/研发循环.md)。
+>
+> ⚠️ `scripts/agent/dispatch.cjs`（headless dsh 子代理）**不再主链路** ⇒
+> 它保留为**「人工手动派一条 issue」的备用通道**（不删）。
 
 ### 10.2 产物落在哪
 
