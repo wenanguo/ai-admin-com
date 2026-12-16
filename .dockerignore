@@ -54,13 +54,14 @@ node_modules
 
 # ──────────── 本条镜像用不到的目录（减小上下文）────────────
 #
-# ⚠️ **docs/ 不能排掉**：`frontend/src/pages/Welcome.tsx` 直接 import 了
-#    `docs/legacy/ant-design-pro/cheatsheet.en-US.md` / `...zh-CN.md`
-#    （utoopack 的 `*.md` loader）⇒ 排掉它 ⇒ 镜像里构建直接报
-#    "Module not found: Can't resolve '../../../docs/legacy/ant-design-pro/cheatsheet.en-US.md'"。
+# ⚠️ **docs/ 现在可以整目录排掉**（issue #396）：构建输入
+#    `frontend/src/pages/Welcome.tsx` import 的 `cheatsheet.*.md`
+#    已从 `docs/legacy/ant-design-pro/` 搬进 `frontend/src/pages/`
+#    ⇒ 镜像构建不再从 docs/ 取任何东西（utoopack 的 `*.md` loader 在 frontend/ 内解析）。
 # ⚠️ **backend/ 现在可以整目录排掉**（v2.0 · issue #238）：AI 服务已删 ⇒
 #    镜像不再从这儿取任何东西 ⇒ 连 AI 元数据表的冻结存档（issue #395 已删）
 #    也不该进构建上下文。
+docs/
 backend/
 frontend/cloudflare-worker/
 frontend/e2e/

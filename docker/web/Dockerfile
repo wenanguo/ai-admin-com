@@ -55,22 +55,20 @@ RUN cd frontend && npm ci --ignore-scripts --no-audit --no-fund
 # ② 源码层
 COPY frontend/ ./frontend/
 
-# ②b 仓库根的 docs/ 里有两个文件是**构建输入**：
-#     frontend/src/pages/Welcome.tsx 直接 import 了它们
-#     （import enUS from '../../../docs/legacy/ant-design-pro/cheatsheet.en-US.md'）
-#     ⇒ 不拷进来，构建会报 "Module not found: Can't resolve '../../../docs/legacy/ant-design-pro/cheatsheet.en-US.md'"。
-COPY docs/legacy/ant-design-pro/cheatsheet.en-US.md docs/legacy/ant-design-pro/cheatsheet.zh-CN.md ./docs/legacy/ant-design-pro/
+# ②b **构建输入（cheatsheet 的两个 markdown）现在在 `frontend/src/pages/` 里**
+#     （issue #396：原先在 `docs/legacy/ant-design-pro/`，已搬到它的唯一使用方旁边
+#      ⇒ 上面那行 `COPY frontend/ ./frontend/` 就把它们带进来了）
+#     ⇒ 镜像构建**不再需要 docs/ 的任何东西** ⇒ docs/ 可以整个排掉（见 .dockerignore）。
+#     ⚠️ utoopack 的 `*.md` loader（frontend/config/config.ts 的 utoopack.module.rules['*.md']）
+#        ⇒ `Welcome.tsx` 里 `import enUS from './cheatsheet.en-US.md'` 解析成字符串。
 
 # ②c **仓根的 package.json + package-lock.json 也要拷进来**（与本地构建同构）：
 #     utoopack 找「项目根」的规则（@utoo/pack 的 findRootDir）：
 #       从 cwd 往上找**最近的 lock 文件**，再往上找**还有 lock 文件的目录**，
 #       最顶层那个 lock 所在目录 = 项目根。
 #     本地：frontend/package-lock.json → 仓根还有 package-lock.json ⇒ 根 = **仓根**
-#           ⇒ `frontend/src/pages/Welcome.tsx` 里
-#             `import '../../../docs/legacy/ant-design-pro/cheatsheet.en-US.md'` 在根**之内** ⇒ 能解析。
-#     镜像（若不拷根 lock）：只找到 frontend/package-lock.json ⇒ 根 = frontend/
-#           ⇒ 那个 import 变成「跳出根目录」⇒
-#             utoopack 报 "Module not found: Can't resolve '../../../docs/legacy/ant-design-pro/cheatsheet.en-US.md'"。
+#           ⇒ 镜像里与本地是**同一个根** ⇒ 解析行为一致。
+#     镜像（若不拷根 lock）：只找到 frontend/package-lock.json ⇒ 根 = frontend/。
 #     ⇒ 把根的 lock 也拷进来 ⇒ 根 = /app ⇒ 与本地一致。
 COPY package.json package-lock.json ./
 
@@ -78,8 +76,8 @@ COPY package.json package-lock.json ./
 RUN cd frontend && npm rebuild esbuild
 
 # ③ 构建：产物在 frontend/dist（= UMI_OUTPUT_PATH=dist max build）
-#    先 ls 一下构建输入（docs/legacy/ant-design-pro/cheatsheet.*.md）⇒ 报 “Can't resolve” 时能一眼看出是不是文件没进镜像
-RUN cd frontend && ls -la ../docs config && npm run build
+#    先 ls 一下构建输入（frontend/src/pages/cheatsheet.*.md）⇒ 报 “Can't resolve” 时能一眼看出是不是文件没进镜像
+RUN cd frontend && ls -la config src/pages && npm run build
 
 # ─────────────────────────── 运行阶段 ───────────────────────────
 FROM nginx:${NGINX_VERSION}-alpine AS runtime
