@@ -51,12 +51,30 @@ vi.mock('./useBoardColumns', () => ({
     total: 1,
     truncated: false,
     moveTask: vi.fn(),
+    /** 任务 id → 标题（详情抽屉里显示父任务标题用 · issue #370） */
+    taskTitles: new Map([[31, '梳理需求清单']]),
   }),
 }));
 
 /** 字典（卡片上的优先级标签用）：空壳，不发请求 */
 vi.mock('@/components/pm/useDictOptions', () => ({
   useDictOptions: () => ({ options: [], loading: false }),
+}));
+
+/**
+ * 项目 / 里程碑的名字（**侧载**）—— 详情抽屉里要显示「所属项目 / 所属里程碑」
+ * （issue #370）⇒ 这里换成空壳，不发请求。
+ */
+vi.mock('@/components/pm/useProjectNames', () => ({
+  useProjectNames: () => ({
+    projectNames: new Map(),
+    milestoneNames: new Map(),
+  }),
+}));
+
+/** 详情抽屉的 service（issue #370：抽屉**打开时**不请求 detail 接口） */
+vi.mock('@/services/api/pm/task', () => ({
+  getTaskDetail: vi.fn(),
 }));
 
 import { TaskBoard } from './TaskBoard';
@@ -244,5 +262,138 @@ describe('任务看板视图 · 详情页的页签（issue #336）', () => {
       container.querySelector('.ant-pro-card'),
       '独立页的白卡被这次改动波及了',
     ).toBeTruthy();
+  });
+});
+
+/**
+ * **看板卡片的详情入口**（issue #370）。
+ *
+ * 钉死三件事：
+ * 1. **点卡片** ⇒ 打开详情抽屉（**复用现有的 `TaskDetailDrawer`** ⇒ 内容一致）；
+ * 2. **拖卡片** ⇒ **不**打开抽屉（拖拽是「改状态」，不是「看详情」）
+ *    ⇒ 这是本单最容易踩的坑：**点与拖**用的是同一套鼠标事件；
+ * 3. **没有 `…:query` 权限** ⇒ 点卡片**什么也不发生**（不弹抽屉）。
+ */
+describe('看板卡片的详情入口（issue #370）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  /** 抽屉是 portal 渲染的 ⇒ 要到整个 document 里找 */
+  function detailDrawer(): HTMLElement | null {
+    return document.querySelector<HTMLElement>(
+      '[data-testid="task-detail-drawer"]',
+    );
+  }
+
+  /** 在卡片上按一下（记位置） */
+  function pointerDown(
+    card: Element,
+    x: number,
+    y: number,
+  ): void {
+    card.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+  }
+
+  /** 在卡片上点一下（带位置） */
+  function clickAt(card: Element, x: number, y: number): void {
+    card.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }),
+    );
+  }
+
+  it('点卡片 ⇒ 打开详情抽屉（内容就是这张卡片的数据）', async () => {
+    const { container } = await renderBoard();
+
+    const card = container.querySelector('[data-task-id="31"]');
+    expect(card, '看板卡片没渲染出来').toBeTruthy();
+
+    // 「点」：按下与松手之间几乎没动（≤ 5px）
+    pointerDown(card as Element, 100, 100);
+    clickAt(card as Element, 102, 101);
+
+    await vi.waitFor(() => {
+      expect(detailDrawer(), '点卡片没打开详情抽屉').toBeTruthy();
+    });
+    expect(detailDrawer()?.textContent ?? '').toContain('梳理需求清单');
+  });
+
+  it('**拖**卡片 ⇒ **不**打开抽屉（拖拽是改状态，不是看详情）', async () => {
+    const { container } = await renderBoard();
+
+    const card = container.querySelector('[data-task-id="31"]');
+    expect(card).toBeTruthy();
+
+    // 「拖」：按下之后位移很大（> 5px）⇒ 那是拖，不是点
+    pointerDown(card as Element, 100, 100);
+    clickAt(card as Element, 300, 260);
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('[data-task-id="31"]')).toBeTruthy();
+    });
+    expect(
+      detailDrawer(),
+      '拖完松手就弹了抽屉 ⇒ 「拖拽改状态」被变成了「改状态 + 弹抽屉」',
+    ).toBeFalsy();
+  });
+
+  it('拖起来（dragstart）之后松手 ⇒ **不**打开抽屉（浏览器兜底路径）', async () => {
+    const { container } = await renderBoard();
+
+    const card = container.querySelector('[data-task-id="31"]');
+    expect(card).toBeTruthy();
+
+    pointerDown(card as Element, 100, 100);
+    card?.dispatchEvent(
+      new DragEvent('dragstart', {
+        bubbles: true,
+        clientX: 100,
+        clientY: 100,
+        dataTransfer: new DataTransfer(),
+      }),
+    );
+    // 拖拽结束时浏览器**可能**补一个 click ⇒ 也不能弹抽屉
+    clickAt(card as Element, 101, 101);
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('[data-task-id="31"]')).toBeTruthy();
+    });
+    expect(
+      detailDrawer(),
+      '拖拽结束后弹了抽屉 ⇒ 拖拽改状态被误伤',
+    ).toBeFalsy();
+  });
+
+  it('没有 `…:query` 权限 ⇒ 点卡片**什么也不发生**（不弹抽屉）', async () => {
+    // 只给 update（能拖、但不能读列表）—— 实际上看板本身也要 query
+    // ⇒ 这里模拟「连看板都读不了」的角色：什么权限都不给。
+    mocks.hasPermission.mockReturnValue(false);
+
+    const { container } = await renderBoard();
+
+    const card = container.querySelector('[data-task-id="31"]');
+    expect(card).toBeTruthy();
+
+    pointerDown(card as Element, 100, 100);
+    clickAt(card as Element, 101, 101);
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('[data-task-id="31"]')).toBeTruthy();
+    });
+    expect(
+      detailDrawer(),
+      '没权限却弹了抽屉 ⇒ 详情入口没按权限门控',
+    ).toBeFalsy();
   });
 });

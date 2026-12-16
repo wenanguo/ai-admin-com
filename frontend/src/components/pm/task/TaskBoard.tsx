@@ -3,9 +3,11 @@ import { useAccess } from '@umijs/max';
 import { Alert, Avatar, Card, Col, Empty, Row, Spin, theme } from 'antd';
 import dayjs from 'dayjs';
 import type React from 'react';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { DictTag } from '@/components/pm/DictTag';
+import { useProjectNames } from '@/components/pm/useProjectNames';
 import type { TaskOut } from '@/services/api/pm/task';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
 import type { TaskView } from './TaskViewSwitcher';
 import { TaskViewSwitcher } from './TaskViewSwitcher';
 import { type BoardStatus, useBoardColumns } from './useBoardColumns';
@@ -27,6 +29,15 @@ import { useContentHeight } from './useContentHeight';
  * 项目里没有装拖拽库,原生拖放够用,也不必为一个页面引一个依赖。
  * 拖拽**只改 status_code 一个维度**,写的是整对象 PUT,写失败卡片回原列 ——
  * 细节见 useBoardColumns。
+ *
+ * ## 点卡片 ⇒ 打开详情抽屉（issue #370）
+ *
+ * - **复用现有的 `TaskDetailDrawer`**（不新建）⇒ 与列表「详情」是同一个组件。
+ * - **数据源现成**：看板任务来自**侧载全量**（`useTaskDataset`）⇒ 同一个
+ *   `TaskOut` 形状 ⇒ **不需要新请求**。
+ * - 权限沿用 **`module_pm_project:pm_task:query`**（看板本身就要 query）。
+ * - ⚠️ **点击与拖拽要分开判定**：卡片**可拖拽**（改状态）⇒ 用**位移阈值**
+ *   区分「点」与「拖」⇒ **拖完松手不许弹抽屉**。
  */
 
 /** 今天(本地日期,YYYY-MM-DD) */
@@ -73,6 +84,18 @@ const BODY_STYLE: React.CSSProperties = {
   overflow: 'auto',
 };
 
+/**
+ * **指针位移超过这个值（px）就算「拖」而不是「点」**（issue #370）。
+ *
+ * ⚠️ 看板卡片**可拖拽**（拖到别的列改状态）⇒ 「点一下」与「拖一下」
+ *    用的是同一套鼠标事件 ⇒ 必须**分开判定**，否则**拖完松手就弹抽屉**
+ *    （把「改状态」变成「改状态 + 弹一个抽屉」⇒ 误伤）。
+ *
+ * ⇒ 5px：比浏览器自己判「拖拽」的阈值小 ⇒ 轻微抖动仍算「点」，
+ *   而真正的拖动（跨列 ⇒ 至少几十像素）一定超阈值。
+ */
+const DRAG_MOVE_THRESHOLD = 5;
+
 /** 看板卡片:标题 + 优先级标签 + 负责人 + 估时 + 截止日(逾期标红) */
 function TaskCard({
   task,
@@ -80,6 +103,7 @@ function TaskCard({
   dragging,
   onDragStart,
   onDragEnd,
+  onOpenDetail,
 }: {
   task: TaskOut;
   /** 能不能拖(没有 update 权限就不给拖) */
@@ -88,19 +112,62 @@ function TaskCard({
   dragging: boolean;
   onDragStart: (task: TaskOut, event: React.DragEvent<HTMLDivElement>) => void;
   onDragEnd: () => void;
+  /** 点卡片 ⇒ 打开详情抽屉（没权限就**不传** ⇒ 点了什么也不发生） */
+  onOpenDetail?: (task: TaskOut) => void;
 }) {
   const { token } = theme.useToken();
   const assignee = task.assignee_by?.name ?? null;
   const overdue = isOverdue(task.due_date);
 
+  /** 按下时的位置（用来把「点」与「拖」分开判定） */
+  const pointerOrigin = useRef<{ x: number; y: number } | null>(null);
+  /** 这一下是不是「拖」起来的（浏览器多半根本不会在拖完后派发 click ⇒ 这是兜底） */
+  const draggedRef = useRef(false);
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    pointerOrigin.current = { x: event.clientX, y: event.clientY };
+    draggedRef.current = false;
+  };
+
+  const handleDragStart = (event: React.DragEvent<HTMLDivElement>) => {
+    draggedRef.current = true;
+    onDragStart(task, event);
+  };
+
+  /**
+   * 点卡片 ⇒ 打开详情抽屉。
+   *
+   * ⚠️ **只有「点」才开抽屉**：
+   *    - 拖过（`draggedRef`）⇒ 不开；
+   *    - 按下到松手的**位移超阈值** ⇒ 不开（那是拖，不是点）。
+   */
+  const handleClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const origin = pointerOrigin.current;
+    pointerOrigin.current = null;
+    if (draggedRef.current) return;
+    if (origin) {
+      const dx = Math.abs(event.clientX - origin.x);
+      const dy = Math.abs(event.clientY - origin.y);
+      if (dx > DRAG_MOVE_THRESHOLD || dy > DRAG_MOVE_THRESHOLD) return;
+    }
+    onOpenDetail?.(task);
+  };
+
   return (
     <Card
       size="small"
       draggable={draggable}
-      onDragStart={(event) => onDragStart(task, event)}
+      onDragStart={handleDragStart}
       onDragEnd={onDragEnd}
+      onPointerDown={handlePointerDown}
+      onClick={handleClick}
+      hoverable={Boolean(onOpenDetail)}
       data-task-id={task.id}
-      className={dragging ? 'opacity-50' : undefined}
+      className={
+        [dragging ? 'opacity-50' : '', onOpenDetail ? 'cursor-pointer' : '']
+          .filter(Boolean)
+          .join(' ') || undefined
+      }
     >
       <div className="flex flex-col gap-2">
         <div className="font-medium">{task.title ?? '-'}</div>
@@ -175,9 +242,18 @@ export function TaskBoard({
   embedded,
 }: TaskBoardProps): React.ReactElement {
   const access = useAccess();
-  const { columns, loading, total, truncated, moveTask } = useBoardColumns({
-    projectId,
-  });
+  const { columns, loading, total, truncated, moveTask, taskTitles } =
+    useBoardColumns({
+      projectId,
+    });
+
+  /**
+   * 项目 / 里程碑的名字（**侧载**）—— 详情抽屉里要显示「所属项目 / 所属里程碑」。
+   *
+   * ⚠️ 与列表视图**同一口径**（那边也是 `useProjectNames`）
+   *    ⇒ 同一个抽屉在两个视图里显示的东西**一致**。
+   */
+  const { projectNames, milestoneNames } = useProjectNames();
 
   /**
    * 看板高度 = 内容区的可用高度（与列表/甘特同一口径）。
@@ -190,6 +266,32 @@ export function TaskBoard({
 
   // 拖拽要 update 权限
   const canDrag = access.hasPermission('module_pm_project:pm_task:update');
+
+  /**
+   * **详情入口的权限**（issue #370）。
+   *
+   * ⚠️ 沿用**已有的** `module_pm_project:pm_task:query`
+   *    （详情是**只读**入口 ⇒ 看板本身就要 query）
+   *    ⇒ **不新造权限码**。
+   */
+  const canOpenDetail = access.hasPermission('module_pm_project:pm_task:query');
+
+  /**
+   * **详情抽屉的状态**（issue #370）。
+   *
+   * ⚠️ **只存卡片数据**（`TaskOut`）⇒ 抽屉**打开时不请求** detail 接口
+   *    （与列表「详情」同一口径，见 ./TaskDetailDrawer）。
+   * ⚠️ `undefined` = 抽屉关着 ⇒ 不用额外的 open 布尔。
+   */
+  const [detailRecord, setDetailRecord] = useState<TaskOut | undefined>(
+    undefined,
+  );
+  const openDetail = useCallback((record: TaskOut) => {
+    setDetailRecord(record);
+  }, []);
+  const closeDetail = useCallback(() => {
+    setDetailRecord(undefined);
+  }, []);
 
   /**
    * 正在被拖的卡片 id。
@@ -297,6 +399,8 @@ export function TaskBoard({
                         dragging={draggingId === task.id}
                         onDragStart={handleDragStart}
                         onDragEnd={handleDragEnd}
+                        // ⚠️ **没权限就不给回调** ⇒ 点卡片什么也不会发生
+                        onOpenDetail={canOpenDetail ? openDetail : undefined}
                       />
                     ))
                   )}
@@ -334,59 +438,85 @@ export function TaskBoard({
 
     ⚠️ **独立页（`/pm/task`）不传 `embedded`** ⇒ 保持现状（仍有白卡）。
   */
+
+  /**
+   * **详情抽屉**（issue #370）—— 与列表「详情」**同一个组件** ⇒ 内容一致。
+   *
+   * ⚠️ **没 `…:query` 权限 ⇒ 连抽屉都不渲染**（「缺一不渲染」口径）。
+   */
+  const detailDrawer = canOpenDetail ? (
+    <TaskDetailDrawer
+      open={detailRecord != null}
+      record={detailRecord}
+      onClose={closeDetail}
+      projectNames={projectNames}
+      milestoneNames={milestoneNames}
+      taskTitles={taskTitles}
+    />
+  ) : null;
+
   if (embedded) {
     return (
-      <div
-        ref={boardRef}
-        data-testid="task-view-container"
-        style={{ height: boardHeight }}
-        className="flex flex-col gap-4"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <span data-testid="task-view-title" className="text-base font-semibold">
-            任务管理
-          </span>
-          <TaskViewSwitcher value={view} onChange={onViewChange} />
+      <>
+        <div
+          ref={boardRef}
+          data-testid="task-view-container"
+          style={{ height: boardHeight }}
+          className="flex flex-col gap-4"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <span
+              data-testid="task-view-title"
+              className="text-base font-semibold"
+            >
+              任务管理
+            </span>
+            <TaskViewSwitcher value={view} onChange={onViewChange} />
+          </div>
+          <div style={BODY_STYLE}>{body}</div>
         </div>
-        <div style={BODY_STYLE}>{body}</div>
-      </div>
+        {detailDrawer}
+      </>
     );
   }
 
   return (
-    <ProCard
-      /*
-        ⚠️ **白底与标题都来自 `ProCard`**（issue #277）——
-        列表视图的白底是 **ProTable 内部那个 `ProCard`**
-        ⇒ ⇒ 看板用**同一个组件**包一层 ⇒ 圆角 / 内边距 / 底色**完全同款**
-        ⇒ ⇒ **不手写 `bg-white` / `rounded` 去「模仿」白底**（那是长得像，不是同款）。
+    <>
+      <ProCard
+        /*
+          ⚠️ **白底与标题都来自 `ProCard`**（issue #277）——
+          列表视图的白底是 **ProTable 内部那个 `ProCard`**
+          ⇒ ⇒ 看板用**同一个组件**包一层 ⇒ 圆角 / 内边距 / 底色**完全同款**
+          ⇒ ⇒ **不手写 `bg-white` / `rounded` 去「模仿」白底**（那是长得像，不是同款）。
 
-        ⚠️ **`variant="borderless"`**：列表视图那张卡也是 borderless
-        （ProTable 的 `cardBordered` 没设 ⇒ `variant` 走 borderless 分支）
-        ⇒ ⇒ 两边**边框一致**（都没有边框，只有白底 + 圆角）。
+          ⚠️ **`variant="borderless"`**：列表视图那张卡也是 borderless
+          （ProTable 的 `cardBordered` 没设 ⇒ `variant` 走 borderless 分支）
+          ⇒ ⇒ 两边**边框一致**（都没有边框，只有白底 + 圆角）。
 
-        ⚠️ **标题走 `ProCard` 的 `title`**（issue #277 的决策点 ①）：
-        标题与白底**同一个组件提供** ⇒ 一处来源 ⇒ 三个视图都有「任务管理」。
-      */
-      ref={boardRef}
-      variant="borderless"
-      data-testid="task-view-card"
-      title={<span data-testid="task-view-title">任务管理</span>}
-      /*
-        ⚠️ **视图切换器在卡片的标题行右侧**（issue #282）：
-        切换器从工作台挪下来后，**每个视图都得有一个**
-        ⇒ 看板/甘特不过 ProTable ⇒ 没有工具栏行 ⇒ 落在 `ProCard` 的
-        **`extra`**（= 标题行右侧 ⇒ 同一行、靠右）
-        ⇒ 否则切到看板/甘特就**回不来**了。
+          ⚠️ **标题走 `ProCard` 的 `title`**（issue #277 的决策点 ①）：
+          标题与白底**同一个组件提供** ⇒ 一处来源 ⇒ 三个视图都有「任务管理」。
+        */
+        ref={boardRef}
+        variant="borderless"
+        data-testid="task-view-card"
+        title={<span data-testid="task-view-title">任务管理</span>}
+        /*
+          ⚠️ **视图切换器在卡片的标题行右侧**（issue #282）：
+          切换器从工作台挪下来后，**每个视图都得有一个**
+          ⇒ 看板/甘特不过 ProTable ⇒ 没有工具栏行 ⇒ 落在 `ProCard` 的
+          **`extra`**（= 标题行右侧 ⇒ 同一行、靠右）
+          ⇒ 否则切到看板/甘特就**回不来**了。
 
-        ⚠️ `ProCard` **原生支持 `extra`**（`card/typing.d.ts` 的 `extra?: React.ReactNode`）
-        ⇒ 不用自己画一行。
-      */
-      extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
-      style={{ height: boardHeight }}
-      styles={{ body: BODY_STYLE }}
-    >
-      {body}
-    </ProCard>
+          ⚠️ `ProCard` **原生支持 `extra`**（`card/typing.d.ts` 的 `extra?: React.ReactNode`）
+          ⇒ 不用自己画一行。
+        */
+        extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
+        style={{ height: boardHeight }}
+        styles={{ body: BODY_STYLE }}
+      >
+        {body}
+      </ProCard>
+      {detailDrawer}
+    </>
   );
 }

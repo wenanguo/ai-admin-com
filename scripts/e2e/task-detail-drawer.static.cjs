@@ -1,21 +1,24 @@
 /**
- * 任务详情抽屉（**只读** · issue #359）的**结构断言** —— **静态断言**
+ * 任务详情抽屉（**只读** · issue #359 · 二轮 #370）的**结构断言** —— **静态断言**
  * （不装任何东西、不联网、不需要浏览器）。
  *
  * ## 为什么要有它
  *
  * 这一单的四条验收标准都是**「不许回退」**的，而且**回退了也不会有编译错误**：
  *
- * 1. **不许请求 detail 接口** —— 抽屉的数据来自**列表行**（`TaskOut`）
- *    ⇒ 一旦有人改成 `getTaskDetail(...)` ⇒ 抽屉就**另要一个 `…:detail` 权限**
+ * 1. **打开抽屉时不许请求 detail 接口** —— 数据来自**列表行 / 看板卡片**（`TaskOut`）
+ *    ⇒ 一旦有人在**挂载时**就改成 `getTaskDetail(...)` ⇒ 抽屉就**另要一个 `…:detail` 权限**
  *    ⇒ 「有 `…:update` 没 `…:detail` 的角色」会打开一个「加载任务详情失败」的废抽屉
  *    （这正是编辑弹窗早就改掉的那个坑，见 `TaskModalForm.tsx` 的注释）；
+ *    ⚠️ **issue #370 起**：抽屉里**多了一个「刷新」按钮**，它**确实**调 detail 接口
+ *    ⇒ 但**只许**在那个按钮的点击回调里调（见下面①的断言）；
  * 2. **不许变成第二个编辑弹窗** —— 抽屉里一个可编辑控件都不能有
  *    ⇒ 悄悄塞一个 `Input` 进去不会有任何报错 ⇒ 只能靠断言钉；
- * 3. **不许新造权限码** —— 用**已有的** `module_pm_project:pm_task:query`
- *    ⇒ 新造一个 `…:detail` ⇒ 没人有这个码 ⇒ 入口永远点不开；
- * 4. **顶部必须标注「数据来自列表快照」** —— 数据不是最新的（不请求 detail 的代价）
- *    ⇒ 不标注就是**静默给旧数据**。
+ * 3. **不许新造权限码** —— 只许用**后端已有的**那些
+ *    ⇒ 抽屉的「详情」入口用 `query`（只读 ⇒ 不需要 update）
+ *    ⇒ 「刷新」按钮用 `…:detail`（**后端 detail 接口要的就是它** —— issue #370）；
+ * 4. **顶部必须标注「数据来自列表快照」** —— 数据不是最新的（打开时不请求 detail 的代价）
+ *    ⇒ 不标注就是**静默给旧数据**；刷新过之后改成「已按最新数据刷新」。
  *
  * ## 断言的都是**结构**，不是**长相**
  *
@@ -36,19 +39,26 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const FILES = {
   drawer: 'frontend/src/components/pm/task/TaskDetailDrawer.tsx',
   list: 'frontend/src/components/pm/task/TaskListView.tsx',
+  board: 'frontend/src/components/pm/task/TaskBoard.tsx',
   crud: 'frontend/src/components/CrudTable/index.tsx',
   service: 'frontend/src/services/api/pm/task.ts',
   modal: 'frontend/src/components/pm/task/TaskModalForm.tsx',
 };
 
 /**
- * 前端里**允许存在**的任务权限码（issue #359：**不许新造**）。
+ * 前端里**允许存在**的任务权限码（**不许新造**）。
  *
- * ⚠️ 这四个是**后端已有的**（query / create / update / delete）
- *    ⇒ 抽屉的「详情」入口用 `query`（只读 ⇒ 不需要 update）
- *    ⇒ **不新增** `…:detail`（没人有这个码 ⇒ 入口永远点不开）。
+ * ⚠️ `query / create / update / delete` 是**后端已有的**
+ *    ⇒ 抽屉的「详情」入口用 `query`（只读 ⇒ 不需要 update）。
+ * ⚠️ `detail` 也是**后端已有的**（issue #370 查证）：
+ *    AiAdmin 后端 `app/plugin/module_pm_project/pm_task/controller.py` 里
+ *    `GET /pm_project/pm_task/detail/{id}` 挂的就是
+ *    `AuthPermission(["module_pm_project:pm_task:detail"])`；
+ *    并且代码生成器（`module_generator/gencode/service.py`）给每个模块都建了
+ *    一条 `…:detail` 的按钮菜单 ⇒ 这个码**存在且可授予**。
+ *    ⇒ 「刷新」按钮按它门控 ⇒ **没码 ⇒ 按钮不出现**（降级安全）。
  */
-const ALLOWED_TASK_PERMS = ['query', 'create', 'update', 'delete'];
+const ALLOWED_TASK_PERMS = ['query', 'create', 'update', 'delete', 'detail'];
 
 /**
  * 抽屉里**不许出现**的可编辑控件（issue #359：它不是第二个编辑弹窗）。
@@ -149,8 +159,8 @@ function listSourceFiles(dir) {
   return out;
 }
 
-// ───────────────────── ① 抽屉组件：只读 · 不请求 detail · 标注快照 ─────────────────────
-console.log('① 抽屉组件：用 antd 的 Drawer · 只读 · 不请求 detail · 顶部标着「数据来自列表快照」');
+// ───────────────────── ① 抽屉组件：只读 · 打开时不请求 detail · 标注快照 ─────────────────────
+console.log('① 抽屉组件：用 antd 的 Drawer · 只读 · 打开时不请求 detail · 顶部标着「数据来自列表快照」');
 {
   const source = stripComments(read(FILES.drawer));
 
@@ -164,15 +174,46 @@ console.log('① 抽屉组件：用 antd 的 Drawer · 只读 · 不请求 detai
     /\bDescriptions\b/.test(source),
     '抽屉里没有 Descriptions ⇒ 内容不知道怎么渲染的',
   );
+  /*
+    ⚠️ **issue #370**：抽屉里**多了一个「刷新」按钮**（它**确实**调 detail 接口）
+    ⇒ 这条断言从「一个都不许有」改成「**只许在刷新按钮的回调里**有」。
+    ⇒ 「打开抽屉时不请求 detail」这条不变（那是 #359 的口径）。
+  */
+  const detailCalls = source.match(/getTaskDetail\s*\(/g) ?? [];
   check(
-    'TaskDetailDrawer：**不请求** detail 接口（数据来自列表行）',
-    !source.includes('getTaskDetail'),
-    '抽屉里调了 getTaskDetail ⇒ 另要一个 `…:detail` 权限 ⇒ 没这个权限的角色会看到废抽屉',
+    'TaskDetailDrawer：detail 接口**只调一次**（不许在挂载时偷偷调）',
+    detailCalls.length === 1,
+    `抽屉里调了 ${detailCalls.length} 次 getTaskDetail ⇒ 打开抽屉就可能要 ` +
+      '`…:detail` 权限 ⇒ 没这个权限的角色会看到废抽屉',
+  );
+  check(
+    'TaskDetailDrawer：detail 接口**只在「刷新」按钮的回调里**调',
+    /const handleRefresh = useCallback\([\s\S]*?getTaskDetail\s*\(/.test(source) &&
+      /onClick=\{handleRefresh\}/.test(source),
+    'getTaskDetail 不在「刷新」按钮的点击回调里 ⇒ 它被挪到了别处（多半是挂载时）',
+  );
+  check(
+    'TaskDetailDrawer：「刷新」按钮按 `module_pm_project:pm_task:detail` 门控',
+    source.includes("'module_pm_project:pm_task:detail'") &&
+      /access\.hasPermission\(/.test(source),
+    '「刷新」按钮没按 `…:detail` 权限门控 ⇒ 没这个权限的角色点了就报错',
   );
   check(
     'TaskDetailDrawer：顶部标注「数据来自列表快照」',
     source.includes('数据来自列表快照'),
     '没标 ⇒ 静默给旧数据（用户以为是最新）',
+  );
+  check(
+    'TaskDetailDrawer：刷新成功后标注「已按最新数据刷新」',
+    source.includes('已按最新数据刷新'),
+    '刷新完还是标着「数据来自列表快照」⇒ 用户不知道数据已经是最新的',
+  );
+  check(
+    'TaskDetailDrawer：刷新失败有**错误提示**（抽屉其余内容仍可看）',
+    source.includes('刷新失败') &&
+      /type="error"/.test(source) &&
+      source.includes('task-detail-refresh-error'),
+    '刷新失败没有错误提示 ⇒ 用户只看到「点了没反应」',
   );
   check(
     'TaskDetailDrawer：类型 / 状态 / 优先级复用现有的 DictTag',
@@ -263,8 +304,8 @@ console.log('③ 入口：任务列表操作列有「详情」· 权限码是已
   );
 }
 
-// ───────────────────── ④ 权限码：不许新造 ─────────────────────
-console.log('④ 权限码：前端里**不许**出现新的 `pm_task:*`（不许新造 `…:detail`）');
+// ───────────────────── ④ 权限码：只许后端已有的 ─────────────────────
+console.log('④ 权限码：前端里只许出现**后端已有**的 `pm_task:*`（`…:detail` 是后端 detail 接口要的码）');
 {
   const seen = new Map();
   for (const file of listSourceFiles('frontend/src')) {
@@ -308,6 +349,46 @@ console.log('⑤ 共享脚手架：操作列支持「详情」入口（在「编
     'useCrudColumns：「详情」按钮按权限码门控（没权限就不渲染）',
     /access\.hasPermission\(detailPermission\)/.test(crud),
     '「详情」没有权限门控 ⇒ 谁都能看到入口',
+  );
+}
+
+// ───────────────────── ⑥ 看板的详情入口（issue #370）─────────────────────
+console.log('⑥ 看板：点卡片能打开详情抽屉 · 拖拽不误触发 · 权限用已有的 `…:query`');
+{
+  const board = stripComments(read(FILES.board));
+
+  check(
+    'TaskBoard：渲染了 <TaskDetailDrawer（复用现有的抽屉，不新建）',
+    board.includes('<TaskDetailDrawer'),
+    '看板没有挂详情抽屉 ⇒ 点卡片什么都不会发生',
+  );
+  check(
+    'TaskBoard：详情入口的权限码是 `module_pm_project:pm_task:query`',
+    /canOpenDetail = access\.hasPermission\('module_pm_project:pm_task:query'\)/.test(
+      board,
+    ),
+    '看板的详情入口没用 query ⇒ 权限口径与列表不一致',
+  );
+  check(
+    'TaskBoard：详情入口**按权限门控**（没权限就不给回调 ⇒ 点卡片什么也不发生）',
+    /onOpenDetail=\{canOpenDetail \? openDetail : undefined\}/.test(board),
+    '看板的详情入口没按权限门控 ⇒ 只读角色也会被弹抽屉',
+  );
+  /*
+    ⚠️ **点击 vs 拖拽**：看板卡片**可拖拽**（拖到别的列改状态）
+    ⇒ 必须**分开判定**，否则**拖完松手就弹抽屉**。
+  */
+  check(
+    'TaskBoard：用**位移阈值**区分「点」与「拖」（点开详情，拖拽不弹）',
+    /DRAG_MOVE_THRESHOLD/.test(board) &&
+      /onPointerDown/.test(board) &&
+      /onClick/.test(board),
+    '看板没有区分「点」与「拖」⇒ 拖完松手会误弹详情抽屉',
+  );
+  check(
+    'TaskBoard：**拖拽改状态的逻辑还在**（dragstart / dragend / drop 都没丢）',
+    /onDragStart/.test(board) && /onDragEnd/.test(board) && /onDrop/.test(board),
+    '看板的拖拽事件不见了 ⇒ 拖拽改状态被这次改动弄坏了',
   );
 }
 
