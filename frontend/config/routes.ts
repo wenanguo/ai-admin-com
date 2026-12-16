@@ -499,12 +499,6 @@ export default [
     ],
   },
   {
-    path: '/chatbot',
-    name: 'chatbot',
-    icon: 'robot',
-    component: './chatbot',
-  },
-  {
     /*
      * 根路径 ⇒ **默认首页**（`/app/home`）。
      *

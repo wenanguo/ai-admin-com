@@ -11,9 +11,6 @@ ai-admin-com/
 │   ├── config/               路由（config/routes.ts）、代理（config/proxy.ts）
 │   ├── e2e/                  Playwright 端到端
 │   └── package.json
-│
-└── backend/
-    └── prisma-legacy/        已删 AI 服务的 Prisma schema（**冻结存档** · 不接任何命令）
 ```
 
 ---

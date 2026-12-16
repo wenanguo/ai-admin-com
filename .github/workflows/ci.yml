@@ -152,7 +152,8 @@ jobs:
   # ⇒ 保留的 job：agent 脚本测试 / Node 版本基线 / workflow 结构守卫 / 前端 lint·tsc·build。
   #
   # ⚠️ **「Skill 文件系统」那套（`.pi/skills/**`）仍然保留** ⇒
-  #    技能资产挪到了**仓根 `.pi/skills/`**（与 `backend/prisma-legacy/` 同批迁移）。
+  #    技能资产挪到了**仓根 `.pi/skills/`**（与 AI 残留 `backend/prisma-legacy/` 同批迁移；
+  #    ⚠️ **v2.26 · issue #395**：那个 AI 残留目录**已整个删掉** ⇒ `backend/` 也不存在了）。
   #    ⚠️ **issue #387**：仓根 `.pi/prompts/`（旧的 pi 流程提示词）**已退役**
   #       ⇒ 流程提示词的事实源是 **`docs/flow/研发循环.md`**；
   #       `.pi/skills/`（技能资产）**保留**。

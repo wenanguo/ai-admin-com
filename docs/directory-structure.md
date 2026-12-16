@@ -26,7 +26,6 @@
 ai-admin-com/
 ├── frontend/                # ★ 前端（Umi Max 4 + React 19 + antd 6）
 ├── dsh/                     # ★ 独立项目：DeepSeek Harness 运行时（自带 package.json / lock）
-├── backend/prisma-legacy/   # ★ 归档的 AI 元数据表（7 张表孤儿化：不删不改）
 ├── docker/                  # 部署（本仓主线：前端静态一个容器）
 ├── docs/                    # 文档（现状 / 流程 / 排期 / 交接 / 归档）
 ├── scripts/                 # 辅助脚本（agent 工作流 · e2e 验收 · PM 巡检）
@@ -80,7 +79,7 @@ ai-admin-com/
 | `backend/ai/src/core/routes/` | 🚫 **已删**（旧的 HTTP 层：会话 / SSE / 待确认 / 审计） |
 | `backend/ai/.pi/skills/` | ✅ **已挪到仓根** ⇒ [`../../.pi/skills/`](../../.pi/skills/)（`create-task` / `list-tasks` / `update-task` / `patch-task-status`）—— **业务能力 = 加一个 markdown** |
 | `backend/ai/.pi/prompts/` | 🚫 **已退役**（issue #387）—— 旧的 pi 流程提示词没了 ⇒ 流程提示词的事实源是 [`../flow/研发循环.md`](../flow/研发循环.md)；**技能仍在仓根 `.pi/skills/`** |
-| `backend/ai/prisma/` | ✅ **已挪到** [`../../backend/prisma-legacy/`](../../backend/prisma-legacy/)（7 张 AI 表**孤儿化**：不删不改） |
+| `backend/ai/prisma/` | 🚫 **已删**（v2.26 · issue #395）—— 原来挪到 `backend/prisma-legacy/` 的 AI 元数据表冻结存档**一并删掉**（备份在 tag `ai-legacy-v1.5`） |
 | `backend/ai/dsh-plugin/` | ✅ **已挪到** [`../../scripts/agent/dsh-plugin/`](../../scripts/agent/dsh-plugin/)（派活器的 dsh 插件） |
 | `dsh/` | **独立项目**（自带 package.json / lock）—— DeepSeek Harness 运行时，issue 明确要求不动 |
 | `scripts/agent/` | 派活器（`dispatch.cjs` / `pick-next.cjs` / `merge-pr.cjs` / `worktree.cjs`）+ `lib/dsh-dispatch.cjs`（找 dsh 二进制、读 `.env`、指定插件路径） |
@@ -139,7 +138,7 @@ ls -A | grep -v '^\.git$'               # 顶层**目录**（含未跟踪的本�
 ls docker .pi/skills docs/flow docs/pm scripts/agent scripts/e2e frontend/cloudflare-worker
 
 # ③ 本文档点名的路径是否都还在（逐个验，缺一个就说明文档过期了）
-for p in frontend dsh docker .pi/skills docs/flow backend/prisma-legacy docs/pm docs/notes docs/legacy docs/archive \
+for p in frontend dsh docker .pi/skills docs/flow docs/pm docs/notes docs/legacy docs/archive \
          scripts/agent scripts/agent/dsh-plugin scripts/e2e frontend/cloudflare-worker; do
   [ -e "$p" ] && echo "✓ $p" || echo "✗ 缺失 $p"
 done

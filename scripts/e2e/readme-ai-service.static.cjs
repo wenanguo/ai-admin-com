@@ -17,10 +17,14 @@
  * | # | 断言 |
  * | - | ---- |
  * | ① | 顶部简介**不再**出现「AI 服务（Express + pi SDK）」 |
- * | ② | 目录树里**不再有** `backend/ai/`（`backend/` 只剩 `prisma-legacy/`） |
+ * | ② | 目录树里**不再有** `backend/ai/` **也不再有** `prisma-legacy/`（`backend/` 整个已删 · issue #395） |
  * | ③ | README 里两处「已在 v2.0 删除」的说明**还在** |
  * | ④ | `AGENTS.md` 的 AI 段**保持现状**（标着「只留作历史背景」）—— 本单不许动它 |
  * | ⑤ | 事实侧：仓里**真的**没有 `backend/ai/` 目录（文档不许比现实更超前） |
+ *
+ * ⚠️ **v2.26 · issue #395**：AI 残留（`backend/prisma-legacy/`）也删了
+ * ⇒ 目录树里那一行 `prisma-legacy/` 要**一起删掉**，且仓里那个目录**真的**不存在
+ * ⇒ **不许**把它改成「目录树里写着但目录没了」（那还是漂移）。
  *
  * 用法：
  *   node scripts/e2e/readme-ai-service.static.cjs
@@ -97,7 +101,7 @@ console.log('① README 顶部简介：不再介绍已删除的 AI 服务');
 }
 
 // ───────────────────────────── ② 目录树 ─────────────────────────────
-console.log('② README 目录树：backend/ 只剩 prisma-legacy/');
+console.log('② README 目录树：没有 backend/ai/ 也没有 prisma-legacy/');
 {
   const tree = firstCodeBlock(topSection(read(FILES.readme)));
   check('目录树代码块找得到', tree.length > 0, '顶部没找到 ``` 代码块');
@@ -126,9 +130,9 @@ console.log('② README 目录树：backend/ 只剩 prisma-legacy/');
     '目录树里还在介绍 Express 服务',
   );
   check(
-    '目录树里写着 `prisma-legacy/`（backend/ 剩下的那个）',
-    tree.includes('prisma-legacy/'),
-    '目录树里没有 prisma-legacy/',
+    '目录树里不再出现 `prisma-legacy/`（issue #395 · AI 残留已删）',
+    !tree.includes('prisma-legacy/'),
+    '目录树里还写着 prisma-legacy/',
   );
 }
 
@@ -165,7 +169,7 @@ console.log('④ AGENTS.md 的 AI 段保持现状（只留作历史背景）');
 }
 
 // ───────────────────────────── ⑤ 事实侧 ─────────────────────────────
-console.log('⑤ 事实侧：仓里确实没有 backend/ai/');
+console.log('⑤ 事实侧：仓里确实没有 backend/ai/ 也没有 backend/prisma-legacy/');
 {
   check(
     'backend/ai/ 目录不存在（与文档一致）',
@@ -173,9 +177,14 @@ console.log('⑤ 事实侧：仓里确实没有 backend/ai/');
     'backend/ai/ 又冒出来了',
   );
   check(
-    'backend/prisma-legacy/ 存在（目录树写的就是它）',
-    fs.existsSync(path.join(ROOT, 'backend', 'prisma-legacy')),
-    'backend/prisma-legacy/ 不见了',
+    'backend/prisma-legacy/ 不存在（issue #395 · AI 残留已删）',
+    !fs.existsSync(path.join(ROOT, 'backend', 'prisma-legacy')),
+    'backend/prisma-legacy/ 又冒出来了',
+  );
+  check(
+    'backend/ 整个目录不存在（它只剩过 prisma-legacy/）',
+    !fs.existsSync(path.join(ROOT, 'backend')),
+    'backend/ 又冒出来了',
   );
 }
 

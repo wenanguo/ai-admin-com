@@ -357,10 +357,10 @@ AI 服务（`backend/ai/`，Express + pi SDK）已在 v2.0 删除（issue #238 �
 | # | 断言 |
 | - | ---- |
 | ① | 顶部简介**不再**出现「AI 服务（Express + pi SDK）」 |
-| ② | 目录树里**不再有** `backend/ai/`（`backend/` 只剩 `prisma-legacy/`） |
+| ② | 目录树里**不再有** `backend/ai/` **也不再有** `prisma-legacy/`（`backend/` 整个已删 · issue #395） |
 | ③ | README 里两处「已在 v2.0 删除」的说明**还在**（有效信息 ⇒ 不许被一起删掉） |
 | ④ | `AGENTS.md` 的 AI 段**保持现状**（标着「只留作历史背景」） |
-| ⑤ | 事实侧：仓里**真的**没有 `backend/ai/` 目录（文档不许比现实更超前） |
+| ⑤ | 事实侧：仓里**真的**没有 `backend/ai/` 与 `backend/prisma-legacy/` 目录（文档不许比现实更超前） |
 
 ## 「连跑」不许回 PR 路径（issue #266）
 
