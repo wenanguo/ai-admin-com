@@ -15,9 +15,7 @@
 | `compose.cjs` | **真起 compose** 验收（`config` → `up -d --build` → 容器 healthy → 路由口径 + 端口边界）⇒ 需要 docker |
 | `deploy-script.cjs` | 验收 `docker/deploy.sh`（默认只检查、不改东西；有回退提示；不打印凭据）⇒ 只需 **bash** |
 | `deploy.cjs` | **端到端部署验收**（起 compose ⇒ 容器 healthy ⇒ 前端 HTML / `/api/` 通 ⇒ 清干净）⇒ 需要 docker |
-| `dispatch-dsh.static.cjs` | **静态断言**派活器（issue #123 · #168）：依赖树里没有 pi · 源码里没有 pi · 派活器不 spawn pi · **provider 归位给 dsh** · 旧的 pi 流程提示词（`.pi/prompts/{dev,pm}.md`）**已退役**（issue #387）
-· 研发流程事实源 `docs/flow/研发循环.md` 在位 · 技能资产（`.pi/skills/**`）在位
-⇒ **不联网 / 不需要依赖 / 不需要模型凭据** |
+| `dispatch-dsh.static.cjs` | **静态断言**派活器（issue #123 · #168）：依赖树里没有 pi · 源码里没有 pi · 派活器不 spawn pi · **provider 归位给 dsh** · 旧的 pi 流程提示词（`.pi/prompts/{dev,pm}.md`）**已退役**（issue #387）· 研发流程事实源 `docs/flow/研发循环.md` 在位 · 技能资产（`.pi/skills/**`）在位 ⇒ **不联网 / 不需要依赖 / 不需要模型凭据** |
 | `node-version.static.cjs` | **静态断言**Node 版本基线（issue #128）：CI 的 Node 版本 / 各 `package.json` 的 engines / Dockerfile 的 `NODE_VERSION` / 文档里的版本说法 —— 四处不许漂移 |
 | `task-list-toolbar.static.cjs` | **静态断言**任务列表的搜索与筛选工具栏（issue #246）：查询表单不许回来 · 条件经 `params` 进 `request` · 面板五个字段 · 「重置」立即生效 · **`filterTasks.ts` 一行未改**（语义护栏） ⇒ **不需要浏览器** |
 | `project-list-toolbar.static.cjs` | **静态断言**项目列表的搜索与筛选工具栏（issue #293）：查询表单不许回来 · 条件经 `params` 进 `request` · 面板**四个**字段（不多不少）· 「重置」立即生效 · 关键词命中「名称**或**编码」 · **`filterProjects.ts` 一行未改**（语义护栏） ⇒ **不需要浏览器** |
@@ -134,8 +132,7 @@ node scripts/e2e/dispatch-dsh.static.cjs
 | ③ | **派活器不 spawn pi**（`pi-launcher` 那条路不许复活） |
 | ④ | **派活器确实用 dsh**（profile 起得来 ⇒ 派得了活） |
 | ⑤ | **provider 归位给 dsh**（不许自研 provider 复活） |
-| ⑥ | **旧提示词已退役**（`.pi/prompts/{dev,pm}.md` 不存在）· **流程事实源在位**
-（`docs/flow/研发循环.md`）· **技能资产在位**（`.pi/skills/**`）（issue #387） |
+| ⑥ | **旧提示词已退役**（`.pi/prompts/{dev,pm}.md` 不存在）· **流程事实源在位**（`docs/flow/研发循环.md`）· **技能资产在位**（`.pi/skills/**`）（issue #387） |
 
 ## Node 版本基线（issue #128）
 

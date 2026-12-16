@@ -4,7 +4,7 @@
  * ## 它现在服务哪条流程（issue #387）
  *
  * ⚠️ **它不再是主链路** —— 研发循环的唯一事实源是
- *    [`docs/flow/研发循环.md`](../../../docs/flow/研发循环.md)：
+ *    [`docs/flow/研发循环.md`](../../docs/flow/研发循环.md)：
  *    **两个 Orca bot**（需求人员 / 开发人员）＋ GitHub `ready` 队列 ＋ **Orca automation 定时触发**。
  *
  * ⇒ 本脚本是那条流程里的 **「人工手动派一条 issue」的备用通道**
