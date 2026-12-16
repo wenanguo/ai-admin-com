@@ -98,6 +98,11 @@ jobs:
       #    · 弹窗里**没有**「评审人」（但编辑保存时原值不许丢）· 当前项目两个入口同一口径
       #    · 后端契约（services/api/pm/task.ts）零改动。
       - run: node scripts/e2e/task-form-defaults.static.cjs
+      # ⚠️ **issue #393**：目录结构文档（docs/directory-structure.md）不许再漂移 ——
+      #    文档点名的每个路径都真实存在 · 本地才有的那几个必须在 .gitignore 里
+      #    · AGENTS.md 不再写「8 locales」/ `src/services/ant-design-pro/`
+      #    · 已删除的 AI 服务不再被当成现有结构 · README 的顶层目录清单与文档对得上。
+      - run: node scripts/e2e/directory-structure.static.cjs
 
   # Node 版本基线（issue #128）—— **静态断言**：
   #   CI 的 Node 版本 / 三个 package.json 的 engines / 三个 Dockerfile 的 NODE_VERSION /
