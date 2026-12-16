@@ -3126,3 +3126,39 @@
   | ⚠️ `member/remove` 是**软删** | 被移除的人不会从历史数据消失，只是不在成员列表里 ⇒ ⇒ 验收标准只盯「成员表里没有他」 |
 
 - **草稿**：`docs/pm/drafts/2026-12-16-项目成员增删.md`
+
+### 2026-12-16 · **研发流程换轨**（milestone #45 · issue #386 / #387）
+
+- **人的决定**（2026-12-16，研发团队群）：「**原来的 pi 里面的 pm.md 和 dev.md，这套逻辑不要了**，
+  就要现在我说的这套算了」；随后对仓库侧改动清单回「**批**」。
+- **人要的形态**：每天只跟**需求人员**说需求 ⇒ 需求人员形成具体的**需求 issue 清单** ⇒
+  **开发人员自动循环**读取这些 issue 去开发。
+
+- **换轨前的样子**（供对照）：一个 pi 项目里的两枚斜杠命令（`.pi/prompts/pm.md` `/pm`、`.pi/prompts/dev.md` `/dev`）
+  ＋ 一条 pi headless 派活链（`scripts/agent/dispatch.cjs`）⇒ 人要起会话、点命令、派活。
+- **换轨后的样子**：
+
+  | | 需求人员 | 开发人员 |
+  | -- | -------- | -------- |
+  | 形态 | Orca bot | Orca bot |
+  | 触发 | **你说需求** | **Orca automation 每 30 分钟一轮**（自动领活） |
+  | 主技能 | superpowers `brainstorming` | `writing-plans` / TDD / `systematic-debugging` / 自审 / `verification-before-completion` |
+  | 交付 | GitHub issue（`agent-task`+`ready`、挂 milestone） | PR + 合并 + 关 issue |
+
+- **事实源**：GitHub issue 队列（`ready` / `in-progress`）+ milestone；
+  **流程说明**：`docs/flow/研发循环.md`（新，本文即入口）。
+- **开单**：
+  | # | 需求 | 规模 | 谁做 |
+  | -- | ---- | ---- | ---- |
+  | #386 | 新增 `docs/flow/研发循环.md` 作唯一事实源，并把 `docs/process.md` §10 / `docs/pm/README.md` 的旧描述改指向它 | 中 | **需求人员（本 bot）** |
+  | #387 | 退役 `.pi/prompts/pm.md` / `dev.md` 与 pi headless 派活链，修所有引用 | 中 | 开发人员 |
+  - milestone **#45 `v2.25 · 研发流程换轨`**（due 2026-12-20）· 标签 `agent-task` + `ready`
+
+- **已落地（Orca 侧，不需要人批）**：开发人员 bot 上新建 automation「**开发循环：定时领活并开发**」
+  （`orca automations list` 可见，每 30 分钟一轮），提示词里写死了 superpowers 执行链、PR 四栏与高风险行、
+  合并脚本、§⑨ 自动续做与停机口径、硬规矩。**已手动 run 一次验证**：输出「队列空，无事可做」，无副作用。
+- **待办（需人配合）**：GitHub **事件触发**（`github.labeled` + `label=ready` ⇒ issue 打好标签即唤醒开发人员）
+  要先把 **GitHub connector** 接到开发人员 bot 上 —— Connect 卡片只能在 **Home chat** 弹。
+  装上后，把轮询的延迟（最多 30 分钟）压到 0。
+- **为什么这么定**：人每天只做一件事（说需求）；开单与开发各自有明确的产出与停机口径；
+  ⇒ 需求与实现两条线解耦，但**队列这一处耦合点**足够撑住整条链。

@@ -94,9 +94,10 @@ ai-admin-com/
 | 位置 | 内容 | 性质 |
 | ---- | ---- | ---- |
 | `docs/directory-structure.md` | 本文件 | **现状** |
-| `docs/process.md` | 开发流程（人提 issue → agent 开发 → 提 PR） | **事实源** |
+| **`docs/flow/研发循环.md`** | **研发流程的唯一事实源**（两个角色 · 技能分配 · 触发器） | **事实源** |
+| `docs/process.md` | 一条 issue 从提出到合并的流水线细节 | 事实源 |
 | `docs/notes/` | 交接文档（上一棒做到哪、为什么这么定） | 交接 |
-| `docs/pm/` | PM 调度层：`roadmap.md`（规划事实源）· `log.md`（决定与理由）· `drafts/`（开单草稿）· `README.md` | 排期 |
+| `docs/pm/` | 需求侧：`roadmap.md`（规划事实源）· `log.md`（决定与理由）· `drafts/`（开单草稿）· `README.md` | 排期 |
 | `docs/superpowers/{specs,plans}/` | 设计与实现计划（大规模改造用） | 历史记录 |
 | `docs/legacy/` | **上游 Ant Design Pro 的遗留**（已归档，不是本仓事实源） | 归档 |
 | `docs/archive/` | **本仓写过但因决策搁置/作废的**（如 M1 AIPM 规格与原型 · AI 产品线的清单与架构） | 归档 |
