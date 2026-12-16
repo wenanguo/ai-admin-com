@@ -295,16 +295,19 @@ cd .. && node scripts/pm/check-queue.cjs
 
 ---
 
-## 10. 派活：PM → 开发 agent（headless 子会话）〔**已过时 · 待退役**〕
+## 10. 备用通道：人工手动派一条 issue（headless 子会话）
 
-> ⚠️ **2026-12-16 起这套不再是主链路** —— 开发人员现在由 **Orca automation 每 30 分钟自动领活**，
-> 流程见 [`docs/flow/研发循环.md`](../flow/研发循环.md)。
-> 本节描述的 `dispatch.cjs`（pi headless 子会话）随 `.pi/prompts/pm.md` / `dev.md` 一起退役
-> ⇒ 退役由 **issue #387** 执行；本节在那个 PR 里会被删掉或改写。
+> ⚠️ **这不是主链路** —— 研发循环的唯一事实源是
+> [`docs/flow/研发循环.md`](../flow/研发循环.md)：**两个 Orca bot**（需求人员 / 开发人员）＋
+> GitHub `ready` 队列 ＋ **Orca automation 定时触发**（每 30 分钟一轮）。
+> 需求人员**不派活** ⇒ 本节描述的 `dispatch.cjs` 保留为**「人工手动派一条 issue」的备用通道**
+> （headless dsh 子代理）—— ⚠️ **不删**（连测试一起删属于违规）⇒ 但**别再把它当主链路**。
+>
+> 旧的 pi 斜杠命令（`/pm` / `/dev`）与 `.pi/prompts/{pm,dev}.md` 已随 **issue #387** 退役。
 >
 > 下面内容**留作背景**（里面记的实测坑仍然有用）。
 
-> **2026-11-17 立**：人只跟 PM 对话 ⇒ **派活**由 PM 做，开发 agent 不再由人启动。
+> **2026-11-17 立（历史）**：人只跟 PM 对话 ⇒ **派活**由 PM 做，开发 agent 不再由人启动。
 
 ### 用法
 
@@ -323,7 +326,8 @@ node scripts/agent/dispatch.cjs --collect 101             # 收集结果（PM �
    且**依赖已全部落地**（与 `pick-next.cjs` 用同一套判断）
 2. **认领**：撤 `ready`、打 `in-progress`（**幂等** ⇒ 中断后可重派）
 3. **隔离**：用 `worktree.cjs add` 开**独立工作区**（一个 agent 一个工作区）
-4. **起子会话**：`node <pi-launcher.js> -p ... --append-system-prompt .pi/prompts/dev.md`（**后台**，日志落盘）
+4. **起子会话**：`dsh --profile dispatch "<任务>"`（**后台**，日志落盘）
+   —— 系统提示词 = 研发流程的唯一事实源 [`docs/flow/研发循环.md`](../flow/研发循环.md)
 5. **记状态**：`.scratch/dispatch/<号>.json`（pid / 日志 / 工作区 / 分支）
 
 ### ⚠️ 实测坑（持续补充）
@@ -357,8 +361,8 @@ node scripts/agent/dispatch.cjs --collect 101             # 收集结果（PM �
 | 情形 | 谁拍板 |
 | ---- | ------ |
 | 小/中改动，CI 绿 | **子会话自动合并** |
-| **大改动**（如 `#82` 阶段二）与**高风险四类**（AI 闸门 / 权限 / 数据模型 / 动 AiAdmin 那个仓） | **子会话只开 PR、停下来 ⇒ PM 找人拍板** |
-| 子会话失败 | PM **自己重试一次** ⇒ 还不行才找人（附具体失败原因） |
+| **大改动**（如 `#82` 阶段二）与**高风险四类**（AI 闸门 / 权限 / 数据模型 / 动 AiAdmin 那个仓） | **子会话只开 PR、停下来 ⇒ 找人拍板**（需求人员或人） |
+| 子会话失败 | **自己重试一次** ⇒ 还不行才找人（附具体失败原因） |
 | 并行度 | **一次一条**（依赖检查已挡掉大部分冲突） |
 
 ### 反馈落点（PM 汇总时读这两处）
@@ -366,4 +370,4 @@ node scripts/agent/dispatch.cjs --collect 101             # 收集结果（PM �
 - **issue 上的一条 comment**：做了什么 · 怎么验 · PR 号
 - **`docs/notes/`** 的交接文档
 
-⇒ PM 汇总给人时给：做了什么 · PR 与 CI 状态 · **高风险项单独点名** · 需要拍板的点 · 下一条准备派什么。
+⇒ 汇总给人时给：做了什么 · PR 与 CI 状态 · **高风险项单独点名** · 需要拍板的点 · 下一条准备做什么。

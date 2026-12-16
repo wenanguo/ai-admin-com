@@ -6,7 +6,8 @@
  * 派活机制**从 pi 换成了 dsh**（issue #123）⇒ 这段代码决定：
  * - 起的是**哪个**运行时（dsh ⇒ 不是 pi）；
  * - 模型走**我们自己的 provider**（⇒ 不依赖 pi-ai）；
- * - 系统提示词是**我们的开发流程**（`.pi/prompts/dev.md` ⇒ 保留）。
+ * - 系统提示词是**我们的开发流程**（`docs/flow/研发循环.md` ⇒ 唯一事实源；
+ *   旧的 `.pi/prompts/dev.md` 已随 issue #387 退役）。
  *
  * 这三件事一旦被改错 ⇒ 派活会「安静地跑偏」（用错提示词 / 用错模型）⇒ 必须有测试兜住。
  *
@@ -45,8 +46,13 @@ test('dispatchConfig：缺省值（**我们自己的 provider** ⇒ 不是 pi �
   assert.strictEqual(config.baseURL, 'https://api.deepseek.com/v1');
   // ⚠️ dsh 的 home 在 `.scratch` 下 ⇒ 不进 git
   assert.ok(config.dshHome.includes(path.join('.scratch', 'dispatch')));
-  // ⚠️ 系统提示词还是**我们的开发流程**（`.pi/` 是我们的资产 ⇒ 保留）
-  assert.strictEqual(config.promptPath, path.join(REPO_ROOT, '.pi', 'prompts', 'dev.md'));
+  // ⚠️ 系统提示词还是**我们的开发流程**（issue #387 ⇒ 指向唯一事实源）
+  assert.strictEqual(
+    config.promptPath,
+    path.join(REPO_ROOT, 'docs', 'flow', '研发循环.md'),
+  );
+  // ⚠️ **指向的文件必须真的在**（⇒ 别让派活器带着一条死路径上线）
+  assert.ok(fs.existsSync(config.promptPath));
 });
 
 test('dispatchConfig：**按手里有什么 key 选路由**（只有 MiniMax ⇒ minimax）', () => {

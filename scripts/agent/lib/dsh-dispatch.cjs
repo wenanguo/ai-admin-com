@@ -1,16 +1,25 @@
 /**
  * 派活的 **dsh 后端** —— 起一个「干一件活的子代理」（issue #123：派活脱离 pi）。
  *
+ * ## 它现在服务哪条流程（issue #387）
+ *
+ * ⚠️ **主链路已经不是它了** —— 研发循环的唯一事实源是
+ *    [`docs/flow/研发循环.md`](../../../docs/flow/研发循环.md)：
+ *    **两个 Orca bot**（需求人员 / 开发人员）＋ GitHub `ready` 队列 ＋ Orca automation 定时触发。
+ *
+ * ⇒ 本模块是那条流程里的**「人工手动派一条 issue」的备用通道**
+ *    （headless dsh 子代理）—— **不是** pi 斜杠命令的主链路。
+ *
  * ## 为什么是 dsh
  *
- * 以前派活是 `pi -p "<任务>" --append-system-prompt .pi/prompts/dev.md`
+ * 以前派活是 `pi -p "<任务>" --append-system-prompt <某个流程提示词>`
  * ⇒ 派活机制**长在 pi 上** ⇒ 拔 pi 就派不了活。
  *
  * ⇒ 现在用 **DeepSeek Harness（dsh）的 headless 模式**：
  * `dsh --profile dispatch "<任务>"` —— **同构替代**：
  * - 一个进程跑一个任务 ⇒ 跑完打印最终答复 ⇒ 退出（与 pi 的 print 模式一样）；
  * - 工作目录 = 子会话的工作区（隔离）；
- * - 系统提示词 = 我们的开发流程提示词（`.pi/prompts/dev.md`）。
+ * - 系统提示词 = 研发流程的唯一事实源（`docs/flow/研发循环.md`）。
  *
  * ⚠️ **spec §2.8 的结论**：`dsh-subagent-dsh-sdk`（每个任务一个 dsh 子进程）
  *    是同构替代；**headless profile 是它的等价形态**（同一个 dsh 运行时，
@@ -107,7 +116,7 @@ function numberEnv(env, name, fallback) {
 }
 
 /**
- * **拼系统提示词** = 我们的开发流程（`.pi/prompts/dev.md`）+ **工作区说明**。
+ * **拼系统提示词** = 研发流程（`docs/flow/研发循环.md` —— **唯一事实源**）+ **工作区说明**。
  *
  * ## 为什么必须拼「工作区说明」
  *
@@ -239,8 +248,10 @@ function dispatchConfig(repoRoot, env = process.env) {
     contextWindow: numberEnv(env, 'DISPATCH_CONTEXT_WINDOW', 262144),
     /** 我们插件的目录（**仓里的源码** ⇒ 装进 dsh 的 profile）。 */
     pluginPath: path.join(repoRoot, 'scripts', 'agent', 'dsh-plugin'),
-    /** 开发流程的提示词（**我们自己的资产** ⇒ 保留）。 */
-    promptPath: path.join(repoRoot, '.pi', 'prompts', 'dev.md'),
+    /**
+     * 研发流程的提示词（**唯一事实源** ⇒ issue #387 起指向 `docs/flow/研发循环.md`）。
+     */
+    promptPath: path.join(repoRoot, 'docs', 'flow', '研发循环.md'),
   };
 }
 

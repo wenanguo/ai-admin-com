@@ -2,7 +2,7 @@ name: PR body check
 
 # ⚠️ **PR 正文里必须有「高风险」与「关联 issue」** —— 否则 PM/review 只能靠人盯。
 #
-# 背景：`/dev.md` 要求 agent 提 PR 时必写一行高风险标注，
+# 背景：研发流程（`docs/flow/研发循环.md`）要求 agent 提 PR 时必写一行高风险标注，
 # 但模板里曾经没有那一栏 ⇒ agent 不知道要写（PR #18 是手补的）。
 # 现在模板补上了（#25）⇒ 这个 workflow 负责**盯住**。
 #

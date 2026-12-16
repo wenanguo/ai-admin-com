@@ -60,13 +60,13 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 | `frontend/` | ★ 前端：页面、组件、服务层、路由、i18n、Mock、Playwright e2e（细节见 [`frontend/README.md`](frontend/README.md)） |
 | `dsh/` | **独立项目**（自带 package.json / lock）：DeepSeek Harness 运行时 —— 派活器用它跑开发 agent |
 | `docker/` | ★ **本仓主线的部署路径**：前端静态（nginx）一个容器；`deploy.sh` 默认只检查、`--yes` 才动手（手册见 [`docker/README.md`](docker/README.md)） |
-| `docs/` | 文档总目录：现状（`directory-structure.md`）· 流程（`process.md`）· 交接（`notes/`）· 排期（`pm/`）· 归档（`legacy/`、`archive/`） |
+| `docs/` | 文档总目录：**研发循环（`flow/研发循环.md` —— 流程唯一事实源）**· 现状（`directory-structure.md`）· 流程细节（`process.md`）· 交接（`notes/`）· 排期（`pm/`）· 归档（`legacy/`、`archive/`） |
 | `scripts/` | 辅助脚本：`agent/`（领活 · 合并 · 工作区）· `e2e/`（**入库的**端到端验收脚本）· `pm/`（巡检） |
-| `.pi/` | pi 宿主配置：`prompts/pm.md`（PM 调度角色）· `prompts/dev.md`（开发角色） |
+| `.pi/` | pi 宿主配置：**只留技能**（`skills/`）—— 旧的流程提示词（`prompts/`）已随 issue #387 退役 ⇒ 流程见 [`docs/flow/研发循环.md`](docs/flow/研发循环.md) |
 | `.agents/` | ★ **项目级技能正文**（`antd`、`pro-upgrade`）—— **只有这一份** |
 | `.claude/` | 项目级技能的**指路存根**（给只扫 `.claude/` 的宿主；别在这里改正文） |
 | `.github/` | Issue / PR 模板 + CI workflows（lint · 单测 · e2e · 镜像构建 · PR 正文检查） |
-| `AGENTS.md` | ★ **唯一一份 agent 指引**（项目结构 · 命令 · 硬规矩 · PM 调度层 · 工作区隔离）；`CLAUDE.md` 只留指路 |
+| `AGENTS.md` | ★ **唯一一份 agent 指引**（项目结构 · 命令 · 硬规矩 · 研发循环 · 工作区隔离）；`CLAUDE.md` 只留指路 |
 | `package.json` | 根聚合脚本（`dev:*` / `test` / `lint` / `build` / `e2e:*`） |
 | `biome.json` | 唯一的 lint / 格式化配置（**没有 ESLint、没有 Prettier**） |
 

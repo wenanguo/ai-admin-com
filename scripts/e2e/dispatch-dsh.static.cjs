@@ -15,7 +15,9 @@
  * 2. **源码里没有 pi**（仓里没有 `import` 任何 `@earendil-works/pi-*`）；
  * 3. **派活器不再 spawn pi**（`scripts/agent/dispatch.cjs` 里没有 `pi-launcher`）。
  * 4. **provider 不再自研**（issue #168 · D5=B ⇒ `dsh-plugin/src/provider.js` 不得复活）。
- * 5. **开发资产还在**（`.pi/prompts/**` 与 `.pi/skills/**` ⇒ 提示词与技能不许丢）。
+ * 5. **开发资产还在**（`.pi/skills/**` ⇒ 技能不许丢），
+ *    而**旧的 pi 流程提示词已退役**（issue #387 ⇒ `.pi/prompts/{dev,pm}.md` 不许复活）
+ *    ⇒ 流程提示词的事实源是 `docs/flow/研发循环.md`。
  *
  * ⚠️ **只管「直接依赖 / 直接 import」**（issue #168）：pi-ai 作为 **dsh 自带适配器的
  *    传递依赖**在依赖树里是**预期的**（那才叫「provider 归位给 dsh」）。
@@ -160,16 +162,32 @@ for (const file of filesOf(pluginDir, ['.js', '.mjs', '.cjs'])) {
   }
 }
 
-/* ⑥ 本仓自己的 `.pi/` 开发资产**保留**（提示词与技能）。 */
+/* ⑥ 旧的 pi 流程提示词**已退役**（issue #387）⇒ 流程事实源是 `docs/flow/研发循环.md`。 */
 
-for (const asset of [
+for (const retired of [
   path.join(repoRoot, '.pi', 'prompts', 'dev.md'),
   path.join(repoRoot, '.pi', 'prompts', 'pm.md'),
-  path.join(repoRoot, '.pi', 'skills'),
 ]) {
-  if (!fs.existsSync(asset)) {
-    report(path.relative(repoRoot, asset), '开发资产不见了（提示词 / 技能）');
+  if (fs.existsSync(retired)) {
+    report(
+      path.relative(repoRoot, retired),
+      '旧的 pi 流程提示词复活了（issue #387 ⇒ 已退役 ⇒ 事实源是 docs/flow/研发循环.md）',
+    );
   }
+}
+
+const FLOW_DOC = path.join(repoRoot, 'docs', 'flow', '研发循环.md');
+if (!fs.existsSync(FLOW_DOC)) {
+  report(
+    path.relative(repoRoot, FLOW_DOC),
+    '研发流程的唯一事实源不见了（issue #387 ⇒ 旧的 pi 提示词已退役 ⇒ 它是唯一替代）',
+  );
+}
+
+/* ⑥之补 技能资产**保留**（`.pi/skills/` ⇒ 技能不许丢）。 */
+
+if (!fs.existsSync(path.join(repoRoot, '.pi', 'skills'))) {
+  report('.pi/skills', '技能资产不见了（提示词退役了，但技能必须留着）');
 }
 
 /* ⑦ 技能正文**保留**（提示词资产）。 */
@@ -208,7 +226,7 @@ if (fs.existsSync(dshLibPath)) {
 /* -------------------------------------------------------------- 打印 */
 
 if (violations.length === 0) {
-  console.log('✅ pi 拔干净了（依赖 / 源码 / 派活器 / provider 归位 / 开发资产）');
+  console.log('✅ pi 拔干净了（依赖 / 源码 / 派活器 / provider 归位 / 旧提示词已退役 / 技能资产在位）');
   process.exit(0);
 }
 
