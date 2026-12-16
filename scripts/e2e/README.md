@@ -34,6 +34,7 @@
 | `task-detail-drawer.static.cjs` | **静态断言**任务详情抽屉（issue #359 · **只读** · 二轮 #370 · 三轮 #375）：用 antd 的 `Drawer` · **打开时不请求** detail 接口（数据来自**列表行 / 看板卡片 / 甘特那一行**）· 「刷新」按钮**只在点击回调里**调 detail 且**按已有的** `…:detail` 权限门控 · 抽屉里**没有可编辑控件**（不是第二个编辑弹窗）· 顶部标注「数据来自列表快照」/ 刷新后「已按最新数据刷新」· 刷新失败有错误提示 · 字段清单与 `TaskModalForm` 对齐 · 「详情」入口的权限码是**已有的** `…:query` · **看板**点卡片能开抽屉且**拖拽不误触发** · **甘特**点条形能开抽屉且**拖拽不误触发**（判定复用**拖拽快照**）⇒ **不需要浏览器** |
 | `task-form-defaults.static.cjs` | **静态断言**任务弹窗的默认值与预估工时（issue #365）：默认值用**线上码**（类型 `feature` / 状态 `todo` / 优先级 `P3` —— **不是中文**）· 负责人默认**当前登录用户** · 预估工时按 `(截止 - 开始 + 1) × 8`（**含首尾**）自动算且输入框**只读** · 只填一个日期就不算 · 弹窗里**没有**「评审人」（编辑保存时原值不许丢）· 所属项目默认**当前项目**（两个入口同一口径）· 后端契约零改动 ⇒ **不需要浏览器** |
 | `directory-structure.static.cjs` | **静态断言**目录结构文档（issue #393）：文档点名的**每个路径都真实存在** · 本地才有的那几个（`node_modules` / `dist` / `.umi` / `.scratch`）**必须在 `.gitignore` 里** · `AGENTS.md` 不再写「8 locales」/ `src/services/ant-design-pro/` · 已删除的 AI 服务不再被当成现有结构（提及必须写明「已删除」+ 指向 tag `ai-legacy-v1.5`）· `README.md` 的顶层目录清单与文档**对得上** ⇒ **不需要浏览器** |
+| `notes-links.static.cjs` | **静态断言**`docs/notes/` 按 milestone 归并后的**链接全通**（issue #394）：`docs/notes/**` 里的每个相对链接目标都真实存在（note 互链 · `../../superpowers/**` · `../../flow/**`）· 全仓里**指向 `docs/notes/` 的**相对链接也都真实存在（移动后路径变了 ⇒ 别留死链）⇒ **不需要浏览器** |
 
 ## 用法
 
@@ -615,6 +616,33 @@ node scripts/e2e/directory-structure.static.cjs     # 或：npm run e2e:director
 ⚠️ **为什么「本地才有的」要单列**：CI 的 checkout 里**没有** `node_modules` / `dist` / `.umi`
 ⇒ 若按「必须存在」判定 ⇒ 每次 CI 都红 ⇒ 那是**误报** ⇒ 守卫会被人关掉
 ⇒ ⇒ 改成「**必须在 `.gitignore` 里**」⇒ 既不误报，又守住「不许进库」。
+## `docs/notes/` 按 milestone 归并后的链接全通（issue #394）
+
+```bash
+node scripts/e2e/notes-links.static.cjs
+```
+
+⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器、不联网。
+
+`docs/notes/` 从「89 篇平铺」改成「按 milestone 的**代**分 5 个子目录」
+（`v0/` `v1/` `v2/` `v6/` `_未归档/`）之后，**链接最容易碎**：
+
+- note 之间的**互链**（4 处，都指向 `2026-11-19-拔掉-pi.md`）；
+- note 里指向 `../superpowers/**` 与 `../flow/**` 的链接 —— **深度变了**（多了一层）⇒ 要改成 `../../`；
+- **从别处链进 `docs/notes/` 的**链接（`docs/superpowers/specs/**` 等）—— 目标搬了家 ⇒ 路径要跟着改。
+
+⇒ 本脚本把「链接全通」变成**机器可查**的证据（**不靠肉眼**）：
+
+| # | 断言 |
+| | - | ---- |
+| ① | `docs/notes/**` 里的**每个**相对链接 ⇒ 目标**真实存在** |
+| ② | **全仓**里**指向 `docs/notes/` 的**相对链接 ⇒ 目标**真实存在** |
+
+⚠️ **为什么 ② 扫全仓、而 ① 只扫 `docs/notes/**`**：
+仓里**本来就有 23 个坏链接**（`docs/archive/ai/` · `docs/legacy/` · `docs/superpowers/plans/` 里的历史文档）
+⇒ 全仓「不许有坏链接」是**别的单**的事（而且会一直红）⇒ 本脚本只盯**与 `docs/notes/` 有关的**那些。
+
+CI：`ci.yml` 的 `agent-scripts` job 每次都跑（**纯文本扫描 ⇒ 不用 `npm install`**）。
 
 ## 环境变量
 
