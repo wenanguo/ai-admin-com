@@ -43,6 +43,8 @@ const FILES = {
   crud: 'frontend/src/components/CrudTable/index.tsx',
   service: 'frontend/src/services/api/pm/task.ts',
   modal: 'frontend/src/components/pm/task/TaskModalForm.tsx',
+  gantt: 'frontend/src/components/pm/task/TaskGantt.tsx',
+  ganttChart: 'frontend/src/components/pm/gantt/GanttChart.tsx',
 };
 
 /**
@@ -389,6 +391,77 @@ console.log('⑥ 看板：点卡片能打开详情抽屉 · 拖拽不误触发 �
     'TaskBoard：**拖拽改状态的逻辑还在**（dragstart / dragend / drop 都没丢）',
     /onDragStart/.test(board) && /onDragEnd/.test(board) && /onDrop/.test(board),
     '看板的拖拽事件不见了 ⇒ 拖拽改状态被这次改动弄坏了',
+  );
+}
+
+// ───────────────────── ⑦ 甘特的详情入口（issue #375）─────────────────────
+console.log('⑦ 甘特：点条形能打开详情抽屉 · 拖拽不误触发 · 权限用已有的 `…:query`');
+{
+  const chart = stripComments(read(FILES.ganttChart));
+  const gantt = stripComments(read(FILES.gantt));
+
+  check(
+    'GanttChart：暴露「点条形」的回调（onTaskBarClick）',
+    chart.includes('onTaskBarClick'),
+    '甘特图没有暴露「点条形」的回调 ⇒ 页面收不到任务 id',
+  );
+  /*
+    ⚠️ **必须用捕获阶段的原生监听**：dhtmlx 自己在网格上监听事件并
+      `stopPropagation` ⇒ 事件到不了 React 根容器 ⇒ React 的 onClick
+      根本不触发（实测）⇒ 用 React 的 onClick 写 ⇒ 永远点不开。
+  */
+  check(
+    'GanttChart：条形的「点」用**捕获阶段**的原生监听（dhtmlx 会吞掉冒泡事件）',
+    /addEventListener\('click',\s*handleBarClick,\s*true\)/.test(chart) &&
+      /addEventListener\('mousedown',\s*handleBarMouseDown,\s*true\)/.test(chart),
+    '条形的点击不是捕获阶段的原生监听 ⇒ dhtmlx 会把事件吞掉 ⇒ 点条形没反应',
+  );
+  /*
+    ⚠️ **「点 vs 拖」必须用现成的拖拽快照**（`dragSnapshotsRef` 的 before/after）
+      ⇒ 不另造阈值机制（另造 = 第二套口径 = 迟早打架）。
+  */
+  check(
+    'GanttChart：「点 vs 拖」的判定用**拖拽快照**（dragSnapshotsRef 的 before/after）',
+    chart.includes('dragSnapshotsRef') &&
+      /snapshot\.before/.test(chart) &&
+      /snapshot\?\.after/.test(chart),
+    '判定没用拖拽快照 ⇒ 拖完松手会误弹详情抽屉（或点不开）',
+  );
+  check(
+    'GanttChart：**分组行**（项目/里程碑）不报详情（人已拍板：它们没有计划起止）',
+    /isGroupRowId\(rowId\)/.test(chart),
+    '分组行也会报详情 ⇒ 会弹出一个没有计划起止的抽屉',
+  );
+  check(
+    'GanttChart：**拖拽写回的三个函数还在**（onBeforeTaskDrag / onAfterTaskDrag / revertTask）',
+    chart.includes('onBeforeTaskDrag') &&
+      chart.includes('onAfterTaskDrag') &&
+      chart.includes('revertTask'),
+    '拖拽写回被这次改动弄坏了 ⇒ 拖完日期写不回去',
+  );
+
+  check(
+    'TaskGantt：渲染了 <TaskDetailDrawer（复用现有的抽屉，不新建）',
+    gantt.includes('<TaskDetailDrawer'),
+    '甘特没有挂详情抽屉 ⇒ 点条形什么都不会发生',
+  );
+  check(
+    'TaskGantt：详情入口的权限码是 `module_pm_project:pm_task:query`',
+    /canOpenDetail = access\.hasPermission\('module_pm_project:pm_task:query'\)/.test(
+      gantt,
+    ),
+    '甘特的详情入口没用 query ⇒ 权限口径与列表/看板不一致',
+  );
+  check(
+    'TaskGantt：详情入口**按权限门控**（没权限就不给回调 ⇒ 点条形什么也不发生）',
+    /onTaskBarClick=\{canOpenDetail \? handleBarClick : undefined\}/.test(gantt),
+    '甘特的详情入口没按权限门控 ⇒ 只读角色也会被弹抽屉',
+  );
+  check(
+    'TaskGantt：抽屉的数据来自**共享数据集**（不发请求 ⇒ 打开零延迟）',
+    /useState<TaskOut\s*\|/.test(gantt) &&
+      !/getTaskDetail\s*\(/.test(gantt),
+    '甘特的抽屉不是用手上那份任务行 ⇒ 打开抽屉要多发一个请求',
   );
 }
 
