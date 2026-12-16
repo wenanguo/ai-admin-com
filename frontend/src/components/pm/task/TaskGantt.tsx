@@ -25,6 +25,7 @@ import {
   NARROW_TIMELINE_WIDTH,
 } from '@/components/pm/gantt/layout';
 import type { TaskDateChange } from '@/components/pm/gantt/payload';
+import { TaskDetailDrawer } from '@/components/pm/task/TaskDetailDrawer';
 import TaskModalForm from '@/components/pm/task/TaskModalForm';
 import { useDictOptions } from '@/components/pm/useDictOptions';
 import type {
@@ -170,6 +171,8 @@ export function TaskGantt({
     tasks,
     projectOptions,
     optionsLoading,
+    projectNames,
+    milestoneNames,
   } = useGanttTasks({ projectId, filterProjectId });
 
   /** 甘特图的命令式句柄(回滚 / 缩放 / 滚动) */
@@ -273,6 +276,14 @@ export function TaskGantt({
   const canCreate = access.hasPermission('module_pm_project:pm_task:create');
   /** 删除任务要 delete 权限 */
   const canDelete = access.hasPermission('module_pm_project:pm_task:delete');
+  /**
+   * **详情入口的权限**(issue #375)。
+   *
+   * ⚠️ 沿用**已有的** `module_pm_project:pm_task:query`
+   *    (详情是**只读**入口 ⇒ 甘特本身就要 query)
+   *    ⇒ 与列表 / 看板**同一口径** ⇒ **不新造权限码**。
+   */
+  const canOpenDetail = access.hasPermission('module_pm_project:pm_task:query');
 
   /**
    * 增删改:甘特页也有这三个动作。
@@ -329,6 +340,56 @@ export function TaskGantt({
   const fetched = mapping.taskCount + mapping.excludedCount;
   /** 有没有可排期的任务(画进甘特的任务条数 > 0) */
   const hasChart = mapping.taskCount > 0;
+
+  /**
+   * **详情抽屉的状态**(issue #375)。
+   *
+   * ⚠️ **只存任务行**(`TaskOut`)⇒ 抽屉**打开时不请求** detail 接口
+   *    (与列表 / 看板同一口径,见 ./TaskDetailDrawer)。
+   * ⚠️ `undefined` = 抽屉关着 ⇒ 不用额外的 open 布尔。
+   */
+  const [detailRecord, setDetailRecord] = useState<TaskOut | undefined>(
+    undefined,
+  );
+  const closeDetail = useCallback(() => {
+    setDetailRecord(undefined);
+  }, []);
+
+  /**
+   * **单击条形 ⇒ 打开详情抽屉**(issue #375)。
+   *
+   * ⚠️ **行 id → 任务 id → 原始任务行**:抽屉要的是完整的 `TaskOut`
+   *    (甘特行 `GanttRow` 只有展示用的那几个字段)⇒ 用 `rowIdToTaskId` 反查。
+   * ⚠️ **数据现成**:甘特的任务来自共享数据集(`useGanttTasks` 的 `tasks`)
+   *    ⇒ **不发请求** ⇒ 打开抽屉零延迟。
+   */
+  const handleBarClick = useCallback(
+    (rowId: string) => {
+      const taskId = rowIdToTaskId(rowId);
+      if (taskId == null) return;
+      const task = tasks.find((item) => item.id === taskId);
+      if (!task) return;
+      setDetailRecord(task);
+    },
+    [tasks],
+  );
+
+  /**
+   * 任务 id → 任务标题(抽屉里的「父任务」要显示**标题**,不是裸 id)。
+   *
+   * ⚠️ 来自**共享数据集** ⇒ 已经在内存里 ⇒ 不用发请求(与看板同一口径)。
+   */
+  const taskTitles = useMemo(
+    () =>
+      new Map(
+        tasks.flatMap((task) =>
+          task.id == null || !task.title
+            ? []
+            : ([[task.id, task.title]] as const),
+        ),
+      ),
+    [tasks],
+  );
 
   /**
    * 时间轴还剩多宽 ⇒ 挤不挤。
@@ -470,6 +531,8 @@ export function TaskGantt({
             canEdit={canUpdate}
             canDelete={canDelete}
             onRowAction={handleRowAction}
+            // ⚠️ **没权限就不给回调** ⇒ 点条形什么也不会发生(issue #375)
+            onTaskBarClick={canOpenDetail ? handleBarClick : undefined}
             onTaskDragEnd={(rowId, change) => {
               void handleTaskDragEnd(rowId, change);
             }}
@@ -492,6 +555,21 @@ export function TaskGantt({
   );
 
   /*
+    ⚠️ **详情抽屉**(issue #375)—— 与列表 / 看板**同一个组件** ⇒ 内容一致。
+    ⇒ ⚠️ **没 `…:query` 权限 ⇒ 连抽屉都不渲染**（「缺一不渲染」口径）。
+  */
+  const detailDrawer = canOpenDetail ? (
+    <TaskDetailDrawer
+      open={detailRecord != null}
+      record={detailRecord}
+      onClose={closeDetail}
+      projectNames={projectNames}
+      milestoneNames={milestoneNames}
+      taskTitles={taskTitles}
+    />
+  ) : null;
+
+  /*
     ⚠️ **详情页的页签里不套白卡**（issue #336 · 人拍板的方案「乙」）：
     详情页里**三个视图都不套白卡**（列表 `cardProps={false}` + 看板/甘特去掉
     `ProCard`）⇒ 三个视图**一致** ⇒ 看着像「内嵌页面」，而不是「卡片里套卡片」。
@@ -503,57 +581,63 @@ export function TaskGantt({
   */
   if (embedded) {
     return (
-      <div
-        ref={pageRef}
-        data-testid="task-view-container"
-        style={{ height: pageHeight }}
-        className="flex flex-col gap-4"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <span data-testid="task-view-title" className="text-base font-semibold">
-            任务管理
-          </span>
-          <TaskViewSwitcher value={view} onChange={onViewChange} />
+      <>
+        <div
+          ref={pageRef}
+          data-testid="task-view-container"
+          style={{ height: pageHeight }}
+          className="flex flex-col gap-4"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <span data-testid="task-view-title" className="text-base font-semibold">
+              任务管理
+            </span>
+            <TaskViewSwitcher value={view} onChange={onViewChange} />
+          </div>
+          <div style={BODY_STYLE}>{body}</div>
         </div>
-        <div style={BODY_STYLE}>{body}</div>
-      </div>
+        {detailDrawer}
+      </>
     );
   }
 
   return (
-    <ProCard
-      /*
-        ⚠️ **白底与标题都来自 `ProCard`**（issue #277）——
-        列表视图的白底是 **ProTable 内部那个 `ProCard`**
-        ⇒ ⇒ 甘特用**同一个组件**包一层 ⇒ 圆角 / 内边距 / 底色**完全同款**
-        ⇒ ⇒ **不手写 `bg-white` / `rounded` 去「模仿」白底**（那是长得像，不是同款）。
+    <>
+      <ProCard
+          /*
+          ⚠️ **白底与标题都来自 `ProCard`**（issue #277）——
+          列表视图的白底是 **ProTable 内部那个 `ProCard`**
+          ⇒ ⇒ 甘特用**同一个组件**包一层 ⇒ 圆角 / 内边距 / 底色**完全同款**
+          ⇒ ⇒ **不手写 `bg-white` / `rounded` 去「模仿」白底**（那是长得像，不是同款）。
 
-        ⚠️ **`variant="borderless"`**：列表视图那张卡也是 borderless
-        （ProTable 的 `cardBordered` 没设 ⇒ `variant` 走 borderless 分支）
-        ⇒ ⇒ 两边**边框一致**（都没有边框，只有白底 + 圆角）。
+          ⚠️ **`variant="borderless"`**：列表视图那张卡也是 borderless
+          （ProTable 的 `cardBordered` 没设 ⇒ `variant` 走 borderless 分支）
+          ⇒ ⇒ 两边**边框一致**（都没有边框，只有白底 + 圆角）。
 
-        ⚠️ **标题走 `ProCard` 的 `title`**（issue #277 的决策点 ①）：
-        标题与白底**同一个组件提供** ⇒ 一处来源 ⇒ 三个视图都有「任务管理」。
-      */
-      ref={pageRef}
-      variant="borderless"
-      data-testid="task-view-card"
-      title={<span data-testid="task-view-title">任务管理</span>}
-      /*
-        ⚠️ **视图切换器在卡片的标题行右侧**（issue #282）：
-        切换器从工作台挪下来后，**每个视图都得有一个**
-        ⇒ 甘特不过 ProTable ⇒ 没有工具栏行 ⇒ 落在 `ProCard` 的
-        **`extra`**（= 标题行右侧 ⇒ 同一行、靠右）
-        ⇒ 否则切到看板/甘特就**回不来**了。
+          ⚠️ **标题走 `ProCard` 的 `title`**（issue #277 的决策点 ①）：
+          标题与白底**同一个组件提供** ⇒ 一处来源 ⇒ 三个视图都有「任务管理」。
+        */
+        ref={pageRef}
+        variant="borderless"
+        data-testid="task-view-card"
+        title={<span data-testid="task-view-title">任务管理</span>}
+        /*
+          ⚠️ **视图切换器在卡片的标题行右侧**（issue #282）：
+          切换器从工作台挪下来后，**每个视图都得有一个**
+          ⇒ 甘特不过 ProTable ⇒ 没有工具栏行 ⇒ 落在 `ProCard` 的
+          **`extra`**（= 标题行右侧 ⇒ 同一行、靠右）
+          ⇒ 否则切到看板/甘特就**回不来**了。
 
-        ⚠️ **注意与卡片里那个「日/周/月」的 `Segmented` 区分**：
-        那是**缩放级别**（另一个东西），别混。
-      */
-      extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
-      style={{ height: pageHeight }}
-      styles={{ body: BODY_STYLE }}
-    >
-      {body}
-    </ProCard>
+          ⚠️ **注意与卡片里那个「日/周/月」的 `Segmented` 区分**：
+          那是**缩放级别**（另一个东西），别混。
+        */
+        extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
+        style={{ height: pageHeight }}
+        styles={{ body: BODY_STYLE }}
+      >
+        {body}
+      </ProCard>
+      {detailDrawer}
+    </>
   );
 }

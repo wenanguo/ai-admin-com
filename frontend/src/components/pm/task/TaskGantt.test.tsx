@@ -22,6 +22,15 @@ import { cleanup, render } from 'vitest-browser-react';
 
 const mocks = vi.hoisted(() => ({
   hasPermission: vi.fn<(code: string) => boolean>(),
+  /**
+   * 甘特取回来的**任务行**(issue #375 的抽屉要用它)。
+   *
+   * ⚠️ **默认空** ⇒ 既有用例的行为一个字没变(甘特里没有任务 ⇒ 图表不挂载)。
+   *    只有要验「点条形能开抽屉」的用例才把它填上。
+   */
+  ganttTasks: [] as Record<string, unknown>[],
+  /** 画进甘特的任务条数(0 ⇒ 图表根本不挂载) */
+  ganttTaskCount: 0,
 }));
 
 vi.mock('@umijs/max', () => ({
@@ -33,7 +42,7 @@ vi.mock('./useGanttTasks', () => ({
   useGanttTasks: () => ({
     mapping: {
       data: [],
-      taskCount: 0,
+      taskCount: mocks.ganttTaskCount,
       excludedCount: 0,
       excludedTitles: [],
     },
@@ -42,7 +51,7 @@ vi.mock('./useGanttTasks', () => ({
     truncated: false,
     applyDateChange: vi.fn(async () => true),
     reload: vi.fn(),
-    tasks: [],
+    tasks: mocks.ganttTasks,
     projectOptions: [],
     optionsLoading: false,
     projectNames: new Map(),
@@ -52,9 +61,22 @@ vi.mock('./useGanttTasks', () => ({
   rowIdToTaskId: (rowId: string) => Number(rowId.replace(/\D/g, '')) || null,
 }));
 
-/** 甘特图本体：dhtmlx 太重 ⇒ 换成空壳 */
+/**
+ * 甘特图本体：dhtmlx 太重 ⇒ 换成空壳。
+ *
+ * ⚠️ **issue #375**：空壳上挂一个按钮 ⇒ 点了就调 `onTaskBarClick`
+ *    （真实组件里那是「单击条形」）。
+ */
 vi.mock('@/components/pm/gantt/GanttChart', () => ({
-  GanttChart: () => <div data-testid="gantt-chart-stub" />,
+  GanttChart: (props: { onTaskBarClick?: (rowId: string) => void }) => (
+    <button
+      type="button"
+      data-testid="gantt-chart-stub"
+      onClick={() => props.onTaskBarClick?.('t-10')}
+    >
+      条形
+    </button>
+  ),
 }));
 
 /** 字典（状态 / 优先级的显示文案）：空壳 */
@@ -248,5 +270,69 @@ describe('任务甘特视图 · 详情页的页签（issue #336）', () => {
       container.querySelector('.ant-pro-card'),
       '独立页的白卡被这次改动波及了',
     ).toBeTruthy();
+  });
+});
+
+/**
+ * **点条形 ⇒ 打开详情抽屉**（issue #375）。
+ *
+ * ⭐ **复用现有的 `TaskDetailDrawer`**（不新建）⇒ 与列表 / 看板**同一个组件**、
+ *    **同一份内容**（验收标准 1）。
+ * ⭐ **权限沿用已有的 `…:query`** ⇒ **没权限 ⇒ 连抽屉都不渲染**。
+ */
+describe('任务甘特视图 · 点条形打开详情（issue #375）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+    mocks.ganttTaskCount = 1;
+    mocks.ganttTasks = [
+      { id: 10, title: '任务甲', project_id: 1, status_code: 'doing' },
+    ];
+  });
+
+  afterEach(async () => {
+    await cleanup();
+    // ⚠️ 复位 ⇒ 别的 describe 里「甘特里没有任务」这件事一个字没变
+    mocks.ganttTaskCount = 0;
+    mocks.ganttTasks = [];
+  });
+
+  /** 抽屉（portal 渲染 ⇒ 从 document 里找） */
+  function drawer(): HTMLElement | null {
+    return document.querySelector<HTMLElement>(
+      '[data-testid="task-detail-drawer"]',
+    );
+  }
+
+  it('点条形 ⇒ 打开详情抽屉（内容是那一条任务）', async () => {
+    const { container } = await renderGantt();
+
+    const stub = container.querySelector(
+      '[data-testid="gantt-chart-stub"]',
+    ) as HTMLElement;
+    expect(stub, '甘特图没挂载').toBeTruthy();
+
+    stub.click();
+
+    await vi.waitFor(() => {
+      expect(drawer()?.textContent).toContain('任务甲');
+    });
+  });
+
+  it('没 query 权限 ⇒ 点条形什么也不发生（连抽屉都不渲染）', async () => {
+    mocks.hasPermission.mockImplementation(
+      (code) => code !== 'module_pm_project:pm_task:query',
+    );
+    const { container } = await renderGantt();
+
+    const stub = container.querySelector(
+      '[data-testid="gantt-chart-stub"]',
+    ) as HTMLElement;
+    stub.click();
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 120);
+    });
+    expect(drawer(), '没权限却弹出了抽屉').toBeNull();
   });
 });

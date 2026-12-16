@@ -784,6 +784,157 @@ describe('GanttChart 操作列', () => {
 });
 
 /* ------------------------------------------------------------------ */
+/* 点条形:开详情(issue #375)                                          */
+/* ------------------------------------------------------------------ */
+
+/** 一个**带日期的分组行**(项目行)—— 真实映射里分组行没有日期(画不出条形),
+ *  但组件必须对它稳健:点它**不许**开详情(人 2026-12-16 拍板)。 */
+const GROUP_ROW: GanttRow[] = [
+  {
+    id: 'p-1',
+    text: '项目 A',
+    start_date: '2026-09-01',
+    end_date: '2026-09-12',
+  },
+  { ...ROWS[1] },
+];
+
+/** 在某一条形上派发一次「按下 + 单击」(dhtmlx 会吞掉冒泡阶段的事件 ⇒ 必须真的派发) */
+function clickBar(bar: HTMLElement): void {
+  bar.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  bar.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+}
+
+/** 等一小会儿(让「不该触发」的断言有足够时间落地) */
+function settle(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 80);
+  });
+}
+
+describe('GanttChart 点条形(issue #375)', () => {
+  it('单击条形 ⇒ onTaskBarClick 收到行 id', async () => {
+    const onTaskBarClick = vi.fn();
+    const { container } = await render(
+      <GanttChart data={ROWS} onTaskBarClick={onTaskBarClick} />,
+    );
+
+    const bar = container.querySelector(
+      '.gantt_task_line[data-task-id="t-10"]',
+    ) as HTMLElement;
+    expect(bar, '时间轴上没画出条形').toBeTruthy();
+
+    clickBar(bar);
+
+    await vi.waitFor(() => {
+      expect(onTaskBarClick).toHaveBeenCalledWith('t-10');
+    });
+  });
+
+  it('拖拽条形 ⇒ 不开详情(拖完松手不误触发)', async () => {
+    const onTaskBarClick = vi.fn();
+    const { container } = await render(
+      <GanttChart data={ROWS} onTaskBarClick={onTaskBarClick} />,
+    );
+    const inst = getInstance(container);
+
+    const bar = container.querySelector(
+      '.gantt_task_line[data-task-id="t-10"]',
+    ) as HTMLElement;
+    // 按下 → dhtmlx 问「能不能拖」(组件在这里记下旧日期)→ 改日期 → 拖完
+    bar.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    simulateDrag(inst, 't-10', '2026-09-03', '2026-09-14');
+    const afterDrag = container.querySelector(
+      '.gantt_task_line[data-task-id="t-10"]',
+    ) as HTMLElement;
+    afterDrag.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    await settle();
+    expect(onTaskBarClick).not.toHaveBeenCalled();
+  });
+
+  it('拖过一次之后再点那条形 ⇒ 仍然算「点」(旧快照不算数)', async () => {
+    // ⚠️ **快照是长期存在的**(拖完写回成功后它还留着)⇒ 只看快照的话,
+    //    拖过一次之后那条形就**再也点不开了** ⇒ 这条专门盯这个坑。
+    const onTaskBarClick = vi.fn();
+    const { container } = await render(
+      <GanttChart data={ROWS} onTaskBarClick={onTaskBarClick} />,
+    );
+    const inst = getInstance(container);
+
+    const bar = container.querySelector(
+      '.gantt_task_line[data-task-id="t-10"]',
+    ) as HTMLElement;
+    bar.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    simulateDrag(inst, 't-10', '2026-09-03', '2026-09-14');
+    (container.querySelector('.gantt_task_line[data-task-id="t-10"]') as
+      | HTMLElement
+      | null)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    // 第二次:只是点一下(没有拖)
+    const bar2 = container.querySelector(
+      '.gantt_task_line[data-task-id="t-10"]',
+    ) as HTMLElement;
+    clickBar(bar2);
+
+    await vi.waitFor(() => {
+      expect(onTaskBarClick).toHaveBeenCalledTimes(1);
+      expect(onTaskBarClick).toHaveBeenCalledWith('t-10');
+    });
+  });
+
+  it('点分组行(项目/里程碑)⇒ 不开详情(它们没有计划起止)', async () => {
+    const onTaskBarClick = vi.fn();
+    const { container } = await render(
+      <GanttChart data={GROUP_ROW} onTaskBarClick={onTaskBarClick} />,
+    );
+
+    const groupBar = container.querySelector(
+      '.gantt_task_line[data-task-id="p-1"]',
+    ) as HTMLElement;
+    expect(groupBar, '分组行没有画出条形').toBeTruthy();
+
+    clickBar(groupBar);
+
+    await settle();
+    expect(onTaskBarClick).not.toHaveBeenCalled();
+  });
+
+  it('点操作列的「编辑」⇒ 不算点条形(不弹详情)', async () => {
+    const onTaskBarClick = vi.fn();
+    const { container } = await render(
+      <GanttChart data={ROWS} canEdit canDelete onTaskBarClick={onTaskBarClick} />,
+    );
+
+    const edit = container.querySelector(
+      '.pm-gantt-action[data-pm-action="edit"]',
+    ) as HTMLElement;
+    expect(edit).toBeTruthy();
+    edit.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    edit.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    await settle();
+    expect(onTaskBarClick).not.toHaveBeenCalled();
+  });
+
+  it('只读时点条形 ⇒ 照常开详情(只读没有拖拽这回事)', async () => {
+    const onTaskBarClick = vi.fn();
+    const { container } = await render(
+      <GanttChart data={ROWS} readOnly onTaskBarClick={onTaskBarClick} />,
+    );
+
+    const bar = container.querySelector(
+      '.gantt_task_line[data-task-id="t-10"]',
+    ) as HTMLElement;
+    clickBar(bar);
+
+    await vi.waitFor(() => {
+      expect(onTaskBarClick).toHaveBeenCalledWith('t-10');
+    });
+  });
+});
+
+/* ------------------------------------------------------------------ */
 /* 中文化:时间轴的月份/星期名                                          */
 /* ------------------------------------------------------------------ */
 
