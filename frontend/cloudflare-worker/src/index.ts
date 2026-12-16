@@ -25,13 +25,6 @@ app.use(
   }),
 );
 
-// Auth routes config
-app.get('/api/auth_routes', (c) => {
-  return c.json({
-    '/form/advanced-form': { authority: ['admin', 'user'] },
-  });
-});
-
 // Mount routes under /api
 app.route('/api', userRoutes);
 app.route('/api', dashboardRoutes);
