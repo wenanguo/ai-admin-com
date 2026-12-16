@@ -87,11 +87,11 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 
 ### 归档区（**已于 issue #396 删除** ⇒ 只在 git 历史里）
 
-| 原位置 | 是什么 | 现在在哪 |
+| 原位置（**已删除**） | 是什么 | 现在在哪 |
 | ---- | ---- | ---- |
-| `docs/legacy/ant-design-pro/` | **上游 Ant Design Pro 的遗留**（README、cheatsheet、第三方声明、升级计划） | git 历史（`git log -- docs/legacy/`）· 唯一的构建输入 `cheatsheet.*.md` 已搬进 `frontend/src/pages/` |
-| `docs/archive/aipm/` | **本仓写过但搁置的** M1「AIPM 命令层」规格与原型（人 2026-11-14 定搁置） | git 历史（`git log -- docs/archive/aipm/`） |
-| `docs/archive/ai/` | **本仓写过但已作废的** AI 产品线的清单与架构文档（v2.0 去掉 AI 产品线 · issue #238） | git 历史 · 代码与成果在 tag `ai-legacy-v1.5` + 分支 `archive/ai-legacy-v1.5` |
+| 上游 Ant Design Pro 的遗留（`docs/legacy/ant-design-pro/`） | **上游 Pro 的 README、cheatsheet、第三方声明、升级计划** | git 历史（`git log -- docs/legacy/`）· 唯一的构建输入 `cheatsheet.*.md` 已搬进 `frontend/src/pages/` |
+| 本仓写过但搁置的 M1 规格与原型（`docs/archive/aipm/`） | **M1「AIPM 命令层」**规格与原型（人 2026-11-14 定搁置） | git 历史（`git log -- docs/archive/aipm/`） |
+| 本仓写过但已作废的 AI 产品线文档（`docs/archive/ai/`） | **AI 产品线**的清单与架构文档（v2.0 去掉 AI 产品线 · issue #238） | git 历史 · 代码与成果在 tag `ai-legacy-v1.5` + 分支 `archive/ai-legacy-v1.5` |
 
 > 归档 ≠ 依据 ⇒ 现在连归档区本身都没了 ⇒ **历史事实只在 git 里**。
 
