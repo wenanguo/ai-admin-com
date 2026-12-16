@@ -1056,6 +1056,13 @@ test.describe('任务管理页', () => {
     await expect(planRange.first()).toHaveValue('2026-11-06');
     await expect(planRange.last()).toHaveValue('2026-11-15');
 
+    // ⭐ **issue #376**：编辑时「预估工时」显示**行里的原值** 8
+    //    （2026-11-06 → 2026-11-15 是 10 天 ⇒ 自动算会是 80 ⇒ **编辑态不重算**）
+    const estimateInput = modalFormItem(page, '预估工时').locator('input');
+    await expect(estimateInput).toHaveValue('8');
+    // 编辑态**可手改**（只读 + 不重算 ⇒ 用户永远改不了工时）
+    await expect(estimateInput).toHaveJSProperty('readOnly', false);
+
     // 没有详情请求:后端的详情接口要 `…:detail` 权限,编辑只要 `…:update` ——
     // 发了详情请求,有 update 没 detail 的角色就会打开一个用不了的弹窗
     expect(detailRequests).toHaveLength(0);
@@ -1082,10 +1089,10 @@ test.describe('任务管理页', () => {
     // 读回来的其它字段原样带回(读-改-写不是只发改的那个字段)
     expect(body).toMatchObject({
       milestone_id: 11,
-      // ⚠️ **issue #365**：预估工时**也自动算**（拍板点 ③）
-      //    ⇒ 2026-11-06 → 2026-11-15 = **10 天**（含首尾）× 8 = **80**
-      //    ⇒ 行里那个手填的 8 会被覆盖（**已知取舍**）
-      estimate_hours: 80,
+      // ⚠️ **issue #376**：编辑时**保留原值**（不按日期重算）
+      //    ⇒ 行里那个手填的 8 原样带回
+      //    （2026-11-06 → 2026-11-15 是 10 天 × 8 = 80 —— **编辑态不重算**）
+      estimate_hours: 8,
       actual_hours: 4,
       // ⚠️ **issue #365**：弹窗里没有「评审人」这个字段了
       //    ⇒ 但**原值不许丢**（编辑保存时照旧带回去）
@@ -1101,6 +1108,66 @@ test.describe('任务管理页', () => {
     expect(body).not.toHaveProperty('created_via_code');
     // ⭐ 计划起止是一个范围框,但请求体里仍是**两个字段**（issue #327）
     expect(body).not.toHaveProperty('date_range');
+  });
+
+  /**
+   * **编辑时保留历史预估工时**（issue #376）。
+   *
+   * 人 2026-12-16 拍板：
+   *
+   * 1. **编辑时保留原值**（不被按日期算出来的值覆盖）
+   * 2. ⭐ **编辑时字段可手改**（否则「只读 + 不重算」⇒ 用户永远改不了工时）
+   * 3. **新增时照旧自动算**（新增时仍不可手改）
+   *
+   * ⇒ 这里钉死编辑态那两条：**显示原值** · **手改后保存的是改后的值**。
+   */
+  test('编辑任务：预估工时保留原值且可手改（issue #376）', async ({ page }) => {
+    const updateRequests: { url: string; method: string; body: unknown }[] = [];
+
+    await setupTaskPage(page);
+
+    await page.route(TASK_UPDATE_URL, (route) => {
+      const request = route.request();
+      updateRequests.push({
+        url: request.url(),
+        method: request.method(),
+        body: request.postDataJSON(),
+      });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(okResponse),
+      });
+    });
+
+    await gotoModulePage(
+      page,
+      TASK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('任务管理'),
+    );
+
+    await tableRows(page)
+      .filter({ hasText: '输出需求规格说明书' })
+      .getByRole('button', { name: '编辑' })
+      .click();
+    await expect(page.locator('.ant-modal')).toBeVisible();
+
+    // ① 显示的是**行里的原值** 8（不是按 10 天算出来的 80）
+    const estimateInput = modalFormItem(page, '预估工时').locator('input');
+    await expect(estimateInput).toHaveValue('8');
+
+    // ② 编辑态**可手改**（不是只读）
+    await expect(estimateInput).toHaveJSProperty('readOnly', false);
+
+    // ③ 手改成 20 ⇒ 保存后**后端拿到的是改后的值**
+    await estimateInput.fill('20');
+    await expect(estimateInput).toHaveValue('20');
+
+    await page.locator('.ant-modal-footer button.ant-btn-primary').click();
+
+    await expect.poll(() => updateRequests.length).toBe(1);
+    const body = updateRequests[0].body as Record<string, unknown>;
+    expect(body.estimate_hours, '后端拿到的是改后的值').toBe(20);
   });
 });
 

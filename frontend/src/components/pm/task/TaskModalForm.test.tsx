@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { waitForSubmitButtonReady } from '@root/tests/modal-submit';
 import type {
@@ -657,28 +657,31 @@ describe('任务弹窗：默认值 + 预估工时自动算 + 评审人移除（i
     expect(selectText('负责人'), '负责人用行里的值').toBe('王五');
   });
 
-  it('编辑态：只填了一个日期 ⇒ 预估工时留空（不算）', async () => {
-    // 行里的手工工时是 8；只有一个日期 ⇒ 算不出 ⇒ **留空**（不是 8）
+  it('编辑态：只填了一个日期 ⇒ 预估工时**保留原值**（不重算）', async () => {
+    // 行里的手工工时是 8；只有一个日期 ⇒ 算不出 ⇒ **保留 8**（issue #376）
     await renderTask(taskRow({ due_date: null, estimate_hours: 8 }));
 
     await vi.waitFor(() => {
       expect(rangeInputs()[0].value, '开始日期要回填').toBe('2026-11-06');
     });
     await vi.waitFor(() => {
-      expect(digitValue('预估工时'), '只填一个日期 ⇒ 留空').toBe('');
+      expect(digitValue('预估工时'), '编辑态不重算 ⇒ 保留原值 8').toBe('8');
     });
   });
 
   it(
-    '编辑保存：预估工时按日期自动算 + 评审人原值保留（不被清空）',
+    '编辑保存：预估工时**保留原值**（不按日期重算）+ 评审人原值保留（不被清空）',
     async () => {
       const { onSubmit, getByRole } = await renderTask(
         taskRow({ reviewers: '3,5', estimate_hours: 8 }),
       );
 
-      // 11/6 → 11/15 = 10 天（含首尾）⇒ 80 小时
+      // 11/6 → 11/15 = 10 天（含首尾）⇒ 自动算会是 80
+      // ⇒ 但**编辑态不重算**（issue #376）⇒ 显示的仍是行里的 8
       await vi.waitFor(() => {
-        expect(digitValue('预估工时'), '10 天 ⇒ 80 小时').toBe('80');
+        expect(digitValue('预估工时'), '编辑态保留原值（不是自动算的 80）').toBe(
+          '8',
+        );
       });
 
       await waitForSubmitButtonReady();
@@ -689,7 +692,7 @@ describe('任务弹窗：默认值 + 预估工时自动算 + 评审人移除（i
       });
 
       const values = onSubmit.mock.calls[0][0] as Record<string, unknown>;
-      expect(values.estimate_hours, '预估工时按日期自动算').toBe(80);
+      expect(values.estimate_hours, '保存后仍是原值').toBe(8);
       // ⚠️ 弹窗里没有评审人字段了 ⇒ 但**原值不许丢**
       expect(values.reviewers, '评审人原值保留').toBe('3,5');
     },
@@ -727,4 +730,174 @@ describe('任务弹窗：默认值 + 预估工时自动算 + 评审人移除（i
     // ⚠️ 提交 + 校验 ⇒ 单独放宽用例预算
     60_000,
   );
+});
+
+/* -------------------------------------------------------------------------- */
+/* issue #376：编辑时保留历史预估工时（不自动覆盖 + 可手改）                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 人 2026-12-16 拍板的三件事（issue #376）：
+ *
+ * 1. **编辑时保留原值**（不被按日期算出来的值覆盖）
+ * 2. ⭐ **编辑时字段可手改**（否则「只读 + 不重算」⇒ 用户永远改不了工时）
+ * 3. **新增时照旧自动算**（新增时仍**不可手改**）
+ *
+ * ⇒ 钉死五件事：编辑显示原值 · 编辑可手改 · 编辑改了日期也不重算 ·
+ *   新增照旧自动算 · 新增仍只读。
+ */
+
+/** `YYYY-MM-DD` → 天数序号（**按 UTC** ⇒ 不踩时区）。 */
+function dayNumber(ymd: string): number {
+  return Math.floor(Date.parse(`${ymd}T00:00:00Z`) / 86_400_000);
+}
+
+/**
+ * 面板里挑**两天**（当前视图里的第一格与最后一格）。
+ *
+ * ⚠️ **为什么不用「今天」**：编辑态弹窗里已经填了 `2026-11-06 → 2026-11-15`
+ *    ⇒ 日期面板打开在**那个月** ⇒ 「今天」那一格可能压根不在面板里
+ *    ⇒ 挑「当月可见的格子」才稳（与月份无关）。
+ *
+ * @returns 挑中的两个日期（`YYYY-MM-DD`）
+ */
+async function pickTwoInViewCells(): Promise<[string, string]> {
+  const cells = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      '.ant-picker-dropdown:not(.ant-picker-dropdown-hidden) td.ant-picker-cell-in-view[title]',
+    ),
+  );
+  expect(cells.length, '日期面板里要有可选的格子').toBeGreaterThan(1);
+
+  const start = cells[0].getAttribute('title') as string;
+  const end = cells[cells.length - 1].getAttribute('title') as string;
+
+  cells[0].click();
+  await vi.waitFor(() => {
+    expect(rangeInputs()[0].value, '开始日期要选中').toBe(start);
+  });
+  cells[cells.length - 1].click();
+  await vi.waitFor(() => {
+    expect(rangeInputs()[1].value, '截止日期要选中').toBe(end);
+  });
+
+  return [start, end];
+}
+
+describe('任务弹窗：编辑时保留历史预估工时（issue #376）', () => {
+  beforeAll(async () => {
+    await page.viewport(1440, 900);
+  });
+
+  afterAll(async () => {
+    await page.viewport(414, 896);
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearDictOptionsCache();
+    mocks.getDictDataByType.mockImplementation(
+      async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
+    );
+    mocks.listUsers.mockResolvedValue({ data: { items: [] } });
+    mocks.listMilestones.mockResolvedValue({ data: { items: [] } });
+    mocks.listTasks.mockResolvedValue({ data: { items: [] } });
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  it('编辑态：工时显示**原值**（不被按日期算出来的值覆盖）', async () => {
+    // 行里 11/6 → 11/15 = 10 天（含首尾）⇒ 自动算会是 80
+    // ⇒ 但编辑态**保留原值** 8（issue #376）
+    await renderTask(taskRow({ estimate_hours: 8 }));
+
+    await vi.waitFor(() => {
+      expect(digitValue('预估工时'), '编辑态显示原值 8（不是自动算的 80）').toBe(
+        '8',
+      );
+    });
+  });
+
+  it('编辑态：工时输入框**可手改**（不是只读）', async () => {
+    await renderTask(taskRow({ estimate_hours: 8 }));
+
+    const input = formItem('预估工时')?.querySelector<HTMLInputElement>('input');
+    expect(input, '预估工时要有输入框').toBeTruthy();
+    expect(input?.readOnly, '编辑态可以手改工时').toBe(false);
+  });
+
+  it('编辑态：改了计划起止日期 ⇒ 工时**保持原值**（不重算）', async () => {
+    await renderTask(taskRow({ estimate_hours: 8 }));
+
+    await vi.waitFor(() => {
+      expect(digitValue('预估工时'), '先看到原值').toBe('8');
+    });
+
+    // 改计划起止（点日历格子，像真人那样）
+    await openRangePanel();
+    const [start, end] = await pickTwoInViewCells();
+    const recalculated = (dayNumber(end) - dayNumber(start) + 1) * 8;
+
+    // ⭐ 编辑态**不重算** ⇒ 工时仍是原值 8（不是按新日期算出来的那个数）
+    await vi.waitFor(() => {
+      expect(digitValue('预估工时'), '改了日期也不许重算').toBe('8');
+    });
+    // （顺带确认：新日期确实变了 —— 不然这条断言可能是「压根没改成」的假通过）
+    expect(recalculated, '新日期算出来的工时与原值要不一样（否则测不出东西）').not.toBe(
+      8,
+    );
+  });
+
+  it(
+    '编辑态：手改工时 ⇒ 保存后**后端拿到改后的值**',
+    async () => {
+      const { onSubmit, getByRole } = await renderTask(
+        taskRow({ estimate_hours: 8 }),
+      );
+
+      await vi.waitFor(() => {
+        expect(digitValue('预估工时'), '先看到原值').toBe('8');
+      });
+
+      // 手改工时（编辑态可手改 ⇒ 不是只读）
+      const input = formItem('预估工时')?.querySelector<HTMLInputElement>('input');
+      expect(input, '预估工时要有输入框').toBeTruthy();
+      await userEvent.fill(input as HTMLInputElement, '20');
+
+      await vi.waitFor(() => {
+        expect(digitValue('预估工时'), '工时要变成手改的值').toBe('20');
+      });
+
+      await waitForSubmitButtonReady();
+      await getByRole('button', { name: /确\s*认/ }).click({ timeout: 30_000 });
+
+      await vi.waitFor(() => {
+        expect(onSubmit).toHaveBeenCalled();
+      });
+
+      const values = onSubmit.mock.calls[0][0] as Record<string, unknown>;
+      expect(values.estimate_hours, '后端拿到的是改后的值').toBe(20);
+    },
+    // ⚠️ 提交 + 校验 ⇒ 单独放宽用例预算
+    60_000,
+  );
+
+  it('新增态：工时**仍不可手改**（只读）· 且照旧自动算', async () => {
+    await renderTask();
+
+    const input = formItem('预估工时')?.querySelector<HTMLInputElement>('input');
+    expect(input, '预估工时要有输入框').toBeTruthy();
+    expect(input?.readOnly, '新增态还是只读（不许手填）').toBe(true);
+
+    // 自动算：`(截止 - 开始 + 1) × 8`（含首尾）
+    await openRangePanel();
+    const [start, end] = await pickTwoInViewCells();
+    const expected = (dayNumber(end) - dayNumber(start) + 1) * 8;
+
+    await vi.waitFor(() => {
+      expect(digitValue('预估工时'), '新增态照旧自动算').toBe(String(expected));
+    });
+  });
 });
