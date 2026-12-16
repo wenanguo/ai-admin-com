@@ -603,41 +603,41 @@ export function TaskGantt({
 
   return (
     <>
-    <ProCard
-      /*
-        ⚠️ **白底与标题都来自 `ProCard`**（issue #277）——
-        列表视图的白底是 **ProTable 内部那个 `ProCard`**
-        ⇒ ⇒ 甘特用**同一个组件**包一层 ⇒ 圆角 / 内边距 / 底色**完全同款**
-        ⇒ ⇒ **不手写 `bg-white` / `rounded` 去「模仿」白底**（那是长得像，不是同款）。
+      <ProCard
+          /*
+          ⚠️ **白底与标题都来自 `ProCard`**（issue #277）——
+          列表视图的白底是 **ProTable 内部那个 `ProCard`**
+          ⇒ ⇒ 甘特用**同一个组件**包一层 ⇒ 圆角 / 内边距 / 底色**完全同款**
+          ⇒ ⇒ **不手写 `bg-white` / `rounded` 去「模仿」白底**（那是长得像，不是同款）。
 
-        ⚠️ **`variant="borderless"`**：列表视图那张卡也是 borderless
-        （ProTable 的 `cardBordered` 没设 ⇒ `variant` 走 borderless 分支）
-        ⇒ ⇒ 两边**边框一致**（都没有边框，只有白底 + 圆角）。
+          ⚠️ **`variant="borderless"`**：列表视图那张卡也是 borderless
+          （ProTable 的 `cardBordered` 没设 ⇒ `variant` 走 borderless 分支）
+          ⇒ ⇒ 两边**边框一致**（都没有边框，只有白底 + 圆角）。
 
-        ⚠️ **标题走 `ProCard` 的 `title`**（issue #277 的决策点 ①）：
-        标题与白底**同一个组件提供** ⇒ 一处来源 ⇒ 三个视图都有「任务管理」。
-      */
-      ref={pageRef}
-      variant="borderless"
-      data-testid="task-view-card"
-      title={<span data-testid="task-view-title">任务管理</span>}
-      /*
-        ⚠️ **视图切换器在卡片的标题行右侧**（issue #282）：
-        切换器从工作台挪下来后，**每个视图都得有一个**
-        ⇒ 甘特不过 ProTable ⇒ 没有工具栏行 ⇒ 落在 `ProCard` 的
-        **`extra`**（= 标题行右侧 ⇒ 同一行、靠右）
-        ⇒ 否则切到看板/甘特就**回不来**了。
+          ⚠️ **标题走 `ProCard` 的 `title`**（issue #277 的决策点 ①）：
+          标题与白底**同一个组件提供** ⇒ 一处来源 ⇒ 三个视图都有「任务管理」。
+        */
+        ref={pageRef}
+        variant="borderless"
+        data-testid="task-view-card"
+        title={<span data-testid="task-view-title">任务管理</span>}
+        /*
+          ⚠️ **视图切换器在卡片的标题行右侧**（issue #282）：
+          切换器从工作台挪下来后，**每个视图都得有一个**
+          ⇒ 甘特不过 ProTable ⇒ 没有工具栏行 ⇒ 落在 `ProCard` 的
+          **`extra`**（= 标题行右侧 ⇒ 同一行、靠右）
+          ⇒ 否则切到看板/甘特就**回不来**了。
 
-        ⚠️ **注意与卡片里那个「日/周/月」的 `Segmented` 区分**：
-        那是**缩放级别**（另一个东西），别混。
-      */
-      extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
-      style={{ height: pageHeight }}
-      styles={{ body: BODY_STYLE }}
-    >
-      {body}
-    </ProCard>
-    {detailDrawer}
+          ⚠️ **注意与卡片里那个「日/周/月」的 `Segmented` 区分**：
+          那是**缩放级别**（另一个东西），别混。
+        */
+        extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
+        style={{ height: pageHeight }}
+        styles={{ body: BODY_STYLE }}
+      >
+        {body}
+      </ProCard>
+      {detailDrawer}
     </>
   );
 }
