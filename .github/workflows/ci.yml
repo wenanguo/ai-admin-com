@@ -38,79 +38,25 @@ jobs:
       #    钉住「查得到那十几处断言 / 查得到白底与 label 的断言 / 无参数退出码 0 /
       #    跑完工作区不变（只读）/ 两个 README 都写了「改结构前先跑它」」。
       - run: node --test "scripts/e2e/*.test.cjs"
-      # ⚠️ **v2.0（issue #238）**：派活器的 dsh 插件挪到了 `scripts/agent/dsh-plugin/`
-      #    ⇒ 这条守卫（pi 拔干净 / provider 归位 / 开发资产在位）跟着它走 ⇒ 放进本 job。
-      - run: node scripts/e2e/dispatch-dsh.static.cjs
-      # ⚠️ **issue #246**：任务列表的搜索与筛选收进工具栏 ⇒ 钉住「不许回退」——
-      #    查询表单不许回来 · 条件经 params 进 request · filterTasks.ts 一行未改。
-      - run: node scripts/e2e/task-list-toolbar.static.cjs
-      # ⚠️ **issue #293**：项目列表的搜索与筛选收进工具栏 ⇒ 钉住「不许回退」——
-      #    查询表单不许回来 · 条件经 params 进 request · 面板四个字段（不多不少）·
-      #    关键词命中「名称或编码」· filterProjects.ts 一行未改。
-      - run: node scripts/e2e/project-list-toolbar.static.cjs
-      # ⚠️ **issue #294**：里程碑列表的搜索与筛选收进工具栏 ⇒ 钉住「不许回退」——
-      #    查询表单不许回来 · 条件经 params 进 request（**order_by 行序不许丢**）·
-      #    面板只有状态一个字段（不多不少）· 列定义与已上线的两个列表一行未改。
-      - run: node scripts/e2e/milestone-list-toolbar.static.cjs
-      # ⚠️ **issue #295**：风险列表的搜索与筛选收进工具栏 ⇒ 钉住「不许回退」——
-      #    查询表单不许回来 · 条件经 params 进 request · 面板**四个**字段（不多不少）·
-      #    ⚠️ 页签限定的 project_id 不许丢（也不许被筛选面板顶掉）· 热力图格子的
-      #    probability/impact 不许丢 · 列定义与已上线的三个列表一行未改。
-      - run: node scripts/e2e/risk-list-toolbar.static.cjs
-      # ⚠️ **issue #272**：任务页的「任务管理」标题挪到表格上方那一行 ⇒ 钉住「不许回退」——
-      #    标题在 ProTable 的 headerTitle 上 · 工作台不再写一遍 · 看板/甘特不许没标题。
-      - run: node scripts/e2e/task-page-title.static.cjs
-      # ⚠️ **issue #282**：视图切换器（列表/看板/甘特）从工作台挪进各视图 ⇒ 钉住「不许回退」——
-      #    列表：切换器在 toolBarRender 末尾（= 齿轮左边 ⇒ 最右）· 看板/甘特：在 ProCard 的 extra
-      #    （切过去回得来）· 工作台不再自己渲染切换器（不许两个切换器）· 切视图不重新取数。
-      - run: node scripts/e2e/task-view-switcher.static.cjs
-      # ⚠️ **issue #346**：项目详情页「页签栏与内容之间那条空白带」收成 0 ⇒ 钉住「不许回退」——
-      #    收边距只能走 Tabs 的语义化 styles prop（不许全局 CSS 覆盖 .ant-tabs-nav）
-      #    · 页签栏的下外边距收成 0（不许是负数）· PM 模块里不许有全局的页签栏样式覆盖
-      #    · Card 的 padding（#336 定的 12）与五个页签不许被这次改动带走。
-      #    ⇒ 「实测像素」由 Playwright e2e 量（frontend/e2e/project-detail-tab-gap.spec.ts）。
-      - run: node scripts/e2e/project-detail-tab-gap.static.cjs
-      # ⚠️ **issue #322**：表单控件去掉灰底 —— 全局 `antd.configProvider.variant`
-      #    必须是 `'outlined'`（`'filled'` 的背景是 `colorFillTertiary` = 灰），
-      #    且全站不许有组件级的 `variant="filled"` 把灰底带回来，
-      #    也不许用局部 CSS 覆盖去「假装」改好。
-      #    ⇒ 「实际算不算白底」由 Playwright e2e 量 computed 值（frontend/e2e/form-control-variant.spec.ts）。
-      - run: node scripts/e2e/form-control-variant.static.cjs
-      # ⚠️ **issue #248**：README 顶部不许再写已删除的 AI 服务（`backend/ai/`）——
-      #    简介与目录树都不许提它，且「已在 v2.0 删除」的说明**不许被一起删掉**。
-      - run: node scripts/e2e/readme-ai-service.static.cjs
-      # ⚠️ **issue #395**：v2.0 删 AI 产品线时漏的两处（前端 AI 聊天页目录 + `backend/` 下的
-      # AI 元数据表冻结存档）已补删 ⇒ 钉住「不许复活」—— 页面目录 / 路由 / 菜单项 /
-      # 存档目录都不许回来，且全仓搜不到那个关键词。
-      - run: node scripts/e2e/ai-residue-gone.static.cjs
-      # ⚠️ **issue #266**：「前端抗 flaky（连跑）」**不许回到 PR 路径**——
-      #    PR 上那次连跑要多等 4~7 分钟，而且它**不是必过检查**（红了也不卡合并）⇒ 挪走了。
-      #    ⇒ 这里钉住：PR 路径没有 `pull_request` 触发 + 覆盖靠 main 兜底 / 手动 / schedule 三条路。
-      - run: node scripts/e2e/flaky-off-pr.static.cjs
-      # ⚠️ **issue #288**：模板遗留的 Pages 部署链（`deploy.yml`）**已删**（一次没跑过 · 仓库没启用
-      #    Pages · cname 指向别人的域名 ⇒ 纯僵尸文件）⇒ 钉住「不许复活」—— workflow 里不许再出现
-      #    那个 cname 域名 / 那个根本不存在的触发分支；别的既有 workflow 一个都不许少。
-      - run: node scripts/e2e/deploy-gone.static.cjs
-      # ⚠️ **issue #359**：任务详情抽屉（**只读**）⇒ 钉住「不许回退」——
-      #    抽屉用 antd 的 Drawer · **不请求** detail 接口（数据来自列表行）· 抽屉里没有可编辑控件
-      #    （不是第二个编辑弹窗）· 顶部标注「数据来自列表快照」· 字段清单与 TaskModalForm 对齐
-      #    · 「详情」入口的权限码是**已有的** `…:query`（不许新造 `…:detail`）。
-      - run: node scripts/e2e/task-detail-drawer.static.cjs
-      # ⚠️ **issue #365**：任务弹窗的默认值与预估工时 ⇒ 钉住「不许回退」——
-      #    默认值用**线上码**（feature / todo / P3，不是中文）· 负责人默认当前登录用户
-      #    · 预估工时按 `(截止 - 开始 + 1) × 8`（含首尾）自动算且**只读** · 只填一个日期就不算
-      #    · 弹窗里**没有**「评审人」（但编辑保存时原值不许丢）· 当前项目两个入口同一口径
-      #    · 后端契约（services/api/pm/task.ts）零改动。
-      - run: node scripts/e2e/task-form-defaults.static.cjs
-      # ⚠️ **issue #393**：目录结构文档（docs/directory-structure.md）不许再漂移 ——
-      #    文档点名的每个路径都真实存在 · 本地才有的那几个必须在 .gitignore 里
-      #    · AGENTS.md 不再写「8 locales」/ `src/services/ant-design-pro/`
-      #    · 已删除的 AI 服务不再被当成现有结构 · README 的顶层目录清单与文档对得上。
-      - run: node scripts/e2e/directory-structure.static.cjs
-      # ⚠️ **issue #394**：`docs/notes/` 按 milestone 归并（89 篇平铺 → 5 个子目录）⇒
-      #    钉住「链接全通」—— docs/notes/** 里的每个相对链接 + 全仓指向 docs/notes/ 的相对链接，
-      #    目标都真实存在（note 互链 · 深度从 ../ 变 ../../ · 外面链进来的路径）。
-      - run: node scripts/e2e/notes-links.static.cjs
+
+      # ⚠️ **issue #396**：以前这里有 **一条守卫一条**的 `node scripts/e2e/<x>.static.cjs` 步骤
+      #    （一个守卫一条）⇒ 加一个守卫要同时改 `package.json` 与本文件两处 ⇒ 漏一处就白跑。
+      #    ⇒ 现在**一条聚合命令**跑完 `scripts/e2e/*.static.cjs`（按文件名排序 ⇒ 顺序稳定）
+      #    ⇒ **加守卫只改一个地方**：把脚本放进 `scripts/e2e/` 就自动被跑。
+      #
+      #    它覆盖的守卫（issue → 守卫）：
+      #      #123/#168 派活器（pi 拔干净 · provider 归位 · 开发资产在位）
+      #      #246 任务列表工具栏 · #293 项目列表工具栏 · #294 里程碑列表工具栏 · #295 风险列表工具栏
+      #      #272 任务页标题 · #282 视图切换器 · #346 项目详情页签空白带 · #322 表单控件去灰底
+      #      #248 README 不许再写已删除的 AI 服务 · #266 flaky 不许回到 PR 路径
+      #      #288 模板遗留的 Pages 部署链不许复活 · #359 任务详情抽屉 · #365 任务弹窗默认值与预估工时
+      #      #393 目录结构文档（docs/directory-structure.md）不许再漂移
+      #      #395 AI 残留（前端 AI 页 + backend/prisma-legacy 存档）不许复活
+      #      #394 docs/notes 归并后的链接守卫（notes-links.static.cjs）
+      #      #128 Node 版本基线 · #218 workflow 结构守卫 · #38/#40 镜像与 compose 配置
+      #
+      #    ⚠️ 每个守卫的**详细口径**写在它自己的脚本头部注释里（那儿才是它的文档）。
+      - run: npm run e2e:static
 
   # Node 版本基线（issue #128）—— **静态断言**：
   #   CI 的 Node 版本 / 三个 package.json 的 engines / 三个 Dockerfile 的 NODE_VERSION /

@@ -126,6 +126,7 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 | `npm run test` | 前端测试 |
 | `npm run lint` | 前端 lint（biome + tsc） |
 | `npm run e2e` | 前端端到端（playwright） |
+| `npm run e2e:static` | 静态守卫全跑（`scripts/e2e/*.static.cjs` ⇒ 不需要 docker / 不联网） |
 | `npm run build` | 构建前端 |
 
 ---
