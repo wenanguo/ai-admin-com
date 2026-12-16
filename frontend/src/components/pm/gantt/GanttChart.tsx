@@ -195,10 +195,27 @@ export interface GanttChartProps {
   canEdit?: boolean;
   /** 能不能删除(不能就不渲染「删除」按钮) */
   canDelete?: boolean;
+  /**
+   * **单击条形** ⇒ 报出那一行的 id(issue #375)。
+   *
+   * ⚠️ **只有「点」才报**:拖拽(改日期)**不算** —— 判定用**拖拽快照**
+   *    (`dragSnapshotsRef` 的 `before` / `after`),**不另造阈值机制**。
+   * ⚠️ **分组行(项目/里程碑)不报**(人 2026-12-16 拍板):它们没有计划起止。
+   */
+  onTaskBarClick?: (rowId: string) => void;
 }
 
 /** 默认高度 */
 const DEFAULT_HEIGHT = 520;
+
+/**
+ * **条形**的选择器(时间轴上的那根条)。
+ *
+ * ⚠️ **为什么不用 `[data-task-id]`**:dhtmlx 给**左表格的行**也打了
+ *    `data-task-id` ⇒ 那样会把「点左表格里的任务名」也算成「点条形」。
+ *    ⇒ 只认时间轴上的 `.gantt_task_line`。
+ */
+const BAR_SELECTOR = '.gantt_task_line[data-task-id]';
 
 /** HTML 转义 —— dhtmlx 的模板不转义,动态文本必须自己转 */
 function escapeHtml(value: string): string {
@@ -224,6 +241,20 @@ function tagHtml(text: string, extraClass: string): string {
 /** Date → YYYY-MM-DD(缺值给空串) */
 function toDateString(date?: Date): string {
   return date ? dayjs(date).format('YYYY-MM-DD') : '';
+}
+
+/**
+ * 两份日期快照一样吗(「点 vs 拖」的判定用)。
+ *
+ * ⚠️ **缺一端就算「不一样」**:缺值意味着「没拖完 / 没拖过」⇒ 不能当成
+ *    「拖了但没挪动」⇒ 宁可当作拖过(不开抽屉),也不误弹。
+ */
+function sameChange(a?: TaskDateChange, b?: TaskDateChange): boolean {
+  if (!a || !b) return false;
+  return (
+    (a.start_date ?? '') === (b.start_date ?? '') &&
+    (a.end_date ?? '') === (b.end_date ?? '')
+  );
 }
 
 /**
@@ -345,6 +376,7 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
       onRowAction,
       canEdit = false,
       canDelete = false,
+      onTaskBarClick,
     },
     ref,
   ) {
@@ -362,6 +394,23 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
     });
     /** 行操作回调(同样存 ref) */
     const onRowActionRef = useRef(onRowAction);
+    /** 点条形的回调(同样存 ref) */
+    const onBarClickRef = useRef(onTaskBarClick);
+    /**
+     * **按下条形那一刻的拖拽证据**(行 id + 那时的快照对象)。
+     *
+     * ⚠️ **为什么要在「按下」时记一份**(issue #375):
+     *    拖拽快照(`dragSnapshotsRef`)是**长期存在**的 —— 拖完写回成功后它还留着
+     *    (数据刷新时靠它把条形保持在用户拖到的位置,见下面那个 data 副作用)
+     *    ⇒ **只看快照**的话,「拖过一次之后再点那条形」会被误判成「又是拖拽」
+     *    ⇒ 详情抽屉**再也点不开**。
+     *    ⇒ 按下时记一份快照**对象** ⇒ 点击时对比「换没换过」
+     *    ⇒ 只有**本次交互**进过拖拽流程,才算拖拽。
+     */
+    const barPressRef = useRef<{
+      rowId: string;
+      snapshot: DragSnapshot | undefined;
+    } | null>(null);
     const readOnlyRef = useRef(readOnly);
     const onDragEndRef = useRef(onTaskDragEnd);
     /** 当前网格(左表格)总宽(px)—— 分隔条的位置与 dhtmlx 的 grid_width */
@@ -425,6 +474,7 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
       readOnlyRef.current = readOnly;
       onDragEndRef.current = onTaskDragEnd;
       onRowActionRef.current = onRowAction;
+      onBarClickRef.current = onTaskBarClick;
       actionPermsRef.current = { canEdit, canDelete };
     });
 
@@ -508,6 +558,11 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
       box.addEventListener('mousedown', handleActionMouseDown, true);
       box.addEventListener('click', handleActionClick, true);
 
+      // 条形的「点」:同样是捕获阶段的原生监听(issue #375)
+      // ⚠️ 「按下」也要听:要记住这一刻的拖拽证据,才能把「点」与「拖」分开
+      box.addEventListener('mousedown', handleBarMouseDown, true);
+      box.addEventListener('click', handleBarClick, true);
+
       // 拖动前:把旧日期存下来,回滚时用(调用方不用知道旧日期)
       inst.attachEvent('onBeforeTaskDrag', (id) => {
         const rowId = String(id);
@@ -549,6 +604,8 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
         // 摘掉自己挂的原生监听(dhtmlx 的骨架会被清空,但监听器在 box 上)
         box.removeEventListener('mousedown', handleActionMouseDown, true);
         box.removeEventListener('click', handleActionClick, true);
+        box.removeEventListener('mousedown', handleBarMouseDown, true);
+        box.removeEventListener('click', handleBarClick, true);
         // dhtmlx 销毁后可能还留着骨架,清干净免得下一个图表被顶掉
         box.innerHTML = '';
       };
@@ -771,6 +828,64 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
       event.preventDefault();
       event.stopPropagation();
       onRowActionRef.current?.(action as GanttRowAction, rowId);
+    }, []);
+
+    /**
+     * 条形的「按下」:记下这一刻的拖拽证据(issue #375)。
+     *
+     * ⚠️ **必须用原生监听 + 捕获阶段**(照操作列按钮的写法):
+     *    dhtmlx 自己在网格上监听事件并 `stopPropagation` ⇒ 事件到不了
+     *    React 根容器 ⇒ React 的 onClick 根本不触发(实测)。
+     */
+    const handleBarMouseDown = useCallback((event: Event) => {
+      const target = (event.target as HTMLElement | null)?.closest?.(
+        BAR_SELECTOR,
+      ) as HTMLElement | null;
+      const rowId = target?.getAttribute('data-task-id') ?? '';
+      barPressRef.current = {
+        rowId,
+        snapshot: dragSnapshotsRef.current.get(rowId),
+      };
+    }, []);
+
+    /**
+     * 条形的「单击」⇒ 报给页面(issue #375)。
+     *
+     * ## 判定:**用拖拽快照**(`dragSnapshotsRef`),不另造阈值机制
+     *
+     * 1. **分组行**(项目/里程碑)**不报**(人 2026-12-16 拍板):它们没有计划起止;
+     * 2. **本次交互进过拖拽流程**?⇒ `onBeforeTaskDrag` 每次都会**新建**一个
+     *    快照对象 ⇒ 「按下时记的那份」与「现在这份」**不是同一个对象**
+     *    ⇒ 进过 ⇒ 继续比日期;
+     * 3. **这次拖拽有没有真的挪动条形**?⇒ 比快照的 `before` 与 `after`:
+     *    - `after` 还没有 ⇒ 拖拽还没落定 ⇒ **不报**(宁可不弹);
+     *    - `before` 与 `after` **相同** ⇒ 这次「拖」其实没挪动
+     *      (dhtmlx 在「按住超过 50ms + 抖一下」时也会走一遍拖拽流程)
+     *      ⇒ 算「点」⇒ **报**;
+     *    - 不同 ⇒ 真的拖走了 ⇒ **不报**(拖完松手不许弹抽屉)。
+     */
+    const handleBarClick = useCallback((event: Event) => {
+      const target = (event.target as HTMLElement | null)?.closest?.(
+        BAR_SELECTOR,
+      ) as HTMLElement | null;
+      const rowId = target?.getAttribute('data-task-id');
+      if (!rowId) return;
+      // 分组行(项目/里程碑)不开详情(人已拍板)
+      if (isGroupRowId(rowId)) return;
+
+      const press = barPressRef.current;
+      const snapshot = dragSnapshotsRef.current.get(rowId);
+      // 本次交互进过拖拽流程?(快照对象被换过 ⇒ onBeforeTaskDrag 跑过)
+      const dragged =
+        press?.rowId === rowId && !!snapshot && snapshot !== press.snapshot;
+      if (dragged) {
+        const after = snapshot?.after;
+        // 拖拽还没落定 ⇒ 不报
+        if (!after) return;
+        // before 与 after 不同 ⇒ 真的拖走了 ⇒ 不报
+        if (!sameChange(snapshot?.before, after)) return;
+      }
+      onBarClickRef.current?.(rowId);
     }, []);
 
     useImperativeHandle(
