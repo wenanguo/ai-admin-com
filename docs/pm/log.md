@@ -3167,3 +3167,39 @@
   直到**队列空**或命中停机条件（高风险四类 / 要改需求或超范围 / 卡住 / 本 milestone 做完）才停。
   ⇒ 汇报节奏改为**每做完一条报一行**（不再攒够一批再报）。
   ⇒ 已同步改：开发人员 bot 的 automation 提示词（`orca automations edit`）+ `docs/flow/研发循环.md` §5。
+
+### 2026-12-16 · **v2.26 开单**（milestone #46 · issue #393 #394 #395 #396）
+
+- **起因**：人 2026-12-16 说「**现在整个目录非常混乱，请把目录结构梳理出来**，我要删除一些不要的内容，保持项目的简洁精炼」
+  ⇒ ⇒ PM 做了一次**全量盘点**（**一个字节都没删**）⇒ ⇒ 出了清单 ⇒ ⇒ 人圈定 ⇒ ⇒ 本次开单
+- **人 2026-12-16 的三个决定**：
+  | 决定 | 处置 |
+  | ---- | ---- |
+  | ① **本地垃圾直接清** | ✅ **已清完**（不进 git ⇒ 零风险）：`frontend/dist-dev`(108M) · `.scratch/`(91M) · `.superpowers/`(6.5M) · `frontend/dist`(8.6M) · `e2e-out`(2.4M) · `probe-crud-1.png` · `.worktrees/dev/` · 根 5 个 `.scratch-*.md` · 根 `node_modules/@ai-admin`（**失效的 POSIX 软链** ⇒ Windows Node 认不了）⇒ ⇒ **仓 3.4 G → 3.2 G** · 根目录已干净 |
+  | ② **`dashboard/` 保留** | ⭐ 人拍板 ⇒ ⇒ **不在任何删除范围** ⇒ ⇒ #396 的验收标准里会查它还在 |
+  | ③ **notes 按里程碑归并** | 走**路线甲**（见 #394） |
+- **开单**：
+  | # | 需求 | 规模 | 风险 |
+  | -- | ---- | ---- | ---- |
+  | #393 | **目录结构梳理**：修 `AGENTS.md` 两处过时 + **重写** `docs/directory-structure.md` | 中 | 低 |
+  | #394 | **`docs/notes/` 按里程碑归并**（分 5 个子目录 + `INDEX.md` + 修链接） | 中 | 低 |
+  | #395 | ⭐ **删 AI 残留**：`pages/chatbot/` + `backend/prisma-legacy/` | 小 | **中** |
+  | #396 | **删模板演示页 + 过时归档 + 根 scripts 聚合** | **大** | 中 |
+  - milestone **#46 `v2.26 · 目录精简`**（due 2026-12-18）· 标签 `agent-task` + `ready`
+
+- **⭐ 盘点查出的四条关键事实（都有实查依据）**：
+  1. ⭐ **v2.0 删 AI 产品线时漏了两处**：`frontend/src/pages/chatbot/`（**AI 聊天页** · 有 `service.ts` · 路由 `/chatbot` 在 `config/routes.ts:502-505`）· `backend/prisma-legacy/`（**7 个跟踪文件** · 全是 AI 元数据表迁移）
+     ⇒ ⇒ 备份在 tag **`ai-legacy-v1.5`** + branch **`archive/ai-legacy-v1.5`** ⇒ ⇒ 删掉**不会丢**
+  2. ⭐ **三处文档与实况不符**：`AGENTS.md` 的「**8 locales**」（实况**只有 2 个**：`zh-CN` / `en-US`）· `AGENTS.md` 的「**Never edit** `src/services/ant-design-pro/`」（**该目录早已不存在**）· `docs/directory-structure.md` 的「**AI 服务 \| Express 5 + pi SDK**」（**AI 已删**）
+  3. ⭐ **notes 归并可行（实测）**：89 篇里 **85 篇能反查到 milestone**（note 头部「关联 issue #NN」⇒ ⇒ `gh api repos/wenanguo/ai-admin-com/issues/<号> --jq .milestone.title`）
+     ⇒ ⇒ ⚠️ 但 milestone 有 **43 个** ⇒ ⇒ **一 milestone 一目录 = 43 个目录（每个 1–2 篇）⇒ 反而更乱** ⇒ ⇒ 故走**路线甲**：按**代**分 5 个子目录（`v0`20 · `v1`29 · `v2`30 · `v6`3 · `_未归档`4）⇒ ⇒ **原文一字不改**，只 `git mv` + 修链接 + 加 `INDEX.md`
+     ⇒ ⇒ ⚠️ 两处会失效的链接：**note 之间互链 4 处**（都指向 `2026-11-19-拔掉-pi.md`）· **`../superpowers` / `../flow` 深度变了**
+  4. ⚠️ **模板演示页**（antd pro 自带）：`form` / `list` / `profile` / `table-list` / `result` ⇒ ⇒ 本仓业务只有 `module_pm` + `module_system`
+     ⇒ ⇒ ⭐ **不许删**：`exception/*` · `user/login|register|register-result`（**后端有 `registerUser` API**）· `account/*` · `Welcome` · `Admin` · **`dashboard/`**
+
+- **路线选择（③）的三个选项与取舍**：
+  | 路线 | 结果 | 风险 | 结论 |
+  | ---- | ---- | ---- | ---- |
+  | **甲** 按代分 5 子目录，原文不改 | 目录 1 层 → 2 层 · 每目录 20–30 篇 | **低** | ⭐ **选它** |
+  | 乙 每 milestone 合成一篇（89 → 43） | 文件数减半 | ⚠️ 要**重写内容** ⇒ 有丢失风险 · 工作量大 | 不选 |
+  | 丙 一 milestone 一目录 | 最贴字面 | ❌ **43 个目录 ⇒ 反而更乱** | 不选 |
