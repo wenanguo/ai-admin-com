@@ -19,6 +19,24 @@ import type { TaskOut } from '@/services/api/pm/task';
 const mocks = vi.hoisted(() => ({
   getDictDataByType: vi.fn(),
   getTaskDetail: vi.fn(),
+  /**
+   * 权限白名单（**null = 全给**）。
+   *
+   * ⚠️ **默认 null** ⇒ 既有用例的行为一个字没变（全部有权限）。
+   *    只有要验「没权限时那个按钮**不出现**」的用例才把它设成集合。
+   */
+  grantedPerms: null as null | Set<string>,
+}));
+
+/**
+ * ⚠️ 抽屉现在要问权限（「刷新」按钮按 `…:detail` 门控 ⇒ issue #370）
+ *    ⇒ 这里把 `useAccess` 换成可控的假实现。
+ */
+vi.mock('@umijs/max', () => ({
+  useAccess: () => ({
+    hasPermission: (perm: string) =>
+      mocks.grantedPerms === null ? true : mocks.grantedPerms.has(perm),
+  }),
 }));
 
 vi.mock('@/services/api/system/dict', () => ({
@@ -26,8 +44,10 @@ vi.mock('@/services/api/system/dict', () => ({
 }));
 
 /*
-  ⚠️ 抽屉**不许**用 `getTaskDetail` ⇒ 这里把整个 service 模块换成「会记账的假实现」
-  ⇒ 万一有人写了 `getTaskDetail(...)`，下面那条断言就会红。
+  ⚠️ 抽屉**打开时**不许用 `getTaskDetail` ⇒ 这里把整个 service 模块换成
+  「会记账的假实现」⇒ 万一有人在挂载时就写了 `getTaskDetail(...)`，
+  下面那条断言就会红。
+  （issue #370 起，**点「刷新」**才会调它 —— 见下面那个 describe。）
 */
 vi.mock('@/services/api/pm/task', () => ({
   getTaskDetail: mocks.getTaskDetail,
@@ -91,6 +111,8 @@ async function renderDrawer(row: TaskOut | undefined = ROW) {
 
 beforeEach(() => {
   mocks.getTaskDetail.mockReset();
+  // ⚠️ 权限白名单**每个用例都复位** ⇒ 上一个用例的「没权限」不会毒化下一个
+  mocks.grantedPerms = null;
   mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
     data:
       dictType === 'module_pm_task_status'

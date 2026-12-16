@@ -45,6 +45,8 @@ vi.mock('@/services/api/pm/task', () => ({
   createTask: vi.fn(),
   updateTask: vi.fn(),
   deleteTasks: vi.fn(),
+  /** 详情抽屉的「刷新」按钮用（issue #370）—— 抽屉**打开时**不调它 */
+  getTaskDetail: vi.fn(),
 }));
 
 vi.mock('@/services/api/pm/project', () => ({

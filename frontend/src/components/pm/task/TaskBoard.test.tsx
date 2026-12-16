@@ -51,12 +51,30 @@ vi.mock('./useBoardColumns', () => ({
     total: 1,
     truncated: false,
     moveTask: vi.fn(),
+    /** 任务 id → 标题（详情抽屉里显示父任务标题用 · issue #370） */
+    taskTitles: new Map([[31, '梳理需求清单']]),
   }),
 }));
 
 /** 字典（卡片上的优先级标签用）：空壳，不发请求 */
 vi.mock('@/components/pm/useDictOptions', () => ({
   useDictOptions: () => ({ options: [], loading: false }),
+}));
+
+/**
+ * 项目 / 里程碑的名字（**侧载**）—— 详情抽屉里要显示「所属项目 / 所属里程碑」
+ * （issue #370）⇒ 这里换成空壳，不发请求。
+ */
+vi.mock('@/components/pm/useProjectNames', () => ({
+  useProjectNames: () => ({
+    projectNames: new Map(),
+    milestoneNames: new Map(),
+  }),
+}));
+
+/** 详情抽屉的 service（issue #370：抽屉**打开时**不请求 detail 接口） */
+vi.mock('@/services/api/pm/task', () => ({
+  getTaskDetail: vi.fn(),
 }));
 
 import { TaskBoard } from './TaskBoard';

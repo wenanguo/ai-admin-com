@@ -1,29 +1,45 @@
-import { Alert, Descriptions, Drawer, Tag } from 'antd';
+import { ReloadOutlined } from '@ant-design/icons';
+import { useAccess } from '@umijs/max';
+import { Alert, Button, Descriptions, Drawer, Tag } from 'antd';
 import type React from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DictTag } from '@/components/pm/DictTag';
 import type { TaskOut } from '@/services/api/pm/task';
+import { getTaskDetail } from '@/services/api/pm/task';
 
 /**
- * **任务详情抽屉（只读）** —— issue #359。
+ * **任务详情抽屉（只读）** —— issue #359 · 二轮 #370。
  *
- * ## 数据从哪来：**列表行**（`TaskOut`），**不请求 detail**
+ * ## 数据从哪来：**列表行**（`TaskOut`），**打开时不请求 detail**
  *
  * 人 2026-12-14 拍板（方案「甲」）：抽屉用**列表行里已有的数据**填，
- * **不调** `getTaskDetail`（`/pm_project/pm_task/detail/{id}`）。
- *
- * ⚠️ **为什么不能请求 detail**（`TaskModalForm` 里那条注释是同一个坑）：
- *    详情接口另要一个 `…:detail` 权限 ⇒ **有 `…:update` 没 `…:detail` 的角色**
- *    会打开一个「加载任务详情失败」的废弹窗 ⇒ 编辑弹窗早就改成「用行内数据」。
- *    ⇒ 抽屉走**同一口径**：只用行内数据 ⇒ **不引入新权限码**。
+ * **打开时不调** `getTaskDetail`（`/pm_project/pm_task/detail/{id}`）⇒
+ * 只有**主动点「刷新」**才请求它（见下面「二轮」）。
  *
  * ⚠️ **代价**：行内数据是**分页取的那一份快照**，可能不是最新
  *    ⇒ 抽屉顶部**显式标注「数据来自列表快照」**（不静默给旧数据）。
+ *
+ * ## 二轮（issue #370）：加一个「刷新」按钮
+ *
+ * - 按钮**只给**有 `module_pm_project:pm_task:detail` 权限的角色
+ *   （**后端 detail 接口要的就是这个码** —— 见 AiAdmin 后端
+ *   `app/plugin/module_pm_project/pm_task/controller.py` 的
+ *   `AuthPermission(["module_pm_project:pm_task:detail"])`）。
+ * - **没权限 ⇒ 按钮根本不渲染**（不是 disabled）⇒ 与 `CrudTable` 的
+ *   「缺一不渲染」口径一致 ⇒ **不会出现「点了就报错」**。
+ * - 点了 ⇒ 请求 `getTaskDetail(id)` ⇒ 用返回的数据**替换抽屉里那一行**。
+ *   ⚠️ **只更新抽屉** ⇒ 列表 / 看板各有自己的数据源，**不刷新它们**
+ *   ⇒ 顶部标注从「数据来自列表快照」改成「已按最新数据刷新」。
+ * - 失败 ⇒ 抽屉里给一条**错误 `Alert`** ⇒ **其余内容仍可看**
+ *   （不把整个抽屉变成错误页）。
+ * - 刷新中 ⇒ 按钮 `loading`（防重复点）。
  *
  * ## 为什么是**只读**
  *
  * 它**不是第二个编辑弹窗** ⇒ 里面**一个可编辑控件都没有**
  * （断言见 `TaskDetailDrawer.test.tsx`：「输入框数为 0」）。
  * 要改就去点「编辑」（那个弹窗要 `…:update` 权限）。
+ * ⇒ 「刷新」是一个**按钮**，不是输入控件 ⇒ 不破坏「只读」这条性质。
  *
  * ## 字段
  *
@@ -39,7 +55,7 @@ import type { TaskOut } from '@/services/api/pm/task';
 export interface TaskDetailDrawerProps {
   /** 抽屉是否打开 */
   open: boolean;
-  /** 抽屉里的数据（**列表行** ⇒ 不请求详情接口） */
+  /** 抽屉里的数据（**列表行 / 看板卡片** ⇒ 打开时不请求详情接口） */
   record?: TaskOut;
   /** 关抽屉 */
   onClose: () => void;
@@ -49,6 +65,26 @@ export interface TaskDetailDrawerProps {
   milestoneNames?: Map<number, string>;
   /** 任务 id → 任务标题（父任务显示标题用；来自共享数据集） */
   taskTitles?: Map<number, string>;
+}
+
+/**
+ * 「刷新」按钮要的权限码。
+ *
+ * ⚠️ **不是新造的码** —— 后端 detail 接口要的就是它
+ *    （AiAdmin 后端 `app/plugin/module_pm_project/pm_task/controller.py`：
+ *    `AuthPermission(["module_pm_project:pm_task:detail"])`）。
+ * ⇒ 没权限的角色**看不到按钮** ⇒ 抽屉照常能用（列表快照）⇒ 不会「点了就报错」。
+ */
+const DETAIL_PERMISSION = 'module_pm_project:pm_task:detail';
+
+/** 抽屉里那次「刷新」的结果（**只更新抽屉**，不刷列表 / 看板） */
+interface RefreshState {
+  /** 这一份结果对应哪条任务（换一条 ⇒ 结果作废） */
+  id: number;
+  /** 刷新回来的最新数据（失败时没有） */
+  data?: TaskOut;
+  /** 失败原因（成功时没有） */
+  error?: string;
 }
 
 /** 空值占位（与列表列一个口径） */
@@ -138,7 +174,7 @@ function dictOrDash(
 /**
  * 任务详情抽屉（只读）。
  *
- * @param props `record` 是**列表行**（不请求详情接口）
+ * @param props `record` 是**列表行 / 看板卡片**（打开时不请求详情接口）
  */
 export function TaskDetailDrawer({
   open,
@@ -148,7 +184,75 @@ export function TaskDetailDrawer({
   milestoneNames,
   taskTitles,
 }: TaskDetailDrawerProps): React.ReactElement {
-  const row = record;
+  const access = useAccess();
+
+  /**
+   * 「刷新」按钮**只给**有 `…:detail` 权限的角色。
+   *
+   * ⚠️ **没权限 ⇒ 按钮不渲染**（不是 disabled）
+   *    ⇒ 抽屉其余功能**完全不受影响**（列表快照照常可看）
+   *    ⇒ **不会出现「点了就报错」**（本单最重要的安全设计）。
+   */
+  const canRefresh = access.hasPermission(DETAIL_PERMISSION);
+
+  /** 抽屉正在刷的那一条（没有就是没在刷） */
+  const [refreshing, setRefreshing] = useState(false);
+
+  /** 上一次「刷新」的结果（**只更新抽屉**，不刷列表 / 看板） */
+  const [refreshed, setRefreshed] = useState<RefreshState | undefined>(
+    undefined,
+  );
+
+  /**
+   * 换一条任务（或者关掉再打开）⇒ **丢掉上一条的刷新结果**。
+   *
+   * ⚠️ 不这样做的话：刷新过 A ⇒ 关掉 ⇒ 再打开 A ⇒ 还会看到 A 那次的
+   *    「已按最新数据刷新」或那条错误提示 ⇒ **那是上一次交互的结果**，
+   *    这一次还没刷新过 ⇒ 不能让用户以为已经刷新过了。
+   */
+  useEffect(() => {
+    setRefreshed(undefined);
+  }, [record?.id]);
+
+  /** 这次刷新对应的那条任务的结果（换了一条 ⇒ 结果作废） */
+  const refreshState =
+    refreshed && refreshed.id === record?.id ? refreshed : undefined;
+
+  /** 抽屉里显示的那一行：刷新过就用最新的，否则用传进来的那一行 */
+  const row = refreshState?.data ?? record;
+
+  /**
+   * 点「刷新」⇒ 请求 detail 接口 ⇒ 用返回的数据替换抽屉里那一行。
+   *
+   * ⚠️ **只更新抽屉** ⇒ 列表 / 看板各有自己的数据源，**不刷新它们**
+   *    ⇒ 顶部标注会从「数据来自列表快照」改成「已按最新数据刷新」。
+   * ⚠️ **失败不抛** ⇒ 抽屉里给一条错误提示，其余内容**仍可看**
+   *    （不把整个抽屉变成错误页）。
+   */
+  const handleRefresh = useCallback(async () => {
+    const id = record?.id;
+    if (id == null || refreshing) return;
+    setRefreshing(true);
+    try {
+      const res = await getTaskDetail(id);
+      const fresh = res?.data ?? undefined;
+      if (!fresh) {
+        setRefreshed({ id, error: '后端没有返回任务数据' });
+        return;
+      }
+      setRefreshed({ id, data: fresh });
+    } catch (error) {
+      setRefreshed({
+        id,
+        error:
+          error instanceof Error && error.message
+            ? error.message
+            : '刷新失败（未知错误）',
+      });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [record?.id, refreshing]);
 
   const items = [
     { key: 'title', label: '任务标题', children: text(row?.title) },
@@ -258,16 +362,64 @@ export function TaskDetailDrawer({
       <div data-testid="task-detail-drawer">
         {/*
           ⚠️ **数据来自列表快照**（人 2026-12-14 拍板的代价）：
-          抽屉**不请求**详情接口 ⇒ 看到的是列表取数时的那一份 ⇒ 可能不是最新
+          抽屉**打开时不请求**详情接口 ⇒ 看到的是列表取数时的那一份 ⇒ 可能不是最新
           ⇒ **显式标注**，不静默给旧数据。
+          ⇒ 刷新过之后（issue #370）改成「已按最新数据刷新」——
+             但**只更新抽屉**（列表 / 看板仍是各自的数据源）⇒ 这一点也写清楚。
         */}
-        <Alert
-          type="info"
-          showIcon
-          message="数据来自列表快照"
-          description="抽屉不请求任务详情接口，看到的是列表取数时的那一份数据（可能不是最新）。要改请点「编辑」。"
-          style={{ marginBottom: 16 }}
-        />
+        <div
+          style={{
+            marginBottom: 16,
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 8,
+          }}
+        >
+          <Alert
+            type="info"
+            showIcon
+            message={
+              refreshState?.data ? '已按最新数据刷新' : '数据来自列表快照'
+            }
+            description={
+              refreshState?.data
+                ? '这一条已按后端返回的最新数据刷新；列表 / 看板仍是各自取数时的那一份（没有跟着刷新）。要改请点「编辑」。'
+                : '抽屉不请求任务详情接口，看到的是列表取数时的那一份数据（可能不是最新）。要改请点「编辑」。'
+            }
+            style={{ flex: 1 }}
+          />
+          {/*
+            ⚠️ **「刷新」按钮按权限显示**（issue #370）
+            ⇒ **没有 `…:detail` 权限的角色看不到它**（不是 disabled）
+            ⇒ 抽屉其余功能**完全不受影响**（列表快照照常可看）
+            ⇒ **不会出现「点了就报错」**。
+          */}
+          {canRefresh && record?.id != null ? (
+            <Button
+              size="small"
+              icon={<ReloadOutlined />}
+              loading={refreshing}
+              onClick={handleRefresh}
+              data-testid="task-detail-refresh"
+            >
+              刷新
+            </Button>
+          ) : null}
+        </div>
+        {/*
+          ⚠️ **刷新失败 ⇒ 抽屉里给一条错误提示**，**其余内容仍可看**
+          （不把整个抽屉变成错误页）⇒ 见验收标准 5。
+        */}
+        {refreshState?.error ? (
+          <Alert
+            type="error"
+            showIcon
+            message="刷新失败"
+            description={refreshState.error}
+            style={{ marginBottom: 16 }}
+            data-testid="task-detail-refresh-error"
+          />
+        ) : null}
         {/*
           ⚠️ **只读**：这里只有 `Descriptions`（纯展示）⇒ 没有任何可编辑控件
           ⇒ 断言「输入框数为 0」（见 TaskDetailDrawer.test.tsx）。

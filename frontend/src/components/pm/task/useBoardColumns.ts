@@ -75,6 +75,13 @@ export interface BoardColumns {
   moveTask: (taskId: number, target: BoardStatus) => Promise<void>;
   /** 重新取数（AI 写回成功后刷新看板用） */
   reload: () => void;
+  /**
+   * 任务 id → 任务标题（父任务在详情抽屉里显示标题用）。
+   *
+   * ⚠️ 来自**共享数据集**（`useTaskDataset`）⇒ 已经在内存里 ⇒ 不用发请求。
+   *    与列表视图的 `TaskListView` 同一口径（那边也是从数据集查表）。
+   */
+  taskTitles: Map<number, string>;
 }
 
 /**
@@ -188,6 +195,23 @@ export function useBoardColumns(options?: {
     [patchTask, tasks],
   );
 
+  /**
+   * 任务 id → 任务标题（父任务在详情抽屉里显示标题用）。
+   *
+   * ⚠️ 来自**共享数据集** ⇒ 已经在内存里 ⇒ 不用发请求。
+   */
+  const taskTitles = useMemo(
+    () =>
+      new Map(
+        tasks.flatMap((task) =>
+          task.id == null || !task.title
+            ? []
+            : ([[task.id, task.title]] as const),
+        ),
+      ),
+    [tasks],
+  );
+
   return {
     columns,
     loading,
@@ -198,5 +222,6 @@ export function useBoardColumns(options?: {
     moveTask,
     // 重新取数(AI 写回成功后用)
     reload,
+    taskTitles,
   };
 }
