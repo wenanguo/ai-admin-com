@@ -10,10 +10,12 @@
  *
  * | # | 断言 |
  * | - | ---- |
- * | ① | **`docs/notes/**` 里的每个相对链接**目标**真实存在**（note 互链 · `../../superpowers/**` · `../../flow/**`） |
- * | ② | **全仓**（`docs/` 等）里**指向 `docs/notes/` 的**相对链接目标**真实存在**（移动后路径变了 ⇒ 别留死链） |
+ * | ① | `docs/notes/` 的**结构**是「`INDEX.md` + `TEMPLATE.md` + `assets/` + `v0/` `v1/` `v2/` `v6/` `_未归档/`」 |
+ * | ② | **`INDEX.md` 与实际 note 文件一一对应**（每篇 note 都能在索引里找到 · 索引里也没有多出来的）⇒ **一篇不少** |
+ * | ③ | **`docs/notes/**` 里的每个相对链接**目标**真实存在**（note 互链 · `../../superpowers/**` · `../../flow/**`） |
+ * | ④ | **全仓**（`docs/` 等）里**指向 `docs/notes/` 的**相对链接目标**真实存在**（移动后路径变了 ⇒ 别留死链） |
  *
- * ⚠️ **为什么 ② 要扫全仓、而 ① 只扫 `docs/notes/**`**：
+ * ⚠️ **为什么 ④ 要扫全仓、而 ③ 只扫 `docs/notes/**`**：
  *   仓里**本来就有 23 个坏链接**（`docs/archive/ai/` · `docs/legacy/` · `docs/superpowers/plans/` 里的历史文档）
  *   ⇒ 全仓「不许有坏链接」是**别的单**的事（而且会一直红）⇒ 本脚本只盯**与 `docs/notes/` 有关的**那些。
  */
@@ -25,6 +27,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 
 /** `docs/notes/` 在仓里的位置。 */
 const NOTES_DIR = path.join(ROOT, 'docs', 'notes');
+
+/** 归并后的**期望结构**：根上只留索引、模板与截图，其余按「代」分子目录。 */
+const EXPECTED_ROOT_ENTRIES = ['INDEX.md', 'TEMPLATE.md', 'assets', 'v0', 'v1', 'v2', 'v6', '_未归档'];
 
 /** 扫描时跳过的目录（依赖 / 生成物 / 本地一次性脚本 ⇒ 不是人写的链接）。 */
 const SKIP_DIRS = new Set([
@@ -135,8 +140,62 @@ function rel(abs) {
   return path.relative(ROOT, abs).replace(/\\/g, '/');
 }
 
-// ───────────────────────────── ① notes 内部的相对链接 ─────────────────────────────
-console.log('① docs/notes/** 里的每个相对链接 ⇒ 目标真实存在');
+// ───────────────────────────── ① 结构 ─────────────────────────────
+console.log('① docs/notes/ 的结构（根上只留索引 / 模板 / 截图，其余按「代」分目录）');
+{
+  const entries = fs.existsSync(NOTES_DIR)
+    ? fs.readdirSync(NOTES_DIR, { withFileTypes: true }).map((e) => e.name)
+    : [];
+  const actual = [...entries].sort();
+  const expected = [...EXPECTED_ROOT_ENTRIES].sort();
+  check(
+    'docs/notes/ 根目录 = INDEX.md + TEMPLATE.md + assets/ + 5 个子目录',
+    JSON.stringify(actual) === JSON.stringify(expected),
+    `实际：${actual.join(' / ')}`,
+  );
+  for (const dir of ['v0', 'v1', 'v2', 'v6', '_未归档']) {
+    check(`docs/notes/${dir}/ 存在且是目录`, fs.existsSync(path.join(NOTES_DIR, dir)));
+  }
+  for (const file of ['INDEX.md', 'TEMPLATE.md']) {
+    check(`docs/notes/${file} 存在`, fs.existsSync(path.join(NOTES_DIR, file)));
+  }
+}
+
+// ───────────────────────────── ② 索引与文件一一对应 ─────────────────────────────
+console.log('\n② INDEX.md 与实际 note 文件一一对应（⇒ 一篇不少 · 也不许多）');
+{
+  const noteFiles = walk(NOTES_DIR)
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => rel(f))
+    .filter((r) => r !== 'docs/notes/INDEX.md' && r !== 'docs/notes/TEMPLATE.md')
+    .sort();
+
+  const indexFile = path.join(NOTES_DIR, 'INDEX.md');
+  const indexed = new Set();
+  if (fs.existsSync(indexFile)) {
+    for (const { target } of extractLinks(indexFile)) {
+      const abs = resolveTarget(target, NOTES_DIR);
+      // 只认**指向 note 文件本身**的链接（目录链接 / 模板 / 索引自身都不算）
+      if (!abs.startsWith(NOTES_DIR) || !abs.endsWith('.md')) continue;
+      const r = rel(abs);
+      if (r === 'docs/notes/INDEX.md' || r === 'docs/notes/TEMPLATE.md') continue;
+      indexed.add(r);
+    }
+  }
+
+  const missing = noteFiles.filter((r) => !indexed.has(r));
+  const extra = [...indexed].filter((r) => !noteFiles.includes(r)).sort();
+
+  check(
+    `每篇 note 都能在 INDEX.md 里找到（共 ${noteFiles.length} 篇）`,
+    missing.length === 0,
+    missing.length ? `缺 ${missing.length} 篇：${missing.slice(0, 5).join(' / ')}…` : '',
+  );
+  check('INDEX.md 里没有多出来的条目', extra.length === 0, extra.join(' / '));
+}
+
+// ───────────────────────────── ③ notes 内部的相对链接 ─────────────────────────────
+console.log('\n③ docs/notes/** 里的每个相对链接 ⇒ 目标真实存在');
 {
   const broken = [];
   let count = 0;
@@ -155,8 +214,8 @@ console.log('① docs/notes/** 里的每个相对链接 ⇒ 目标真实存在')
   );
 }
 
-// ───────────────────────────── ② 全仓指向 notes 的相对链接 ─────────────────────────────
-console.log('\n② 全仓里指向 docs/notes/ 的相对链接 ⇒ 目标真实存在');
+// ───────────────────────────── ④ 全仓指向 notes 的相对链接 ─────────────────────────────
+console.log('\n④ 全仓里指向 docs/notes/ 的相对链接 ⇒ 目标真实存在');
 {
   const broken = [];
   let count = 0;
