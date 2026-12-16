@@ -368,4 +368,4 @@ ai-admin-com/
 - 修复记录:`docs/superpowers/plans/2026-10-31-ai-admin-frontend-template-fix-wave.md`、
   `docs/superpowers/plans/2026-10-31-ai-admin-frontend-template-review-round.md`
 - **目录结构总览**:`../docs/directory-structure.md`
-- 上游说明（已归档）:`../docs/legacy/ant-design-pro/README.ant-design-pro.md`
+- 上游 Ant Design Pro 的说明（**已于 issue #396 删除** ⇒ 只在 git 历史里）:`git log -- ../docs/legacy/ant-design-pro/`

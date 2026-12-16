@@ -67,16 +67,24 @@ const wronglyExcluded = mustKeep.filter((p) => {
   return Boolean(line);
 });
 check('没有排除构建必需的 frontend 文件', wronglyExcluded.length === 0, wronglyExcluded.join(' / '));
-// ⚠️ docs/ 不能排掉：frontend/src/pages/Welcome.tsx import 了
-//    docs/legacy/ant-design-pro/cheatsheet.*.md
+// ⚠️ **issue #396**：构建输入（`cheatsheet.*.md`）已从 `docs/legacy/ant-design-pro/`
+//    搬进 `frontend/src/pages/`（它的唯一使用方旁边）⇒ 镜像构建**不再需要 docs/**
+//    ⇒ docs/ 可以整目录排掉（构建上下文小一点）。
 const docsExcluded = dockerignore
   .split(/\r?\n/)
   .map((l) => l.trim())
   .some((l) => l && !l.startsWith('#') && (l === 'docs' || l === 'docs/' || l === '/docs'));
 check(
-  '没有排除 docs/（Welcome.tsx 会 import docs/legacy/ant-design-pro/cheatsheet.*.md）',
-  !docsExcluded,
+  '排掉了 docs/（构建输入已搬进 frontend/src/pages/ ⇒ 镜像不再从 docs/ 取东西）',
+  docsExcluded,
 );
+// ⚠️ 反向断言：**构建输入本身必须在 frontend/ 里**（Welcome.tsx 的 import 解析得到）
+for (const f of [
+  'frontend/src/pages/cheatsheet.en-US.md',
+  'frontend/src/pages/cheatsheet.zh-CN.md',
+]) {
+  check(`构建输入在位：${f}`, fs.existsSync(path.join(ROOT, f)));
+}
 
 // ───────────────────────────── frontend/.npmrc ─────────────────────────────
 // ⚠️ 本仓的 lock 是按 legacy-peer-deps 生成的 ⇒ 镜像里必须带上这个 .npmrc
@@ -97,7 +105,6 @@ containsAll(
     'FROM nginx:${NGINX_VERSION}-alpine',
     'COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./frontend/',
     'COPY frontend/ ./frontend/',
-    'COPY docs/legacy/ant-design-pro/cheatsheet.en-US.md docs/legacy/ant-design-pro/cheatsheet.zh-CN.md ./docs/legacy/ant-design-pro/',
     'COPY package.json package-lock.json ./',
     'npm ci --ignore-scripts',
     'npm rebuild esbuild',
@@ -109,6 +116,14 @@ containsAll(
     '/healthz',
   ],
   '两阶段构建、依赖层缓存、只拷产物、带健康检查',
+);
+// ⚠️ **issue #396**：cheatsheet 的构建输入已搬进 `frontend/src/pages/`
+//    ⇒ Dockerfile **不该再从 docs/ 拷任何东西**（docs/ 已被 .dockerignore 排掉）
+const docsCopy = copyLines(dockerfile).filter((l) => /COPY[^\n]*\bdocs\//i.test(l));
+check(
+  'Dockerfile 不再从 docs/ 拷构建输入（cheatsheet 已搬进 frontend/src/pages/）',
+  docsCopy.length === 0,
+  docsCopy.join(' | '),
 );
 /** 取出所有 COPY / ADD 指令行。 */
 function copyLines(text) {
