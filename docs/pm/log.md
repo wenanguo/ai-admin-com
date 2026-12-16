@@ -3100,3 +3100,29 @@
 
 - ⭐ 顺带一条**文档与实况不符**（也记一笔，供下轮处理）：`AGENTS.md` 写「**8 locales**」，
   ⇒ ⇒ 实况 `frontend/src/locales/` 只有 **2 个**（`zh-CN` / `en-US`）⇒ ⇒ **文档过时**
+
+### 2026-12-16 · **v2.24 开单**（milestone #44 · issue #383）
+
+- **人 2026-12-16 的需求**：「项目详情中的成员管理，添加增加成员和删除成员的功能」
+- **人 2026-12-16 的拍板点**：添加成员**一次只加一个**（不做批量 —— 弹窗多选要 N 次循环调用 + 部分成功处理，工作量约两倍）
+- **开单**：
+  | # | 需求 | 规模 | 风险 |
+  | -- | ---- | ---- | ---- |
+  | #383 | **项目详情成员页签：支持添加成员与移除成员**（一次加一个） | 中 | 低 |
+  - milestone **#44 `v2.24 · 项目成员增删`**（due 2026-12-18）· 标签 `agent-task` + `ready`
+
+- ⭐ **一条查证（决定了这单能不能做）**：**后端接口已经存在** ⇒ ⇒ **纯前端改动**
+  | 查证 | 结果 |
+  | ---- | ---- |
+  | 线上 `https://www.pmdict.cn/api/v1/openapi.json`（**334 条路径**） | ✅ `POST /pm_project/pm_project/member/add`（入参 `project_id` + `user_id` + `role_code`，默认 `member`）· ✅ `POST /pm_project/pm_project/member/remove`（入参 `project_id` + `user_id`，**软删**）⇒ ⇒ **不用改 AiAdmin 那个仓** |
+  | 前端现状 | `MembersTab.tsx`（85 行）= **只读** antd Table（成员 / 角色 / 加入时间）· service 只有 `getProjectMembers`（`services/api/pm/project.ts`）⇒ ⇒ 弹窗表单 / 操作列 / 两个 service 方法都要新写 |
+
+- **角色 code（必须用 code，后端不认中文）**：`viewer` / `member` / `assignee` / `manager` / `owner`（字典 `module_pm_project_role`；来源 = e2e mock 的 `projectRoleDictResponse`）
+
+- **两条写给开发 agent 的坑**：
+  | 坑 | 处置 |
+  | ---- | ---- |
+  | ⭐ **权限码 openapi 查不到**（历史结论，见 v2.22 条） | **实施时先实测** ⇒ ⇒ 若查不到对应码，**改为不门控**并在 PR 说明 —— 按 `CrudTable` 的「缺一不渲染」口径会**按钮永不出现**（功能等于没有） |
+  | ⚠️ `member/remove` 是**软删** | 被移除的人不会从历史数据消失，只是不在成员列表里 ⇒ ⇒ 验收标准只盯「成员表里没有他」 |
+
+- **草稿**：`docs/pm/drafts/2026-12-16-项目成员增删.md`
