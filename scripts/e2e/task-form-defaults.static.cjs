@@ -1,5 +1,6 @@
 /**
- * 任务弹窗的**默认值 + 预估工时自动算 + 评审人移除**（issue #365）的**结构断言**
+ * 任务弹窗的**默认值 + 预估工时自动算 + 评审人移除**（issue #365）
+ * 与**编辑时保留历史预估工时**（issue #376）的**结构断言**
  * —— **静态断言**（不装任何东西、不联网、不需要浏览器）。
  *
  * ## 为什么要有它
@@ -11,7 +12,7 @@
  *    ⇒ 但后端不认中文 ⇒ 提交出去就是 422（或者更糟：静默存成别的意思）；
  * 2. **预估工时要自动算** —— 公式是 `(截止 - 开始 + 1) × 8`（**含首尾**）
  *    ⇒ 少那个 `+ 1`（变成 9 天 = 72 小时）**照样能编译**；
- * 3. **预估工时只读** —— 去掉 `readOnly` **照样能编译** ⇒ 人又手填了一遍；
+ * 3. **新增时预估工时只读** —— 去掉 `readOnly` **照样能编译** ⇒ 人又手填了一遍；
  * 4. **弹窗里不许有「评审人」** —— 留一个**隐藏**的字段（`hidden` / `display: none`）
  *    ⇒ 验收标准第 6 条（「弹窗里没有该 label」）就破了；
  * 5. **当前项目只预填一次** —— 两个入口（独立页 / 项目详情页的页签）
@@ -21,6 +22,13 @@
  *   **长相**（默认显示成中文、算出来的数字对不对）由 vitest 浏览器模式与
  *   Playwright 负责（见 `frontend/src/components/pm/task/TaskModalForm.test.tsx`
  *   与 `frontend/e2e/pm-task.spec.ts`）。
+ *
+ * ## issue #376 新增的那几条（编辑态）
+ *
+ * 6. **编辑态不自动覆盖** —— 自动回填的副作用里没有「编辑就跳过」这一句
+ *    ⇒ **照样能编译** ⇒ 人手工填过的历史工时又被覆盖了；
+ * 7. **编辑态可手改** —— 只读与否没跟着新增/编辑走 ⇒ **照样能编译**
+ *    ⇒ 用户永远改不了工时。
  *
  * 用法：
  *   node scripts/e2e/task-form-defaults.static.cjs
@@ -142,7 +150,7 @@ console.log('① 默认值：类型 / 状态 / 优先级用的是**线上码**�
 }
 
 // ───────────────────── ② 预估工时：自动算 + 只读 ─────────────────────
-console.log('② 预估工时：按计划起止自动算（含首尾 × 8）· 输入框只读');
+console.log('② 预估工时：按计划起止自动算（含首尾 × 8）· 新增态只读 / 编辑态可手改');
 {
   const source = stripComments(read(FILES.modal));
 
@@ -174,12 +182,30 @@ console.log('② 预估工时：按计划起止自动算（含首尾 × 8）· �
     '没有自动回填 ⇒ 预估工时永远是空的',
   );
 
-  // 预估工时那个数字框：必须**只读**（不许人再手填一遍）
+  // ⭐ **issue #376**：编辑态**不自动覆盖**（保留行里的原值）——
+  //    改回去不会有编译错误 ⇒ 用结构断言钉住。
+  check(
+    'TaskModalForm：编辑态**不自动覆盖**预估工时（保留原值）',
+    /if\s*\(\s*editing\s*\)\s*return/.test(source),
+    '编辑态也自动回填 ⇒ 人手工填过的历史工时会被覆盖 ⇒ 拍板不许这样',
+  );
+  check(
+    'TaskModalForm：自动回填组件拿得到「是不是编辑态」',
+    /<AutoEstimateHours\s+editing=\{editing\}/.test(source),
+    '自动回填组件没拿到编辑态 ⇒ 没法区分新增/编辑',
+  );
+  check(
+    'TaskModalForm：`editing` 是按「行里有没有 id」判的',
+    /const\s+editing\s*=\s*taskId\s*!=\s*null/.test(source),
+    '编辑态不是按行的 id 判的 ⇒ 新增/编辑分不开',
+  );
+
+  // 预估工时那个数字框：**新增态只读 · 编辑态可手改**（issue #376）
   const estimateBlock = /name="estimate_hours"[\s\S]{0,600}?\/>/.exec(source);
   check(
-    'TaskModalForm：「预估工时」那个输入框是只读的',
-    Boolean(estimateBlock) && /readOnly:\s*true/.test(estimateBlock[0]),
-    '预估工时不是只读 ⇒ 人还能手填 ⇒ 自动算的值会被覆盖',
+    'TaskModalForm：「预估工时」**新增态只读 / 编辑态可手改**',
+    Boolean(estimateBlock) && /readOnly:\s*!\s*editing/.test(estimateBlock[0]),
+    '预估工时的只读与否没跟着新增/编辑走 ⇒ 编辑时用户永远改不了工时',
   );
   check(
     'TaskModalForm：「实际工时」还是能手填的（不许一起锁死）',

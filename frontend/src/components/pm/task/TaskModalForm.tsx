@@ -88,7 +88,12 @@ type TaskFormValues = {
   status_code: string;
   /** 优先级(字典 module_pm_priority) */
   priority_code: string;
-  /** 预估工时(后端是 Decimal,提交数字)—— **自动算,不许手填**(issue #365) */
+  /**
+   * 预估工时(后端是 Decimal,提交数字)。
+   *
+   * - **新增态**:自动算(计划起止推出来的),**只读**(issue #365)
+   * - **编辑态**:**保留行里的原值**(不按日期重算),**可手改**(issue #376)
+   */
   estimate_hours?: number;
   /** 实际工时(后端是 Decimal,提交数字) */
   actual_hours?: number;
@@ -391,7 +396,7 @@ const FULL_WIDTH = { span: 24 } as const;
 const THIRD_WIDTH = { span: 8 } as const;
 
 /**
- * **预估工时的自动回填**（issue #365）。
+ * **预估工时的自动回填**（issue #365 · issue #376）。
  *
  * 人 2026-12-14：「预估工时不用手工填写，是根据开始日期减去截止日期自动计算，
  * 每天算8个小时」⇒ 公式 `(截止 - 开始 + 1) × 8`（**含首尾**，拍板点 ①）。
@@ -401,18 +406,27 @@ const THIRD_WIDTH = { span: 8 } as const;
  *    （写在 `TaskModalForm` 自己身上 ⇒ 拿不到上下文 ⇒ 报错）。
  *
  * ⚠️ **只填了一个日期 ⇒ 不算**（留空）—— 拍板点 ②。
- * ⚠️ **编辑态也自动算**（行里的手工工时会被覆盖）—— 拍板点 ③（**已知取舍**）。
+ *
+ * ⚠️ **编辑态不自动覆盖**（issue #376 · 人 2026-12-16 拍板）：
+ *    - **新增态** ⇒ 照旧自动算（值由计划起止推出来，字段只读）
+ *    - **编辑态** ⇒ **保留行里的原值**（人手工填过的历史工时不许被覆盖）
+ *      ⇒ 改了计划起止日期也**不重算**（编辑时保留原值是拍板口径）
+ *
+ * ⭐ **算法一个字不许动**（`calcEstimateHours` 仍是 `(截止 - 开始 + 1) × 8`）。
  */
-function AutoEstimateHours(): null {
+function AutoEstimateHours({ editing }: { editing: boolean }): null {
   // ⚠️ 表单里存的是 **dayjs 对象**（`dateFormatter='string'` 只影响**提交**的载荷）
   const dateRange = Form.useWatch('date_range') as unknown[] | undefined;
   const form = Form.useFormInstance();
   const estimate = calcEstimateHours(dateRange);
 
   useEffect(() => {
+    // ⚠️ **编辑态不自动覆盖**（issue #376）⇒ 保留行里的原值
+    //    （编辑时也重算 ⇒ 人手工填过的历史工时会被覆盖 ⇒ 拍板不许这样）
+    if (editing) return;
     // 算不出（只填了一个日期 / 清空 / 截止早于开始）⇒ **留空**
     form.setFieldsValue({ estimate_hours: estimate });
-  }, [estimate, form]);
+  }, [estimate, form, editing]);
 
   return null;
 }
@@ -686,12 +700,14 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
             }
           />
           {/*
-            预估工时:**自动算 + 只读**（issue #365）。
+            预估工时（issue #365 · issue #376）。
 
-            人 2026-12-14：「预估工时不用手工填写，是根据开始日期减去截止日期
-            自动计算，每天算8个小时」⇒ 值由 `<AutoEstimateHours />` 按
-            `(截止 - 开始 + 1) × 8`（**含首尾**）回填 ⇒ 这里**不许手填**
-            （`readOnly` ⇒ 输入框只读，提交的值仍是后端要的数字）。
+            - **新增态** ⇒ **只读**：值由 `<AutoEstimateHours />` 按
+              `(截止 - 开始 + 1) × 8`（**含首尾**）回填 ⇒ 这里**不许手填**
+              （`readOnly` ⇒ 输入框只读，提交的值仍是后端要的数字）。
+            - **编辑态** ⇒ **可手改**（人 2026-12-16 拍板）：
+              「只读 + 不重算」⇒ 用户**永远改不了工时** ⇒ 编辑时给一个可编辑的框。
+              ⚠️ 数值约束照旧（`min={0}` ⇒ 负数填不进去）。
           */}
           <ProFormDigit
             name="estimate_hours"
@@ -700,7 +716,9 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
             // 数字只占几个字符 ⇒ 铺满一格反而更难看 ⇒ 限宽（issue #312）
             width={MODAL_FORM_NUMERIC_WIDTH}
             fieldProps={{
-              readOnly: true,
+              // ⭐ **只读与否取决于新增/编辑**（issue #376）：
+              //    新增 ⇒ 只读（自动算的值不许人改）· 编辑 ⇒ 可手改（保留原值）
+              readOnly: !editing,
               placeholder: '按计划起止自动算(每天 8 小时)',
             }}
           />
@@ -730,10 +748,11 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
           />
           {/*
             **预估工时的自动回填**（issue #365）：盯着「计划起止」，
-            按 `(截止 - 开始 + 1) × 8`（含首尾）算 ⇒ 写进只读的「预估工时」。
+            按 `(截止 - 开始 + 1) × 8`（含首尾）算 ⇒ 写进「预估工时」。
             ⚠️ 它渲染不出任何东西（返回 null）⇒ 不占栅格。
+            ⚠️ **编辑态不自动覆盖**（issue #376）⇒ 保留行里的原值。
           */}
-          <AutoEstimateHours />
+          <AutoEstimateHours editing={editing} />
           {/*
             ⚠️ **「评审人」字段已整个去掉**（issue #365：人 2026-12-14 说
             「评审人不要显示这个字段」）⇒ 弹窗里**没有**这一项
