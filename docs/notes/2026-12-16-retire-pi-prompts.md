@@ -4,26 +4,26 @@
 
 ## 目标
 
-- **关联**：issue #387 · PR #<待填>
+- **关联**：issue #387 · PR #390 · 提交 `cee26ec`
 - **一句话**：把仓里旧的 pi 项目级流程提示词（`.pi/prompts/pm.md`、`.pi/prompts/dev.md`）退役掉，
   连带修掉所有指向它们的死引用 ⇒ **本仓不再有第二套研发流程**。
   新流程的唯一事实源是 [`docs/flow/研发循环.md`](../flow/研发循环.md)（issue #386 产出，已在 main）。
 
 ## 状态
 
-**已完成**（合并前：待开发人员合并）。
+**已完成**（CI 全绿 · PR #390 待开发人员合并）。
 
 ## 已完成
 
 | 提交 | 做了什么 |
 | ---- | -------- |
-| （本 PR） | 删 `.pi/prompts/{dev,pm}.md`（`.pi/prompts/` 目录一并删除；**`.pi/skills/` 保留**） |
-| （本 PR） | `scripts/agent/lib/dsh-dispatch.cjs` 的 `promptPath` ⇒ `docs/flow/研发循环.md`；文件头注释写清它现在是**人工手动派活的备用通道** |
-| （本 PR） | `scripts/agent/dsh-dispatch.test.cjs` 断言同步更新（并加了一条「指向的文件必须真的在」） |
-| （本 PR） | `scripts/e2e/dispatch-dsh.static.cjs` ⑥ 段改成：**断言旧的两个 prompt 文件已不存在** + **`docs/flow/研发循环.md` 存在** + **`.pi/skills/` 仍在** |
-| （本 PR） | `AGENTS.md` 的「PM 调度层」整节 ⇒ 改写为「研发循环：两个 Orca bot」 |
-| （本 PR） | `README.md` · `docs/directory-structure.md` · `docs/pm/README.md` §10 · `docs/process.md` §10.1 · `scripts/e2e/README.md` · `.github/workflows/{ci,pr-body-check}.yml`（**只改注释**）里的引用同步 |
-| （本 PR） | `scripts/agent/dispatch.cjs` · `scripts/agent/lib/task-message.cjs` 文件头注释写清服务哪条流程 |
+| `cee26ec` | 删 `.pi/prompts/{dev,pm}.md`（`.pi/prompts/` 目录一并删除；**`.pi/skills/` 保留**） |
+| `cee26ec` | `scripts/agent/lib/dsh-dispatch.cjs` 的 `promptPath` ⇒ `docs/flow/研发循环.md`；文件头注释写清它现在是**人工手动派活的备用通道** |
+| `cee26ec` | `scripts/agent/dsh-dispatch.test.cjs` 断言同步更新（并加了一条「指向的文件必须真的在」） |
+| `cee26ec` | `scripts/e2e/dispatch-dsh.static.cjs` ⑥ 段改成：**断言旧的两个 prompt 文件已不存在** + **`docs/flow/研发循环.md` 存在** + **`.pi/skills/` 仍在** |
+| `cee26ec` | `AGENTS.md` 的「PM 调度层」整节 ⇒ 改写为「研发循环：两个 Orca bot」 |
+| `cee26ec` | `README.md` · `docs/directory-structure.md` · `docs/pm/README.md` §10 · `docs/process.md` §10.1 · `scripts/e2e/README.md` · `.github/workflows/{ci,pr-body-check}.yml`（**只改注释**）里的引用同步 |
+| `cee26ec` | `scripts/agent/dispatch.cjs` · `scripts/agent/lib/task-message.cjs` 文件头注释写清服务哪条流程 |
 
 **下一步（具体到文件与命令）**：无 —— 本条做完了。
 ⇒ 合并由**开发人员**执行（`node scripts/agent/merge-pr.cjs <PR号> --yes`，CI 全绿后）。
