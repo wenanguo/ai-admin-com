@@ -5,6 +5,7 @@ import {
   isApiResponse,
   isSuccess,
   isUnauthorized,
+  readableErrorMessage,
 } from './response';
 
 describe('response envelope helpers', () => {
@@ -155,6 +156,31 @@ describe('response envelope helpers', () => {
       });
       expect(error.message).toBe('请求失败');
       expect(error.info.msg).toBe('请求失败');
+    });
+  });
+
+  describe('readableErrorMessage', () => {
+    it('取业务错误里后端给的那句人话', () => {
+      const error = createBizError({
+        code: 400,
+        msg: '该用户已在项目成员中',
+        data: null,
+        status_code: 500,
+        success: false,
+      });
+      expect(readableErrorMessage(error)).toBe('该用户已在项目成员中');
+    });
+
+    it('没有业务信封时退回 error.message', () => {
+      expect(readableErrorMessage(new Error('网络连接异常'))).toBe(
+        '网络连接异常',
+      );
+    });
+
+    it('什么都没有时用兜底文案', () => {
+      expect(readableErrorMessage(undefined, '移除成员失败')).toBe(
+        '移除成员失败',
+      );
     });
   });
 

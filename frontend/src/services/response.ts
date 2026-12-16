@@ -37,3 +37,27 @@ export function createBizError(res: ApiResponse): BizError {
   error.info = { code: res.code, msg, data: res.data };
   return error;
 }
+
+/**
+ * 从异常里取出**可读**的错误文案。
+ *
+ * 请求层（`requestErrorConfig`）已经把业务错误转成 `BizError`
+ * ⇒ 后端给的那句人话在 `error.info.msg` 里。
+ * ⇒ 页面要在**自己那块地方**（弹窗内的提示条、表格上方的提示条）
+ * 再显示一次时，就用这个函数取文案 —— 不要自己写 `error.message`
+ * （axios 的 message 是 "Request failed with status code 500"，不是人话）。
+ *
+ * @param error 捕获到的异常
+ * @param fallback 连 `message` 都没有时的兜底文案
+ */
+export function readableErrorMessage(
+  error: unknown,
+  fallback = '请求失败，请稍后重试',
+): string {
+  if (error && typeof error === 'object') {
+    const candidate = error as { info?: { msg?: string }; message?: string };
+    if (candidate.info?.msg) return candidate.info.msg;
+    if (candidate.message) return candidate.message;
+  }
+  return fallback;
+}
