@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
  * **所有子路径**上 —— /system/user 被重定向到 /system/user 自己,
  * React Router 无限重定向(React error #185),整页变成 ErrorBoundary 的错误页。
  *
- * 模板里 /dashboard、/form、/profile 都是把 redirect 挂在**子路由**上的写法,
+ * 模板里 /dashboard 是把 redirect 挂在**子路由**上的写法
+ * (/form /profile 已于 issue #396 连页一起删),
  * /system 之前挂错了位置,这里用测试钉住。
  */
 
