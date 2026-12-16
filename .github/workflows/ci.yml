@@ -107,6 +107,10 @@ jobs:
       #    · AGENTS.md 不再写「8 locales」/ `src/services/ant-design-pro/`
       #    · 已删除的 AI 服务不再被当成现有结构 · README 的顶层目录清单与文档对得上。
       - run: node scripts/e2e/directory-structure.static.cjs
+      # ⚠️ **issue #394**：`docs/notes/` 按 milestone 归并（89 篇平铺 → 5 个子目录）⇒
+      #    钉住「链接全通」—— docs/notes/** 里的每个相对链接 + 全仓指向 docs/notes/ 的相对链接，
+      #    目标都真实存在（note 互链 · 深度从 ../ 变 ../../ · 外面链进来的路径）。
+      - run: node scripts/e2e/notes-links.static.cjs
 
   # Node 版本基线（issue #128）—— **静态断言**：
   #   CI 的 Node 版本 / 三个 package.json 的 engines / 三个 Dockerfile 的 NODE_VERSION /

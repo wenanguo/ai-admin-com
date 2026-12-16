@@ -177,7 +177,7 @@
 | `docs/directory-structure.md` | 本文件 | **现状** |
 | `docs/flow/研发循环.md` | **研发流程的唯一事实源**（两个角色 · 技能分配 · 触发器） | **事实源** |
 | `docs/process.md` | 一条 issue 从提出到合并的流水线细节 | 事实源 |
-| `docs/notes/` | 交接文档（上一棒做到哪、为什么这么定）· 模板 `docs/notes/TEMPLATE.md` | 交接 |
+| `docs/notes/` | 交接文档（上一棒做到哪、为什么这么定）· **按 milestone 的「代」分 5 个子目录**（`docs/notes/v0/` · `docs/notes/v1/` · `docs/notes/v2/` · `docs/notes/v6/` · `docs/notes/_未归档/`）· 总索引 `docs/notes/INDEX.md` · 模板 `docs/notes/TEMPLATE.md` | 交接 |
 | `docs/pm/` | 需求侧：`roadmap.md`（规划事实源）· `log.md`（决定与理由）· `drafts/`（开单草稿）· `docs/pm/tasks/` | 排期 |
 | `docs/superpowers/specs/` | 设计文档（大规模改造用） | 历史记录 |
 | `docs/superpowers/plans/` | 实现计划（大规模改造用） | 历史记录 |
