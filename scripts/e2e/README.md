@@ -8,6 +8,7 @@
 
 | 脚本 | 干什么 |
 | ---- | ------ |
+| `static-all.cjs` | **聚合跑法**（issue #396）：一条命令跑完 `scripts/e2e/*.static.cjs` 全部守卫 ⇒ 汇总成「哪个绿了 / 哪个红了」的清单 ⇒ **加守卫只改一个地方**（把脚本放进 `scripts/e2e/` 就自动被跑）⇒ `npm run e2e:static` ⇒ **不需要 docker / 不联网 / 不需要浏览器** |
 | `login.cjs` | 登录取 access token（验证码答案从 Redis 读；本地开发环境才有）⇒ 写到 `.scratch/token.txt` |
 | `web-container.static.cjs` | **静态断言**前端镜像的配置（Dockerfile / nginx.conf / 模板 / .dockerignore）⇒ **不需要 docker** |
 | `web-container.cjs` | **真起容器**验收前端镜像（构建 → `nginx -t` → 首页 → SPA fallback → 缓存头 → `/healthz`）⇒ 需要 docker |
@@ -42,6 +43,31 @@ cd frontend && npm run dev        # 8000
 # 2) 取 token（要改数据的验收才需要）
 node scripts/e2e/login.cjs
 ```
+
+## 一次跑完所有 static 守卫（issue #396）
+
+```bash
+npm run e2e:static                              # 全部
+node scripts/e2e/static-all.cjs                # 同上
+node scripts/e2e/static-all.cjs toolbar        # 只跑文件名里带 toolbar 的
+```
+
+⚠️ **static = 只读文件做断言** ⇒ **不需要 docker / 不联网 / 不需要浏览器 / 不需要装依赖**
+⇒ 本机与 CI 都能跑 ⇒ 「本地能过的，CI 也能过」。
+
+它做什么：
+
+| 项 | 口径 |
+| -- | ---- |
+| **跑哪些** | `scripts/e2e/` 下**所有** `*.static.cjs`（按文件名排序 ⇒ 每次跑的顺序一样）⇒ 含 `node-version` / `workflow-schema` / `web-container` / `compose` 等 |
+| **不含** | `*.test.cjs`（那是 `node --test` 的单测）· 需要真 docker / 真浏览器 / 真网络的脚本 |
+| **输出** | 每个脚本的日志**原样透出**（子进程 `stdio: 'inherit'`）⇒ 末尾给一份「✓/✗ + 耗时」的汇总 |
+| **退出码** | 全绿 ⇒ 0；**任何一个红 ⇒ 1** ⇒ CI 直接红 ⇒ 不会带着红的守卫合进去 |
+| **筛选** | 传关键词 ⇒ 只跑文件名含该关键词的（调试单个守卫时用） |
+
+⇒ CI（`ci.yml` 的 `agent-scripts` job）现在**只有一条** `npm run e2e:static`
+⇒ **加一个守卫只改一个地方**：把 `scripts/e2e/xxx.static.cjs` 放进仓里就自动被跑
+（以前要同时改根 `package.json` 与 `ci.yml` 两处 ⇒ 漏一处就白跑）。
 
 ## 前端镜像验收（issue #38）
 
@@ -137,7 +163,6 @@ node scripts/e2e/dispatch-dsh.static.cjs
 ## Node 版本基线（issue #128）
 
 ```bash
-node scripts/e2e/node-version.static.cjs     # 或：npm run e2e:node-version:static
 ```
 
 CI 的 `node-baseline` job 每次都跑。⚠️ 它要拿得到**基线分支**（`origin/main`）才能比对 lock
@@ -154,7 +179,6 @@ CI 的 `workflow-schema` job 每次都跑。⚠️ **纯文本扫描** ⇒ 不�
 ## 任务列表的搜索与筛选工具栏（issue #246）
 
 ```bash
-node scripts/e2e/task-list-toolbar.static.cjs     # 或：npm run e2e:task-list-toolbar:static
 ```
 
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
@@ -174,7 +198,6 @@ node scripts/e2e/task-list-toolbar.static.cjs     # 或：npm run e2e:task-list-
 ## 项目列表的搜索与筛选工具栏（issue #293）
 
 ```bash
-node scripts/e2e/project-list-toolbar.static.cjs     # 或：npm run e2e:project-list-toolbar:static
 ```
 
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
@@ -198,7 +221,6 @@ node scripts/e2e/project-list-toolbar.static.cjs     # 或：npm run e2e:project
 ## 里程碑列表的搜索与筛选工具栏（issue #294）
 
 ```bash
-node scripts/e2e/milestone-list-toolbar.static.cjs     # 或：npm run e2e:milestone-list-toolbar:static
 ```
 
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
@@ -224,7 +246,6 @@ node scripts/e2e/milestone-list-toolbar.static.cjs     # 或：npm run e2e:miles
 ## 风险列表的搜索与筛选工具栏（issue #295）
 
 ```bash
-node scripts/e2e/risk-list-toolbar.static.cjs     # 或：npm run e2e:risk-list-toolbar:static
 ```
 
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
@@ -251,7 +272,6 @@ node scripts/e2e/risk-list-toolbar.static.cjs     # 或：npm run e2e:risk-list-
 ## 任务页「任务管理」标题的位置（issue #272）＋ 看板/甘特的白底（issue #277）
 
 ```bash
-node scripts/e2e/task-page-title.static.cjs     # 或：npm run e2e:task-page-title:static
 ```
 
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
@@ -285,7 +305,6 @@ node scripts/e2e/task-page-title.static.cjs     # 或：npm run e2e:task-page-ti
 ## 任务页「列表 / 看板 / 甘特」视图切换器的位置（issue #282）
 
 ```bash
-node scripts/e2e/task-view-switcher.static.cjs     # 或：npm run e2e:task-view-switcher:static
 ```
 
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
@@ -314,7 +333,6 @@ node scripts/e2e/task-view-switcher.static.cjs     # 或：npm run e2e:task-view
 ## 项目详情页「页签栏与内容之间那条空白带」（issue #346）
 
 ```bash
-node scripts/e2e/project-detail-tab-gap.static.cjs     # 或：npm run e2e:project-detail-tab-gap:static
 ```
 
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
@@ -345,7 +363,6 @@ node scripts/e2e/project-detail-tab-gap.static.cjs     # 或：npm run e2e:proje
 ## README 顶部的 AI 服务描述（issue #248）
 
 ```bash
-node scripts/e2e/readme-ai-service.static.cjs     # 或：npm run e2e:readme-ai-service:static
 ```
 
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
@@ -365,7 +382,6 @@ AI 服务（`backend/ai/`，Express + pi SDK）已在 v2.0 删除（issue #238 �
 ## 「连跑」不许回 PR 路径（issue #266）
 
 ```bash
-node scripts/e2e/flaky-off-pr.static.cjs     # 或：npm run e2e:flaky-off-pr:static
 ```
 
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
@@ -394,7 +410,6 @@ CI：`ci.yml` 的 `agent-scripts` job 每次都跑（**纯文本扫描 ⇒ 不�
 ## 模板遗留的 Pages 部署链不许复活（issue #288）
 
 ```bash
-node scripts/e2e/deploy-gone.static.cjs     # 或：npm run e2e:deploy-gone:static
 ```
 
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
@@ -511,7 +526,6 @@ node scripts/e2e/structure-refs.cjs 开始日期
 ## 任务详情抽屉（只读 · issue #359 · 二轮 #370 · 三轮 #375）
 
 ```bash
-node scripts/e2e/task-detail-drawer.static.cjs     # 或：npm run e2e:task-detail-drawer:static
 ```
 
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。
@@ -545,7 +559,6 @@ node scripts/e2e/task-detail-drawer.static.cjs     # 或：npm run e2e:task-deta
 ## 任务弹窗的默认值与预估工时（issue #365）
 
 ```bash
-node scripts/e2e/task-form-defaults.static.cjs     # 或：npm run e2e:task-form-defaults:static
 ```
 
 ⚠️ **纯文本扫描** ⇒ 不用装任何东西、不用起浏览器。

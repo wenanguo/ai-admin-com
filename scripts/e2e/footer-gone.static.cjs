@@ -29,7 +29,7 @@
  *
  * 用法：
  *   node scripts/e2e/footer-gone.static.cjs
- *   # 或：npm run e2e:footer-gone:static
+ *   # 或：npm run e2e:static（一次跑完所有 static 守卫 · issue #396）
  */
 const fs = require('node:fs');
 const path = require('node:path');
