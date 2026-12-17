@@ -74,7 +74,6 @@ const TOP_LEVEL_DIRS = [
 const LOCAL_ONLY = [
   'frontend/node_modules',
   'frontend/node_modules/.bin',
-  'dsh/node_modules',
   'frontend/dist',
   'frontend/dist-dev',
   'frontend/src/.umi',
@@ -91,6 +90,9 @@ const ALLOWED_MISSING = {
   // issue #395：AI 残留清理 ⇒ `backend/` 整个目录消失（里面的冻结存档也删了）
   'backend': '删除',
   'backend/prisma-legacy': '删除',
+  // ⚠️ issue #411：dsh 运行时**搬出本仓** ⇒ `dsh/` 整个目录删掉（改为全局安装）
+  //    ⇒ 文档里提到 `dsh` 时**必须**写明「已删除」（⇒ 别让人按旧路径找文件）。
+  'dsh': '删除',
   // ⚠️ 旧 AI 聊天页的目录名**运行时拼出来** ⇒ 守卫自己也不许把它写死在源码里
   // （否则 `ai-residue-gone.static.cjs` 的「全仓搜不到那个关键词」会先把自己抓出来）
   [`frontend/src/pages/${['chat', 'bot'].join('')}`]: '删除',

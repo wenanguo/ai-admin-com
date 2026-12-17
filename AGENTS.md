@@ -10,14 +10,15 @@
 | 目录 | 是什么 | 技术栈 |
 | ---- | ------ | ------ |
 | `frontend/` | 前端（管理后台） | Umi Max 4 · React 19 · antd 6 · ProComponents 3 |
-| `dsh/` | **独立项目**（自带 package.json / lock）· DeepSeek Harness 运行时 | `@deepseek-ai/dsh` |
 | `scripts/agent/` | 派活器与它的 dsh 插件（`dsh-plugin/`） | Node（`.cjs`） |
 
 ⚠️ **AI 服务（`backend/ai/`）已在 v2.0 删除**（issue #238 · PR #240）⇒
 **本仓不再有 AI 服务与 AI 界面** ⇒ 旧代码在 **tag `ai-legacy-v1.5`** + 分支 **`archive/ai-legacy-v1.5`** 里。
 ⚠️ **AiAdmin 后端（FastAPI）不在这个仓里** —— 独立项目，通过 HTTP / MCP 对话。
-⚠️ **依赖各装各的**（`frontend/` 与 `dsh/` 各一套 npm）⇒ 根目录**没有** node_modules ⇒
+⚠️ **依赖各装各的**（`frontend/` 自己一套 npm）⇒ 根目录**没有** node_modules ⇒
 husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二进制。
+⚠️ **dsh 运行时已搬出本仓**（issue #411）⇒ 那个独立项目**已删除** ⇒ 现在是**全局安装**：
+`npm i -g @deepseek-ai/dsh@0.2.2-rc.5` ⇒ 派活器按 `npm root -g` 找它。
 
 ## Workflow（★ 干活前先看这里）
 
@@ -42,9 +43,21 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 `npm run build`（utoopack）· `npm run lint`（Biome+tsc）· `npm run test`（Vitest）·
 `npx antd lint ./src` · `npm run simple`（**不可逆**）
 
-**dsh（cd dsh）**：独立项目，自带依赖 ⇒ **不要**在根目录装它的依赖。
+**dsh 运行时（不在本仓）**：**全局安装** ⇒ `npm i -g @deepseek-ai/dsh@0.2.2-rc.5`
+⇒ 派活器按 `npm root -g` 找它（也可用 `DISPATCH_DSH_BIN` 直接指路）。
 
 ⚠️ **AI 服务（`backend/ai/`）已删除** ⇒ 它的 `npm run dev` / `build` / `start` / `test` / `typecheck` **都不存在了**。
+
+### 凭据落位（★ 派活用的模型 key）
+
+| 放哪 | 变量名 | 说明 |
+| ---- | ------ | ---- |
+| **仓根 `.env`**（**已被 gitignore**） | `DISPATCH_API_KEY` | 派活器读它（`scripts/agent/lib/dsh-dispatch.cjs` 的 `loadRepoEnvFile`）⇒ **一处写，派活与本地调试共用一把 key** |
+
+- 兜底：`DEEPSEEK_API_KEY`（DeepSeek 官方）/ `MINIMAX_CN_API_KEY`（MiniMax）⇒ **按手里的 key 自动选路由**。
+- ⛔ **真值只落仓根 `.env`** ⇒ **不许**写进任何**被跟踪的文件**（文档 / 代码 / 配置 / 提交信息）。
+- ⛔ **不许**把真值写进 issue 正文 · PR 正文 · 日志 · 交接文档。
+- ⚠️ **仓根 `.env` 不存在也能派活**：环境变量里有 key 就行（`DISPATCH_API_KEY=… node scripts/agent/dispatch.cjs --issue <号>`）。
 
 ## Critical Rules
 
@@ -90,8 +103,10 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 ⇒ 想看当时的实现：tag **`ai-legacy-v1.5`** / 分支 **`archive/ai-legacy-v1.5`**。
 ⇒ 本仓**仍然保留**的 AI 相关资产（**别误删**）：
   - **`.pi/skills/**`**（4 份 `SKILL.md`）—— 提示词，进模型上下文；
-  - **`scripts/agent/dsh-plugin/`** —— 派活器的 dsh 插件（把开发流程提示词注册成 dsh 的 prompt section）；
-  - **`dsh/`** —— 独立项目（issue 明确要求不动）。
+  - **`scripts/agent/dsh-plugin/`** —— 派活器的 dsh 插件（把开发流程提示词注册成 dsh 的 prompt section）。
+
+⚠️ **dsh 运行时也不在本仓**（issue #411）⇒ 那个独立项目**已删除** ⇒ 改为**全局安装**
+（`npm i -g @deepseek-ai/dsh@0.2.2-rc.5`）⇒ 派活器按 `npm root -g` 找它。
 
 **旧结构（已删，供回忆）**：`src/core/`（session / adapter/dsh / gate / mcp / context）·
 `src/plugins/pm/`（PM 适配层与命令目录）· `src/core/routes/`（HTTP 契约）·

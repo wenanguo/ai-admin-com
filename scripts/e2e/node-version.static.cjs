@@ -10,13 +10,16 @@
  *
  *   1. `.github/workflows/**` 里**没有** `node-version: 22`（含矩阵 `node_version: [22]`）
  *      ⇒ 且所有 setup-node 都指向 24
- *   2. 四个 `package.json`（根 / frontend / backend-ai / dsh 独立项目）的 `engines.node`
- *      都是 `>=24.9.0`
- *      ⇒ 且四个 `package-lock.json` 里根包的 engines 同步（lock 与 package.json 不脱节）
- *   3. 四个 Dockerfile 的 `ARG NODE_VERSION` 都是 24（⇒ 镜像 tag = `node:24-bookworm-slim`）
+ *   2. **两个** `package.json`（根 / frontend）的 `engines.node` 都是 `>=24.9.0`
+ *      ⇒ 且两个 `package-lock.json` 里根包的 engines 同步（lock 与 package.json 不脱节）
+ *   3. **一个** Dockerfile（`docker/web/Dockerfile`）的 `ARG NODE_VERSION` 都是 24
+ *      ⇒ 且镜像 tag = `node:24-bookworm-slim`
  *   4. 文档（AGENTS.md / README.md）里**不再**说「Node ≥ 22」
- *   5. **依赖树没变**：三个 lock 与基线分支的 lock 逐字节相同（只差根包的 engines）
+ *   5. **依赖树没变**：两个 lock 与基线分支的 lock 逐字节相同（只差根包的 engines）
  *      ⇒ 这一条直接证明「这不是一次顺手升依赖」
+ *
+ * ⚠️ **issue #411**：`dsh/` 那个独立项目**已搬出本仓**（dsh 运行时改为全局安装）
+ *    ⇒ 它的 `package.json` / `package-lock.json` / `Dockerfile` 都不再参与本断言。
  *
  * 用法：
  *   node scripts/e2e/node-version.static.cjs
@@ -152,8 +155,8 @@ console.log('① CI workflow 的 Node 版本');
 // ───────────────────────────── ② engines 声明 ─────────────────────────────
 console.log('② package.json / package-lock.json 的 engines');
 {
-  const manifests = ['package.json', 'frontend/package.json', 'dsh/package.json'];
-  const locks = ['package-lock.json', 'frontend/package-lock.json', 'dsh/package-lock.json'];
+  const manifests = ['package.json', 'frontend/package.json'];
+  const locks = ['package-lock.json', 'frontend/package-lock.json'];
 
   for (const rel of manifests) {
     const pkg = readJson(rel);
@@ -172,7 +175,7 @@ console.log('② package.json / package-lock.json 的 engines');
 // ───────────────────────────── ③ 镜像基础镜像 ─────────────────────────────
 console.log('③ Dockerfile 的 NODE_VERSION');
 {
-  const dockerfiles = ['docker/web/Dockerfile', 'dsh/Dockerfile'];
+  const dockerfiles = ['docker/web/Dockerfile'];
   for (const rel of dockerfiles) {
     const text = read(rel);
     check(

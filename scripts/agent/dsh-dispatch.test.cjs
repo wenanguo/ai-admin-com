@@ -27,11 +27,13 @@ const {
   buildChildEnv,
   dispatchConfig,
   ensureDispatchProfile,
+  globalNodeRoot,
   pluginFingerprint,
   profileManifest,
   profilePatch,
   resolveApiKey,
   resolveDshBin,
+  startDispatchSession,
 } = require('./lib/dsh-dispatch.cjs');
 
 /** 仓根目录（脚本在仓里跑）。 */
@@ -100,6 +102,120 @@ test('resolveDshBin：`DISPATCH_DSH_BIN` 优先', () => {
     resolveDshBin(REPO_ROOT, { DISPATCH_DSH_BIN: '/tmp/dsh.js' }),
     '/tmp/dsh.js',
   );
+});
+
+/* ------------------------------------------------------------------ *
+ * issue #411：dsh 运行时**搬出本仓** ⇒ 候选从「仓里那套 `dsh/` 的 `node_modules`」
+ * 改成「**全局安装**（`npm root -g`）」⇒ `DISPATCH_DSH_BIN` 仍是最高优先级。
+ * ------------------------------------------------------------------ */
+
+/**
+ * 造一份「假的 dsh 运行时」（**只是让 `fs.existsSync` 命中** ⇒ 不需要真装 dsh）。
+ *
+ * @param {string} nodeModulesDir 运行时所在的**那个 `node_modules` 目录**。
+ * @returns {string} 造出来的 `lib/bin.js` 路径。
+ */
+function makeFakeDshIn(nodeModulesDir) {
+  const bin = path.join(nodeModulesDir, '@deepseek-ai', 'dsh', 'lib', 'bin.js');
+  fs.mkdirSync(path.dirname(bin), { recursive: true });
+  fs.writeFileSync(bin, '// fake dsh\n', 'utf8');
+  return bin;
+}
+
+/** 造一个**空的**全局 root（⇒ 「全局也没装 dsh」那个现场）。 */
+function emptyGlobalRoot() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-empty-global-'));
+}
+
+test('resolveDshBin：**全局安装**那份会被找到（dsh 已搬出本仓 ⇒ 靠 `npm root -g`）', () => {
+  const globalRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-global-root-'));
+  try {
+    const bin = makeFakeDshIn(globalRoot);
+    assert.strictEqual(
+      resolveDshBin(REPO_ROOT, { DISPATCH_DSH_GLOBAL_ROOT: globalRoot }),
+      bin,
+    );
+  } finally {
+    fs.rmSync(globalRoot, { recursive: true, force: true });
+  }
+});
+
+test('resolveDshBin：**不再**用仓里那套 `dsh/` 的 `node_modules`（issue #411 ⇒ 那个候选已删）', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-legacy-dsh-dir-'));
+  const globalRoot = emptyGlobalRoot();
+  try {
+    // ⚠️ **旧候选的位置**（本地装过）⇒ 现在**不该**被选中。
+    const legacy = makeFakeDshIn(path.join(repo, 'dsh', 'node_modules'));
+    assert.strictEqual(resolveDshBin(repo, { DISPATCH_DSH_GLOBAL_ROOT: globalRoot }), '');
+    // ✅ 那份还在，但**没人用它**了。
+    assert.ok(fs.existsSync(legacy));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(globalRoot, { recursive: true, force: true });
+  }
+});
+
+test('resolveDshBin：仓根 `node_modules` 里那份仍然算数（**本地的优先于全局的**）', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-local-dsh-'));
+  const globalRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-global-root-'));
+  try {
+    const local = makeFakeDshIn(path.join(repo, 'node_modules'));
+    makeFakeDshIn(globalRoot);
+    assert.strictEqual(
+      resolveDshBin(repo, { DISPATCH_DSH_GLOBAL_ROOT: globalRoot }),
+      local,
+    );
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(globalRoot, { recursive: true, force: true });
+  }
+});
+
+test('resolveDshBin：哪儿都没有 ⇒ 空串（⇒ 派活时报「怎么装」）', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-no-dsh-'));
+  const globalRoot = emptyGlobalRoot();
+  try {
+    assert.strictEqual(
+      resolveDshBin(repo, { DISPATCH_DSH_GLOBAL_ROOT: globalRoot }),
+      '',
+    );
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(globalRoot, { recursive: true, force: true });
+  }
+});
+
+test('globalNodeRoot：`DISPATCH_DSH_GLOBAL_ROOT` 指路 ⇒ 原样返回（不查 npm）', () => {
+  assert.strictEqual(globalNodeRoot({ DISPATCH_DSH_GLOBAL_ROOT: '/tmp/dsh-root' }), '/tmp/dsh-root');
+});
+
+test('startDispatchSession：找不到 dsh ⇒ **友好报错并说清怎么装**（不许静默跳过）', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-no-dsh-'));
+  const globalRoot = emptyGlobalRoot();
+  try {
+    assert.throws(
+      () =>
+        startDispatchSession({
+          repoRoot: repo,
+          worktreePath: repo,
+          message: '做点事',
+          logPath: path.join(repo, 'out.log'),
+          env: { DISPATCH_DSH_GLOBAL_ROOT: globalRoot },
+        }),
+      (error) => {
+        // ⚠️ **不许**静默跳过派活 ⇒ 必须**报错**。
+        assert.match(error.message, /找不到 dsh 运行时/);
+        // ⚠️ **说清怎么装**（人不用自己去翻文档）。
+        assert.match(error.message, /npm i -g @deepseek-ai\/dsh/);
+        // ⚠️ 也给出「指路」的办法（`DISPATCH_DSH_BIN` 仍是最高优先级）。
+        assert.match(error.message, /DISPATCH_DSH_BIN/);
+        return true;
+      },
+    );
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(globalRoot, { recursive: true, force: true });
+  }
 });
 
 test('profileManifest：bundle 里有 dsh-base 与 headless（**一次性任务模式**）', () => {
