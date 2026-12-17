@@ -22,8 +22,12 @@
  * ⚠️ **只管「直接依赖 / 直接 import」**（issue #168）：pi-ai 作为 **dsh 自带适配器的
  *    传递依赖**在依赖树里是**预期的**（那才叫「provider 归位给 dsh」）。
  *
- * ⚠️ **v2.0（issue #238）**：AI 产品线已删除 ⇒ 本仓只剩三个有依赖的工程
- *    （仓根 / `frontend/` / `dsh/`）⇒ 断言按这三处扫。
+ * ⚠️ **v2.0（issue #238）**：AI 产品线已删除 ⇒ 本仓只剩**两个**有依赖的工程
+ *    （仓根 / `frontend/`）⇒ 断言按这两处扫。
+ *
+ * ⚠️ **issue #411**：dsh 运行时**已搬出本仓**（`dsh/` 整个目录删掉 ⇒ 改为**全局安装**）
+ *    ⇒ ① 断言里不再有 `dsh/` 的清单与源码目录；
+ *    ⇒ ② 新增第 ⑨ 条：**`dsh/` 不许回来** + **旧候选不许复活**。
  *
  * ## 用法
  *
@@ -58,7 +62,7 @@ function read(file) {
 /* ① 依赖树里没有 pi（**直接依赖**）。 */
 
 /** 要扫的清单文件（**直接依赖**就在这些文件里）。 */
-const MANIFESTS = ['package.json', 'frontend/package.json', 'dsh/package.json'];
+const MANIFESTS = ['package.json', 'frontend/package.json'];
 
 for (const rel of MANIFESTS) {
   const manifestPath = path.join(repoRoot, rel);
@@ -104,7 +108,6 @@ function filesOf(dir, extensions) {
 const SOURCE_DIRS = [
   path.join(repoRoot, 'frontend', 'src'),
   path.join(repoRoot, 'scripts'),
-  path.join(repoRoot, 'dsh', 'scripts'),
   path.join(repoRoot, 'backend'),
 ];
 
@@ -219,6 +222,76 @@ if (fs.existsSync(dshLibPath)) {
     report(
       'scripts/agent/lib/dsh-dispatch.cjs',
       '没有清旧 lockfile ⇒ 插件搬过家就会 ENOENT 卡死派活（issue #255）',
+    );
+  }
+}
+
+/* ⑨ **dsh 运行时已搬出本仓**（issue #411）⇒ `dsh/` 不许回来 · 旧候选不许复活。 */
+
+/**
+ * ⭐ **旧候选的路径**（**不许再出现在「现状描述」里**）。
+ *
+ * ⚠️ **为什么要拼出来**（而不是直接写字符串）：这个文件**自己**也要被扫
+ *    ⇒ 直接写 ⇒ 它会把自己抓出来 ⇒ 守卫把自己判红。
+ */
+const LEGACY_DSH_PATH = ['dsh', 'node_modules'].join('/');
+
+/** 仓里那个 `dsh/` 目录（**已删** ⇒ 不许复活）。 */
+if (fs.existsSync(path.join(repoRoot, 'dsh'))) {
+  report(
+    'dsh/',
+    'dsh/ 目录复活了（issue #411 ⇒ dsh 运行时已搬出本仓 ⇒ 改为全局安装）',
+  );
+}
+
+/**
+ * **现状描述**里不许再提那个旧路径。
+ *
+ * ⚠️ **只扫「现状」** —— `docs/notes/`（历史交接记录）与 `docs/pm/`（PM 的账本）
+ *    里留着当时的文字是**对的**（那是历史，不是现状）⇒ 不扫（也不许去改它们）。
+ */
+const CURRENT_STATE_PATHS = [
+  'AGENTS.md',
+  'README.md',
+  'docs/directory-structure.md',
+  'docs/process.md',
+  'docs/flow',
+  'scripts',
+  'frontend/src',
+  'frontend/e2e',
+];
+for (const rel of CURRENT_STATE_PATHS) {
+  const abs = path.join(repoRoot, rel);
+  if (!fs.existsSync(abs)) {
+    continue;
+  }
+  const stat = fs.statSync(abs);
+  const files = stat.isDirectory()
+    ? filesOf(abs, ['.ts', '.tsx', '.js', '.mjs', '.cjs', '.md'])
+    : [abs];
+  for (const file of files) {
+    if (read(file).includes(LEGACY_DSH_PATH)) {
+      report(
+        path.relative(repoRoot, file),
+        `还写着旧路径「${LEGACY_DSH_PATH}」（dsh 已搬出本仓 ⇒ 那条路径没了）`,
+      );
+    }
+  }
+}
+
+/* ⑨之补 派活后端里**必须有全局候选**（不然新机器上派不了活）。 */
+if (fs.existsSync(dshLibPath)) {
+  const libSource = read(dshLibPath);
+  if (!libSource.includes('npm root -g')) {
+    report(
+      'scripts/agent/lib/dsh-dispatch.cjs',
+      '派活后端里没有「全局候选」（issue #411 ⇒ dsh 运行时靠 `npm root -g` 找）',
+    );
+  }
+  if (!libSource.includes('npm i -g @deepseek-ai/dsh')) {
+    report(
+      'scripts/agent/lib/dsh-dispatch.cjs',
+      '找不到 dsh 时没有说清怎么装（issue #411 ⇒ 必须给安装命令，不许静默跳过）',
     );
   }
 }

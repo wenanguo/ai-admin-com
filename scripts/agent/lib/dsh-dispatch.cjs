@@ -32,7 +32,7 @@
  * ⇒ 由 dsh 自带的 `@deepseek-ai/dsh-llm-pi-ai` 认 ⇒ **我们不自研 provider**。
  *
  * ⚠️ **v2.0（issue #238）**：AI 产品线已删除 ⇒ 派活器是**纯 dsh**（不挂任何业务插件）：
- *    · dsh 运行时从**仓根 `dsh/` 独立项目**取（它有自己的 lock ⇒ 独立依赖）；
+ *    · dsh 运行时从**全局安装**取（issue #411 ⇒ `dsh/` 独立项目已整体搬出本仓）；
  *    · 我们自己的 dsh 插件（`scripts/agent/dsh-plugin/`）**只**负责把**系统提示词**
  *      注册进模型上下文（命令桥 / MCP / 闸门那几段随 AI 服务一起作废）。
  *
@@ -40,7 +40,8 @@
  *
  * | 变量 | 缺省 | 干什么 |
  * | ---- | ---- | ------ |
- * | `DISPATCH_DSH_BIN` | 仓里 `dsh/node_modules/@deepseek-ai/dsh/lib/bin.js` | dsh 运行时 |
+ * | `DISPATCH_DSH_BIN` | 全局安装的 dsh（`npm root -g` ⇒ `<global>/@deepseek-ai/dsh/lib/bin.js`） | dsh 运行时（**最高优先级**） |
+ * | `DISPATCH_DSH_GLOBAL_ROOT` | `npm root -g` 的输出 | 全局 `node_modules` 在哪（指路用；测试也用它） |
  * | `DISPATCH_DSH_HOME` | `<repo>/.scratch/dispatch/dsh-home` | dsh 的 home（profile / 会话） |
  * | `DISPATCH_DSH_PROFILE` | `dispatch` | 派活用的 profile 名 |
  * | `DISPATCH_PROVIDER` | `minimax` | provider 路由名（我们自己的那个） |
@@ -147,9 +148,53 @@ function buildSystemPrompt(config, worktreePath, branch) {
 }
 
 /**
+ * **全局 npm root**（`npm root -g` 的输出）—— 全局安装的 dsh 就装在这个目录下。
+ *
+ * ⚠️ **为什么问 npm 而不是自己猜**（issue #411）：全局目录**各平台不一样**
+ *    （Windows：`%APPDATA%\npm\node_modules`；macOS / Linux：`/usr/local/lib/node_modules`
+ *    或 nvm 的版本目录）⇒ 猜不得 ⇒ 问 npm。
+ *
+ * ⚠️ **一个进程只问一次**（`npm root -g` 要起一个子进程 ⇒ 不便宜）⇒ 结果缓存。
+ *
+ * ⚠️ **`DISPATCH_DSH_GLOBAL_ROOT` 可以指路**（测试与「装在别处」的人都能用）
+ *    ⇒ 设了它就**不查 npm**（也不吃缓存 ⇒ 结果确定）。
+ *
+ * @param {NodeJS.ProcessEnv} env 环境变量。
+ * @returns {string} 全局 `node_modules` 目录（问不到 ⇒ 空串）。
+ */
+let globalNodeRootCache = null;
+
+function globalNodeRoot(env = process.env) {
+  const override = env.DISPATCH_DSH_GLOBAL_ROOT;
+  if (override !== undefined && override.length > 0) {
+    return override;
+  }
+  if (globalNodeRootCache !== null) {
+    return globalNodeRootCache;
+  }
+  let root = '';
+  try {
+    const probe = spawnSync('npm root -g', { encoding: 'utf8', shell: true });
+    if (probe.status === 0) {
+      root = firstLine(probe.stdout);
+    }
+  } catch {
+    root = '';
+  }
+  globalNodeRootCache = root;
+  return root;
+}
+
+/**
  * 找 dsh 的可执行文件（**JS 入口** ⇒ 用 node 起）。
  *
- * ⚠️ 顺序：`DISPATCH_DSH_BIN` ⇒ 仓里 `dsh/node_modules`（独立 dsh 项目）⇒ 仓根 `node_modules`。
+ * ⚠️ 顺序（issue #411 · dsh 运行时**已搬出本仓**）：
+ *   1. **`DISPATCH_DSH_BIN`**（**最高优先级** ⇒ 不许推翻它）；
+ *   2. 仓根 `node_modules`（本地装过的那份）；
+ *   3. **全局安装**（`npm root -g` ⇒ `<global>/@deepseek-ai/dsh/lib/bin.js`）。
+ *
+ * ⚠️ **不再有「仓里那套 `dsh/` 的 `node_modules`」那个候选** —— `dsh/` 已整体删掉
+ *    （issue #411）⇒ 运行时改为**全局安装**（`npm i -g @deepseek-ai/dsh@0.2.2-rc.5`）。
  *
  * @param {string} repoRoot 仓根目录。
  * @param {NodeJS.ProcessEnv} env 环境变量。
@@ -161,9 +206,14 @@ function resolveDshBin(repoRoot, env = process.env) {
     return explicit;
   }
   const candidates = [
-    path.join(repoRoot, 'dsh', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'),
     path.join(repoRoot, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'),
   ];
+  const globalRoot = globalNodeRoot(env);
+  if (globalRoot.length > 0) {
+    candidates.push(
+      path.join(globalRoot, '@deepseek-ai', 'dsh', 'lib', 'bin.js'),
+    );
+  }
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
       return candidate;
@@ -185,21 +235,21 @@ function resolveDshBin(repoRoot, env = process.env) {
  * ⚠️ **不覆盖**已存在的环境变量（`process.loadEnvFile` 的行为）⇒
  *    CI / 临时覆盖（`DISPATCH_API_KEY=xxx node …`）仍然优先。
  *
+ * ⚠️ **只有仓根 `.env` 一个候选**（issue #411）：`dsh/` 已整体搬出本仓
+ *    ⇒ 旧的 `dsh/.env` 那个候选**永远命不中** ⇒ 删掉（凭据落位见
+ *    [`docs/flow/研发循环.md`](../../../docs/flow/研发循环.md) §7）。
+ *
  * @param {string} repoRoot 仓根目录。
  */
 function loadRepoEnvFile(repoRoot) {
-  // ⚠️ **两个候选**：仓根 `.env`（首选）⇒ `dsh/.env`（独立 dsh 项目的）。
-  for (const relative of ['.env', path.join('dsh', '.env')]) {
-    const envPath = path.join(repoRoot, relative);
-    if (!fs.existsSync(envPath)) {
-      continue;
-    }
-    try {
-      process.loadEnvFile(envPath);
-    } catch {
-      // 读不了就算了 ⇒ 退回进程环境变量
-    }
+  const envPath = path.join(repoRoot, '.env');
+  if (!fs.existsSync(envPath)) {
     return;
+  }
+  try {
+    process.loadEnvFile(envPath);
+  } catch {
+    // 读不了就算了 ⇒ 退回进程环境变量
   }
 }
 
@@ -829,7 +879,11 @@ function startDispatchSession(input) {
   const config = dispatchConfig(input.repoRoot, env);
   if (config.dshBin === '') {
     throw new Error(
-      '找不到 dsh 运行时（DISPATCH_DSH_BIN / dsh/node_modules/@deepseek-ai/dsh）',
+      '找不到 dsh 运行时 ⇒ 派不了活。\n' +
+        '  · dsh 运行时已搬出本仓（issue #411）⇒ 现在是**全局安装**：\n' +
+        '      npm i -g @deepseek-ai/dsh@0.2.2-rc.5\n' +
+        '  · 或直接指路（最高优先级）：DISPATCH_DSH_BIN=<dsh 的 lib/bin.js 绝对路径>\n' +
+        '  · 查全局装在哪：npm root -g',
     );
   }
   const apiKey = resolveApiKey(config, env);
@@ -866,6 +920,7 @@ module.exports = {
   buildSystemPrompt,
   dispatchConfig,
   ensureDispatchProfile,
+  globalNodeRoot,
   loadRepoEnvFile,
   pluginFingerprint,
   profileManifest,
