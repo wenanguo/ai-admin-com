@@ -3324,3 +3324,38 @@
   | ④ | `AGENTS.md` · `README.md` · `docs/directory-structure.md` · `docs/flow/研发循环.md` | 现状描述对齐（**历史 note 不动**）|
 - ⚠️ **本单是高风险单**（**派活链路的命脉**）⇒ ⇒ **验收标准 1 = 真跑一次派活**（唯一硬判据）
   ⇒ ⇒ ⭐ 且**不许**把「找不到 dsh」改成「静默跳过派活」⇒ ⇒ 要**友好报错**并说清怎么装
+
+### 2026-12-17 · **v2.27 收工**（milestone #47 · issue #411 · PR #413 `8e6b3d7`）
+
+- **落了什么**：
+  | # | 结果 |
+  | -- | ---- |
+  | ① | **删掉整个 `dsh/`**（13 个跟踪文件）⇒ ⇒ 本地残留 1.5 G 也清掉 ⇒ ⇒ **仓 3.3 G → 1.9 G** |
+  | ② | **运行时改全局安装**：`resolveDshBin()` 候选 = ① 仓根 `node_modules` ② **`npm root -g`**（`DISPATCH_DSH_BIN` 仍是最高优先）⇒ ⇒ 新增 `DISPATCH_DSH_GLOBAL_ROOT` 便于覆盖 |
+  | ③ | **找不到 dsh ⇒ 友好报错**并说清怎么装（`npm i -g @deepseek-ai/dsh@0.2.2-rc.5`）⇒ ⇒ ⭐ **不许静默跳过派活** |
+  | ④ | **三处守卫修好**：`dispatch-dsh`（`MANIFESTS` 去 `dsh/package.json`）· `node-version`（`dockerfiles` 去 `dsh/Dockerfile`）· `directory-structure` |
+  | ⑤ | **单测新增 6 条**（含「**不再**用仓里那套 `dsh/node_modules`」的反向断言）⇒ ⇒ **没删既有测试** |
+  | ⑥ | **文档对齐**：`AGENTS.md`（含「依赖各装各的」那条）· `README.md` · `docs/directory-structure.md` · `docs/flow/研发循环.md`（⭐ 补了**凭据落位**说明）⇒ ⇒ 历史 note **未动** |
+
+- **⭐ 验收标准 1（唯一硬判据）：派活链路真跑一次 —— 达成**
+  | 证据 | 结果 |
+  | ------ | ---- |
+  | 子会话自测（用派活器同一个入口 `startDispatchSession()`） | ⭐ **真起了一个 dsh 子会话**（真实 profile · 真实 pnpm 装插件 · 真实模型 key）⇒ ⇒ **模型回了 `DSH-OK`** |
+  | PM 独立复核 `resolveDshBin()` | ✅ 现场找到 `C:\...\npm\node_modules\@deepseek-ai\dsh\lib\bin.js` |
+  | PM 独立复核「dsh/ 彻底没了」 | ✅ `ls dsh` ⇒ No such file · `git ls-files dsh/` ⇒ **空** · 全仓 `grep "dsh/node_modules"` ⇒ **0 命中** |
+
+- **PM 的全量验证**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | static 守卫 | ✅ **23 个全过** |
+  | **agent 单测**（派活器） | ✅ **65 全过**（fail 0）|
+  | 前端单测 | ✅ **77 文件 / 688 用例**全过 |
+  | **Playwright 真浏览器**（★ `npm run e2e`） | ✅ **210 passed** |
+  | **磁盘** | ✅ **3.3 G → 1.9 G**（回收 **1.4 G**）|
+
+- **⭐ 一条顺带查出的「现存问题」（⚠️ 仍未解决，需要人处理）**：
+  | 查证 | 结果 |
+  | ------ | ---- |
+  | 仓根 `.env` | ⚠️ **不存在** |
+  | 环境变量 `DISPATCH_API_KEY` | ⚠️ **没有** |
+  ⇒ ⇒ ⇒ **派活器在这个 shell 里起不来**（子会话能起是因为它自己的环境里有 key）⇒ ⇒ ⇒ **key 要落到仓根 `.env`**（已 gitignore）⇒ ⇒ 本单只补了**文档说明**，**真值要人自己放** |
