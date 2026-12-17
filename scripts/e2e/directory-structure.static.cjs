@@ -94,6 +94,18 @@ const ALLOWED_MISSING = {
   // ⚠️ 旧 AI 聊天页的目录名**运行时拼出来** ⇒ 守卫自己也不许把它写死在源码里
   // （否则 `ai-residue-gone.static.cjs` 的「全仓搜不到那个关键词」会先把自己抓出来）
   [`frontend/src/pages/${['chat', 'bot'].join('')}`]: '删除',
+  // ⚠️ 2026-12-16（issue #396）：模板演示页与过时归档删了 ⇒ 文档里仍会提到它们
+  //    （写明「已删除」+ 指向 git 历史）⇒ 登记进这份白名单。
+  'docs/archive': '删除',
+  'docs/archive/ai': '删除',
+  'docs/archive/aipm': '删除',
+  'docs/legacy': '删除',
+  'docs/legacy/ant-design-pro': '删除',
+  'frontend/src/pages/form': '删除',
+  'frontend/src/pages/list': '删除',
+  'frontend/src/pages/profile': '删除',
+  'frontend/src/pages/result': '删除',
+  'frontend/src/pages/table-list': '删除',
 };
 
 const failures = [];

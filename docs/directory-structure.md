@@ -132,11 +132,6 @@
 | `frontend/src/pages/chatbot/` | 🚫 **已删除**（issue #395）—— 旧的 AI 对话页（路由 `/chatbot` 与 `menu.chatbot` 一并删除）⇒ 本仓不再有 |
 | `frontend/src/pages/dashboard/` | 仪表盘（`analysis/` · `monitor/` · `workplace/`）—— 模板 |
 | `frontend/src/pages/exception/` | 403 / 404 / 500 —— 模板 |
-| `frontend/src/pages/form/` | 基础 / 高级 / 分步表单 —— 模板 |
-| `frontend/src/pages/list/` | 基础 / 卡片 / 搜索列表 —— 模板 |
-| `frontend/src/pages/profile/` | 基础 / 高级资料页 —— 模板 |
-| `frontend/src/pages/result/` | 成功 / 失败页 —— 模板 |
-| `frontend/src/pages/table-list/` | 表格列设置示例 —— 模板 |
 | `frontend/src/pages/user/` | 登录 / 注册 —— 模板（**登录是入口 · 保留**） |
 | `frontend/src/pages/Welcome.tsx` | 欢迎页 —— 模板 |
 | `frontend/src/pages/Admin.tsx` | 管理页 —— 模板 |
@@ -145,6 +140,9 @@
 | `frontend/src/components/HeaderDropdown/` | 顶栏下拉 —— 模板 |
 | `frontend/src/components/RightContent/` | 顶栏右侧（头像 / 语言 / 版本）—— 模板 |
 | `frontend/src/components/StandardFormRow/` | 表单行 —— 模板 |
+
+> ⚠️ **已删除**（2026-12-16 · issue #396）：模板演示页（路由、菜单、页面一起删了）—— `frontend/src/pages/form/` · `frontend/src/pages/list/` · `frontend/src/pages/profile/` · `frontend/src/pages/result/` · `frontend/src/pages/table-list/` ⇒ 只在 git 历史里（`git log -- frontend/src/pages/form/`）。
+> ⚠️ **`frontend/src/pages/dashboard/` 保留**（人 2026-12-16 拍板）—— 它是登录后的默认首页。
 
 ### 3.6 i18n
 
@@ -181,11 +179,8 @@
 | `docs/pm/` | 需求侧：`roadmap.md`（规划事实源）· `log.md`（决定与理由）· `drafts/`（开单草稿）· `docs/pm/tasks/` | 排期 |
 | `docs/superpowers/specs/` | 设计文档（大规模改造用） | 历史记录 |
 | `docs/superpowers/plans/` | 实现计划（大规模改造用） | 历史记录 |
-| `docs/legacy/` | **上游 Ant Design Pro 的遗留**（`docs/legacy/ant-design-pro/`）—— 已归档，不是本仓事实源 | 归档 |
-| `docs/archive/` | **本仓写过但因决策搁置/作废的**（`docs/archive/ai/` · `docs/archive/aipm/`） | 归档 |
 
-> ⚠️ **`legacy/` 与 `archive/` 别混**：
-> `legacy/` = 上游带来的；`archive/` = 本仓自己的搁置物。两类都**只当背景，不作现行依据**。
+> ⚠️ **已删除**（2026-12-16 · issue #396）：归档区两个目录 —— `docs/legacy/`（上游 Ant Design Pro 的遗留，含 `docs/legacy/ant-design-pro/`）与 `docs/archive/`（本仓写过但搁置/作废的，含 `docs/archive/ai/` · `docs/archive/aipm/`）⇒ **只在 git 历史里**（tag `archive/pre-v2.26-cleanup` · 分支 `archive/ai-legacy-v1.5`）⇒ `docs/legacy/ant-design-pro/` 里唯二的构建输入（cheatsheet）已搬进 `frontend/src/pages/`。
 
 ---
 
@@ -233,7 +228,7 @@ for p in frontend dsh docker docs scripts .pi/skills .agents/skills .claude/skil
          frontend/src/components/pm frontend/src/services/api/pm frontend/src/services/api/system \
          frontend/src/locales/zh-CN frontend/src/locales/en-US \
          docs/flow docs/pm docs/notes docs/superpowers/specs docs/superpowers/plans \
-         docs/legacy docs/archive scripts/agent scripts/agent/lib scripts/agent/dsh-plugin scripts/e2e; do
+         scripts/agent scripts/agent/lib scripts/agent/dsh-plugin scripts/e2e; do
   [ -e "$p" ] && echo "✓ $p" || echo "✗ 缺失 $p"
 done
 ```
