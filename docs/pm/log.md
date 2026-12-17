@@ -3257,3 +3257,115 @@
   ⇒ 已同步改：两条 automation 的提示词 + `docs/flow/研发循环.md` §1/§5/§6 + `docs/pm/README.md` §9/§10 + `docs/process.md` §10.2。
   ⇒ **教训**（留给下一个改调度的人）：cron 步长只在**能整除该单位**时合法 ⇒ 分钟位上限 59、小时位上限 23；
   ⇒ **想要 90 分钟只能拆两段**（已于同日试过，见上一条），**120 分钟不用拆**。
+
+### 2026-12-17 · **v2.26 收工**（milestone #46 · issue #393 #394 #395 #396 全关）
+
+- **落了什么**：
+  | # | 结果 | PR |
+  | -- | ---- | -- |
+  | #393 | **目录结构梳理**：`AGENTS.md` 两处过时已修（「**8 locales**」→ 实况 2 个 · 「**Never edit** `ant-design-pro/`」→ 该目录已不存在）· `docs/directory-structure.md` **重写** | #398 `73b639d` |
+  | #394 | **`docs/notes/` 按里程碑归并**：分 **5 个子目录**（`v0`/`v1`/`v2`/`v6`/`_未归档`）+ `INDEX.md` + **链接守卫** | #404 `1a1daa6` |
+  | #395 | ⭐ **删 AI 残留**：`pages/chatbot/` + `backend/prisma-legacy/` ⇒ ⇒ **v2.0 删 AI 时漏掉的两处终于删了** | #402 `43cac2e` |
+  | #396 | **模板页 + 归档 + scripts**：删 `form`/`list`/`profile`/`table-list`/`result` 5 个模板页（**-21734 行**）· 删 `docs/archive` + `docs/legacy` · drafts 42 → **1** · scripts **27 → 22**（新增 `e2e:static`） | #405 `2fde26d` |
+
+- **PM 的独立验收（#396 六项 + 全量测试）**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | ① `dashboard/` **保留**（人拍板） | ✅ **42 个文件还在** |
+  | ② **不许删的都在** | ✅ `exception`(3) · `user/register`(2) · `account`(23) · `Welcome` · `Admin` · `module_pm`(8) · `module_system`(21) |
+  | ③ 5 个模板页真删了 | ✅ 全部 **0 文件** |
+  | ④ **未开单的草稿没被误删** | ✅ 42 篇里 18 篇「头部无 issue 号」的**全是已开单的**（v2.1/v2.13/v2.14/v2.15/v2.16/v2.20/v1.6/v0.9…）⇒ ⇒ **无误删**（我原来那条判据写得不严谨，这次逐篇核过） |
+  | ⑤ scripts 聚合 + CI 同步 | ✅ `e2e:static` 存在 · `.github/workflows/ci.yml` 已改成 `npm run e2e:static` |
+  | ⑥ 路由 / 菜单清干净 | ✅ `routes.ts` 与 `locales/*/menu.ts` 里已无模板页路径 |
+  | ⭐ **白名单是不是绕过守卫** | ✅ **不是** —— 只是**一行注释**说明「已删除 + 指向 git 历史」；⇒ ⇒ `readme-ai-service.static.cjs` **未被改动** |
+  | static 脚本 | ✅ **23 个全过** |
+  | 前端单测 | ✅ **77 文件 / 688 用例**全过（删了 2 个模板页的测试文件） |
+  | **Playwright 真浏览器** | ✅ **210 passed** |
+
+- **⭐ 一条协作教训（重要）**：**两个 actor 同时做同一条 issue ⇒ ⇒ 出了两个 PR**
+  | 现象 | 处置 |
+  | ---- | ---- |
+  | #396 派给了 dsh 子会话（分支 `agent/pm-dev-396`）⇒ ⇒ **同时** orca 那边也在做（分支 `wenanguo/feat/396-remove-template-pages`）⇒ ⇒ ⇒ 两个 PR（#400 / #405） | ⇒ ⇒ PM 先**对比两份进度**：#405 **已 rebase 到 main、已解冲突、交接文档已补提交号** ⇒ ⇒ #400 是**未 rebase 的重复品** ⇒ ⇒ **关 #400，合 #405** |
+  | ⚠️ 子会话的 PR 被**关掉但没合并**（`mergedAt=null`）⇒ ⇒ issue 还 OPEN | ⭐ 判据：`gh pr view --json closed,mergedAt` ⇒ ⇒ **`mergedAt=null` 就是没合并** ⇒ ⇒ 别被「PR 关了」骗了 |
+  | ⚠️ 子会话的工作区目录**残留**（git 不认 ⇒ ⇒ 报「not a git repository」） | ⇒ ⇒ `git worktree list` 里没有 ⇒ ⇒ 是残留目录 ⇒ ⇒ 派活器 `--worktree` 会直接失败 |
+  ⇒ ⇒ **教训**：⚠️ **收结果前先 `gh pr view --json state,mergedAt,headRefName`** ⇒ ⇒ 确认「**合并了**」而不是「**关掉了**」；⚠️ 还要 `git ls-remote --heads` 看**有没有别的分支也在做同一条** |
+
+- **⭐ #395 的高风险裁决（来自 PR #402 的过程）**：`backend/prisma-legacy/` 属**「数据模型」**高风险类 ⇒ ⇒ 命中但**不等于不能合** ⇒ ⇒ 确认人是**需求人员（PM）** ⇒ ⇒ PM 核完六条事实后放行 ⇒ ⇒ 详见 [#406](https://github.com/wenanguo/ai-admin-com/pull/406) 的记录 |
+
+### 2026-12-17 · **v2.27 开单**（milestone #47 · issue #411）
+
+- **起因**：人 2026-12-17 问「**现在整个目录非常混乱**」之后的延续 —— 具体是「**dsh 目录现在还有什么用途？**」⇒ ⇒ PM 实查 ⇒ ⇒ 人选**丙**
+- **开单**：
+  | # | 需求 | 规模 | 风险 |
+  | -- | ---- | ---- | ---- |
+  | #411 | **把 dsh 运行时搬出本仓**（删整个 `dsh/` · 改全局安装 · 修两处守卫 · 补凭据落位） | 中 | **高** |
+  - milestone **#47 `v2.27 · dsh 运行时搬出本仓`**（due 2026-12-19）· 标签 `agent-task` + `ready`
+
+- **⭐ 盘点结论：`dsh/` 的用途分两类（实查）**：
+  | 类别 | 内容 | 判定 |
+  | ---- | ---- | ---- |
+  | ⭐ **A 硬用途** | ① **派活器的 dsh 运行时**：`DISPATCH_DSH_BIN` 默认 = `dsh/node_modules/@deepseek-ai/dsh/lib/bin.js` ② **CI 真 pnpm 端到端验收** | **活着** ⇒ ⇒ 必须保留能力（只是换地方）|
+  | ⚠️ **B 软用途** | `README.md` · `bootstrap.mjs` · `chat.mjs` · `doctor.mjs` · `Dockerfile` · `docs/minimax.md` · `scripts/lib/*` · `.env.example` | **AI 线已在 v2.0 整体删除** ⇒ ⇒ **已无第二个消费者** ⇒ ⇒ 只被文档引用 |
+  ⇒ ⇒ ⭐ **好消息**：`resolveDshBin()` **已支持 `DISPATCH_DSH_BIN` 优先** + **已有第二级候选**（仓根 `node_modules`）⇒ ⇒ **换运行时的代码改动很小**
+- **拍板（人 2026-12-17）**：
+  | 拍板点 | 选择 | 理由 |
+  | ------ | ---- | ---- |
+  | 运行时来源 | ⭐ **甲：全局安装** | 符合 `AGENTS.md`「依赖各装各的」· 不污染根 lock |
+  | 乙（根 `package.json` 加依赖）| 不选 | 根 `npm ci` 变重（dsh 带 pi-ai 等）· 破坏「根目录没有 node_modules」口径 |
+  | 丙（仓外目录 + 环境变量）| 不选 | **不可移植** |
+  | 凭据落位 | ⭐ **顺带补文档** | 见下 |
+- ⭐ **顺手查出的「现存问题」（⚠️ 不是本单造成的）**：
+  | 查证 | 结果 |
+  | ------ | ---- |
+  | 仓根 `.env` | ⚠️ **不存在** |
+  | 环境变量 `DISPATCH_API_KEY` | ⚠️ **没有** |
+  | profile / plugin 配置里的 key | 没有（`apiKeyEnv: 'DISPATCH_API_KEY'` ⇒ ⇒ **dsh 运行时自己去读环境变量**）|
+  ⇒ ⇒ ⇒ ⚠️ **派活器现在很可能已经派不出活了**（除非调用方在自己 shell 里设了 key）
+  ⇒ ⇒ ⇒ 本单**顺带补「凭据落位」文档**：key 只落**仓根 `.env`**（已 gitignore）· ⭐ **真值不许进任何被跟踪的文件**（issue / PR 正文 / 日志 / 技能）
+- ✅ **`dsh/.env` 里只有模板注释、没有真凭据** ⇒ ⇒ ⇒ **删掉整个目录不丢密钥**
+- **要改的地方（路径全部实查过）**：
+  | # | 位置 | 改什么 |
+  | -- | ---- | ---- |
+  | ① | `scripts/agent/lib/dsh-dispatch.cjs` | `resolveDshBin()`：删 `dsh/node_modules` 候选、加**全局候选**（`npm root -g`）· 更新注释 |
+  | ② | `dsh/` | `git rm -r`（13 个跟踪文件）⇒ ⇒ 磁盘回收 **~1.4 G** |
+  | ③ | `scripts/e2e/dispatch-dsh.static.cjs` | `MANIFESTS` 去掉 `dsh/package.json` |
+  | ③ | `scripts/e2e/node-version.static.cjs` | `dockerfiles` 去掉 `dsh/Dockerfile` |
+  | ③ | `scripts/e2e/dsh-profile-real-pnpm.cjs` | ✅ **不用改**（自己装 `@deepseek-ai/dsh-*` ⇒ 不依赖 `dsh/`）|
+  | ④ | `AGENTS.md` · `README.md` · `docs/directory-structure.md` · `docs/flow/研发循环.md` | 现状描述对齐（**历史 note 不动**）|
+- ⚠️ **本单是高风险单**（**派活链路的命脉**）⇒ ⇒ **验收标准 1 = 真跑一次派活**（唯一硬判据）
+  ⇒ ⇒ ⭐ 且**不许**把「找不到 dsh」改成「静默跳过派活」⇒ ⇒ 要**友好报错**并说清怎么装
+
+### 2026-12-17 · **v2.27 收工**（milestone #47 · issue #411 · PR #413 `8e6b3d7`）
+
+- **落了什么**：
+  | # | 结果 |
+  | -- | ---- |
+  | ① | **删掉整个 `dsh/`**（13 个跟踪文件）⇒ ⇒ 本地残留 1.5 G 也清掉 ⇒ ⇒ **仓 3.3 G → 1.9 G** |
+  | ② | **运行时改全局安装**：`resolveDshBin()` 候选 = ① 仓根 `node_modules` ② **`npm root -g`**（`DISPATCH_DSH_BIN` 仍是最高优先）⇒ ⇒ 新增 `DISPATCH_DSH_GLOBAL_ROOT` 便于覆盖 |
+  | ③ | **找不到 dsh ⇒ 友好报错**并说清怎么装（`npm i -g @deepseek-ai/dsh@0.2.2-rc.5`）⇒ ⇒ ⭐ **不许静默跳过派活** |
+  | ④ | **三处守卫修好**：`dispatch-dsh`（`MANIFESTS` 去 `dsh/package.json`）· `node-version`（`dockerfiles` 去 `dsh/Dockerfile`）· `directory-structure` |
+  | ⑤ | **单测新增 6 条**（含「**不再**用仓里那套 `dsh/node_modules`」的反向断言）⇒ ⇒ **没删既有测试** |
+  | ⑥ | **文档对齐**：`AGENTS.md`（含「依赖各装各的」那条）· `README.md` · `docs/directory-structure.md` · `docs/flow/研发循环.md`（⭐ 补了**凭据落位**说明）⇒ ⇒ 历史 note **未动** |
+
+- **⭐ 验收标准 1（唯一硬判据）：派活链路真跑一次 —— 达成**
+  | 证据 | 结果 |
+  | ------ | ---- |
+  | 子会话自测（用派活器同一个入口 `startDispatchSession()`） | ⭐ **真起了一个 dsh 子会话**（真实 profile · 真实 pnpm 装插件 · 真实模型 key）⇒ ⇒ **模型回了 `DSH-OK`** |
+  | PM 独立复核 `resolveDshBin()` | ✅ 现场找到 `C:\...\npm\node_modules\@deepseek-ai\dsh\lib\bin.js` |
+  | PM 独立复核「dsh/ 彻底没了」 | ✅ `ls dsh` ⇒ No such file · `git ls-files dsh/` ⇒ **空** · 全仓 `grep "dsh/node_modules"` ⇒ **0 命中** |
+
+- **PM 的全量验证**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | static 守卫 | ✅ **23 个全过** |
+  | **agent 单测**（派活器） | ✅ **65 全过**（fail 0）|
+  | 前端单测 | ✅ **77 文件 / 688 用例**全过 |
+  | **Playwright 真浏览器**（★ `npm run e2e`） | ✅ **210 passed** |
+  | **磁盘** | ✅ **3.3 G → 1.9 G**（回收 **1.4 G**）|
+
+- **⭐ 一条顺带查出的「现存问题」（⚠️ 仍未解决，需要人处理）**：
+  | 查证 | 结果 |
+  | ------ | ---- |
+  | 仓根 `.env` | ⚠️ **不存在** |
+  | 环境变量 `DISPATCH_API_KEY` | ⚠️ **没有** |
+  ⇒ ⇒ ⇒ **派活器在这个 shell 里起不来**（子会话能起是因为它自己的环境里有 key）⇒ ⇒ ⇒ **key 要落到仓根 `.env`**（已 gitignore）⇒ ⇒ 本单只补了**文档说明**，**真值要人自己放** |

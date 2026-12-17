@@ -1156,10 +1156,10 @@
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
-| #393 | **目录结构梳理**：修 `AGENTS.md` 两处过时 + **重写** `docs/directory-structure.md` | 中 | 低 | 🟢 **ready** |
-| #394 | **`docs/notes/` 按里程碑归并**（分 5 个子目录 + `INDEX.md` + 修链接） | 中 | 低 | 🟢 **ready** |
-| #395 | ⭐ **删 AI 残留**：`pages/chatbot/` + `backend/prisma-legacy/` | 小 | **中** | 🟢 **ready** |
-| #396 | **删模板演示页 + 过时归档 + 根 scripts 聚合** | **大** | 中 | 🟢 **ready** |
+| #393 | **目录结构梳理**：修 `AGENTS.md` 两处过时 + **重写** `docs/directory-structure.md` | 中 | 低 | ✅ **已完成**（PR #398 `73b639d`） |
+| #394 | **`docs/notes/` 按里程碑归并**（分 5 个子目录 + `INDEX.md` + 修链接） | 中 | 低 | ✅ **已完成**（PR #404 `1a1daa6`） |
+| #395 | ⭐ **删 AI 残留**：`pages/chatbot/` + `backend/prisma-legacy/` | 小 | **中** | ✅ **已完成**（PR #402 `43cac2e`） |
+| #396 | **删模板演示页 + 过时归档 + 根 scripts 聚合** | **大** | 中 | ✅ **已完成**（PR #405 `2fde26d`） |
 
 ### ⭐ 盘点查出的**关键事实**（每条都有实查依据）
 
@@ -1182,6 +1182,47 @@
 - **④ 模板演示页**：antd pro 自带 `form` / `list` / `profile` / `table-list` / `result` ⇒ ⇒ 本仓业务只有 `module_pm` + `module_system`
   ⇒ ⇒ ⚠️ **不许删**：`exception/*` · `user/login\|register\|register-result`（**后端有 `registerUser` API**）· `account/*` · `Welcome` · `Admin` · **`dashboard/`（人拍板保留）**
 - **⑤ 根 `package.json`**：**27 个 scripts**，其中 **16 个是单项** `e2e:<名字>:static` ⇒ ⇒ 可聚合成一条
+
+## v2.27 · dsh 运行时搬出本仓线
+
+### G36 · dsh 运行时搬出本仓　`v2.27 · dsh 运行时搬出本仓`（milestone #47）　**状态：🟢 已开单（2026-12-17 · 人拍板「批」）**
+
+- **due**：2026-12-19
+- **起因**：人 2026-12-17 问「**dsh 目录现在还有什么用途？**」⇒ ⇒ PM 实查 ⇒ ⇒ 人选**丙** = **把 dsh 运行时搬出本仓 ⇒ ⇒ 删掉整个 `dsh/`**
+- ⭐ **本单是高风险单**（**派活链路的命脉**）⇒ ⇒ **验收标准 1（真跑一次派活）是唯一硬判据**
+
+| # | 需求 | 规模 | 风险 | 状态 |
+| -- | ---- | ---- | ---- | ---- |
+| #411 | **把 dsh 运行时搬出本仓**（删整个 `dsh/` · 改全局安装 · 修两处守卫 · 补凭据落位） | 中 | **高** | ✅ **已完成**（PR #413 `8e6b3d7`） |
+
+### ⭐ 盘点：`dsh/` 的用途分两类（实查）
+
+| 类别 | 内容 | 状态 |
+| ---- | ---- | ---- |
+| ⭐ **A 硬用途（活着）** | ① **派活器的 dsh 运行时**（`DISPATCH_DSH_BIN` 默认 = `dsh/node_modules/@deepseek-ai/dsh/lib/bin.js`）② **CI 真 pnpm 端到端验收** | **必须保留能力**（只是换地方） |
+| ⚠️ **B 软用途（AI 线遗留）** | `README.md` · `bootstrap.mjs` · `chat.mjs` · `doctor.mjs` · `Dockerfile` · `docs/minimax.md` · `scripts/lib/*` · `.env.example` | **AI 线已在 v2.0 整体删除** ⇒ ⇒ **已无第二个消费者**（只被文档引用） |
+
+- ⭐ **好消息**：`resolveDshBin()` **已支持 `DISPATCH_DSH_BIN` 优先** + **已有第二级候选**（仓根 `node_modules`）⇒ ⇒ **换运行时的代码改动很小**
+- **拍板（2026-12-17）**：
+  | 拍板点 | 选择 |
+  | ------ | ---- |
+  | 运行时来源 | ⭐ **甲：全局安装** `npm i -g @deepseek-ai/dsh@0.2.2-rc.5` ⇒ ⇒ `resolveDshBin` 加**全局候选**（`DISPATCH_DSH_BIN` 仍最高优先）|
+  | 为什么不选乙 | 把 dsh 塞进**根 `package.json`** ⇒ ⇒ 根 `npm ci` 变重（dsh 带 pi-ai 等）· 破坏「根目录没有 node_modules」的口径 |
+  | 为什么不选丙 | 仓外目录 + 强制环境变量 ⇒ ⇒ **不可移植**（新机器要手工配）|
+  | 凭据落位 | ⭐ **顺带补文档**（见下）|
+- ⭐ **顺手查出的「现存问题」（不是本单造成的）**：**仓根没有 `.env`** · 环境变量里没有 `DISPATCH_API_KEY` · profile 里也没有 key
+  ⇒ ⇒ `apiKeyEnv: 'DISPATCH_API_KEY'` ⇒ ⇒ **dsh 运行时自己去读环境变量** ⇒ ⇒ ⇒ **派活器现在很可能已经派不出活了**（除非调用方在自己 shell 设了 key）
+  ⇒ ⇒ ⇒ 本单**顺带补「凭据落位」文档**：key 只落**仓根 `.env`**（已 gitignore）· **不许真值进任何被跟踪的文件**
+- **要改的地方（路径已实查）**：
+  | # | 位置 | 改什么 |
+  | -- | ---- | ---- |
+  | ① | `scripts/agent/lib/dsh-dispatch.cjs` | `resolveDshBin()` 删 `dsh/node_modules` 候选、加**全局候选**（`npm root -g`）· 更新注释 |
+  | ② | `dsh/`（整个目录） | `git rm -r` ⇒ ⇒ **13 个跟踪文件** + 本地 **1.4 G** + **26 M** ⇒ ⇒ **回收 ~1.4 G** |
+  | ③ | `scripts/e2e/dispatch-dsh.static.cjs` | `MANIFESTS` 去掉 `dsh/package.json`（否则红）|
+  | ③ | `scripts/e2e/node-version.static.cjs` | `dockerfiles` 去掉 `dsh/Dockerfile`（否则红）|
+  | ③ | `scripts/e2e/dsh-profile-real-pnpm.cjs` | ✅ **不用改**（实查：它自己装 `@deepseek-ai/dsh-*`，**不依赖 `dsh/`**）|
+  | ④ | `AGENTS.md` · `README.md` · `docs/directory-structure.md` · `docs/flow/研发循环.md` | 现状描述对齐（历史 note **不动**）|
+- ✅ **`dsh/.env` 里只有模板注释、没有真凭据** ⇒ ⇒ **删目录不丢密钥**
 
 ## 变更记录
 
@@ -1261,5 +1302,8 @@
 | 2026-12-16 | **v2.24 开单**（人拍板「批」+ 拍板点**一次只加一个**）：milestone #44 + issue #383（项目详情成员页签：添加成员 + 移除成员）⇒ ⭐ **纯前端改动**：后端 `member/add` 与 `member/remove` **接口已存在**（对着线上 openapi.json 核过）⇒ ⇒ **不用改 AiAdmin 那个仓** ⇒ ⇒ 现状：成员页签是**只读** antd Table（`MembersTab.tsx`）· service 只有 `getProjectMembers` ⇒ ⇒ 不做：批量添加 · 改角色 · 成员分组 · 转移所有者 ⇒ ⇒ ⚠️ **权限码 openapi 查不到** ⇒ ⇒ 实施时先实测，查不到就**不门控**（按「缺一不渲染」口径按钮永不出现 ⇒ 功能等于没有）⇒ ⇒ ⚠️ `member/remove` 是**软删** |
 | 2026-12-16 | **候选清单清空**（人取消候选 1「表格列被挤」· 2「导出 CSV」· 3「GitHub Pages 真部署」）⇒ ⇒ **当前没有待做候选** · v2.1–v2.23 全部收工归档 ⇒ ⭐ **顺手查出两条新的有据候选**（**未开单**）：**A** ⚠️ `antd-cli.yml` / `react-doctor.yml` 的 push 触发写的是 **`master`** ⇒ ⇒ **本仓无 `master` 分支** ⇒ ⇒ 推 main 时不触发（两条检查**都有价值**，只是条件过时）· **B** ❌ `emoji-helper.yml` 只在 **release** 时跑 ⇒ ⇒ 本仓 **0 个 release** ⇒ ⇒ **永不触发** |
 | 2026-12-16 | **v2.26 开单**（人拍板「批」；起因：「整个目录非常混乱」）：milestone #46 + **4 条 issue** —— #393（**目录结构梳理** · 修 `AGENTS.md` 两处过时 + **重写** `docs/directory-structure.md`）· #394（**notes 按里程碑归并** · 分 5 子目录 + `INDEX.md` + 修链接）· #395（⭐ **删 AI 残留** · `pages/chatbot` + `backend/prisma-legacy`）· #396（**删模板演示页 + 过时归档 + scripts 聚合**）⇒ **盘点查出的关键事实**：ⓐ **v2.0 删 AI 时漏了 `chatbot` 与 `backend/prisma-legacy`**（备份在 tag/branch）ⓑ **三处文档与实况不符**（「8 locales」实况 2 个 · 「ant-design-pro」已不存在 · 「AI 服务」已删）ⓒ **notes 89 篇里 85 篇可反查 milestone**，但有 **43 个 milestone** ⇒ ⇒ 一 milestone 一目录反而更乱 ⇒ ⇒ 走**路线甲**（按代分 5 子目录 · 原文不改）⇒ **本地垃圾已清**（不进 git ⇒ 零风险）：`dist-dev`108M · `.scratch/`91M · `.superpowers/`6.5M · `.worktrees/` · 根失效软链 ⇒ ⇒ **3.4 G → 3.2 G** ⇒ ⇒ **`dashboard/` 按人拍板保留** |
+| 2026-12-17 | **v2.26 收工**（milestone #46 归档 · #393 #394 #395 #396 全关 · PR #398 `73b639d` + #404 `1a1daa6` + #402 `43cac2e` + #405 `2fde26d`）⇒ **本地垃圾已清**（`dist-dev`108M · `.scratch/`91M · `.superpowers/`6.5M · `.worktrees/` · 根失效软链 ⇒ ⇒ **3.4 G → 3.2 G**）⇒ **#393 目录结构梳理**：`AGENTS.md` 两处过时已修（「8 locales」→2 个 · 「ant-design-pro」已不存在）· `docs/directory-structure.md` 已重写⇒ **#394 notes 归并**：**85/89 篇可反查 milestone** ⇒ ⇒ 分 5 个子目录（`v0`/`v1`/`v2`/`v6`/`_未归档`）+ `INDEX.md` + 链接守卫⇒ **#395 删 AI 残留**：⭐ **v2.0 删 AI 时漏掉的 `pages/chatbot/` + `backend/prisma-legacy/` 终于删了**（备份 ref `ai-legacy-v1.5` 保留）⇒ **#396 模板页+归档+scripts**：删 `form`/`list`/`profile`/`table-list`/`result` 5 个模板页（**-21734 行**）· 删 `docs/archive` + `docs/legacy` · scripts **27 → 22 条**（新增 `e2e:static` 聚合）· ⭐ **`dashboard/` 按人拍板保留**⇒ **PM 独立验收**：**static 23 个脚本全过** · 前端单测 **77 文件 / 688 用例**全过 · **Playwright 真浏览器 210 passed** |
+| 2026-12-17 | **v2.27 开单**（人拍板「批」；起因：人问「dsh 目录还有什么用途」⇒ ⇒ 盘点后选**丙** = **运行时搬出本仓**）：milestone #47 + issue #411 ⇒ ⭐ **盘点结论**：`dsh/` 的用途分两类 —— **A 硬用途**（派活器的 dsh 运行时 + CI 真 pnpm 验收 · **活着**）与 **B 软用途**（`README`/`bootstrap`/`chat`/`doctor`/`Dockerfile`/`docs` ⇒ ⇒ **AI 线遗留 · 已无消费者**）⇒ ⭐ **好消息**：`resolveDshBin()` **已支持 `DISPATCH_DSH_BIN` 优先** + 已有第二级候选 ⇒ ⇒ **改动很小**；拍板**甲（全局安装）**（不选乙：根依赖会变重 · 不选丙：不可移植）⇒ ⭐ **顺手查出的现存问题**：仓根**无 `.env`** + 环境变量**无 `DISPATCH_API_KEY`** ⇒ ⇒ **派活器现在很可能已经派不出活了** ⇒ ⇒ 本单顺带补「凭据落位」文档（真值只落仓根 `.env`）⇒ ⚠️ **高风险单**（派活链路命脉）⇒ ⇒ **验收标准 1 = 真跑一次派活**（唯一硬判据）· 另有两处守卫要改（`dispatch-dsh` 的 `MANIFESTS` · `node-version` 的 `dockerfiles`） |
+| 2026-12-17 | **v2.27 收工**（milestone #47 归档 · #411 已关 · PR #413 `8e6b3d7`）⇒ **`dsh/` 整个目录已删**（13 个跟踪文件 + 本地 1.5 G）⇒ ⇒ **仓 3.3 G → 1.9 G**⇒ **运行时改全局安装**：`resolveDshBin()` 候选 = 仓根 `node_modules` → **`npm root -g`**（`DISPATCH_DSH_BIN` 仍最高优先 · 新增 `DISPATCH_DSH_GLOBAL_ROOT` 可覆盖）⇒ **三处守卫修好**（`dispatch-dsh` · `node-version` · `directory-structure`）⇒ ⇒ **单测新增 6 条**（含「不再用仓里那套」的反向断言 · 没删既有测试）⇒ ⭐ **派活链路实测通**（子会话真起 · 真实 profile · 真实 pnpm 装插件 · 真实模型 key ⇒ **模型回 `DSH-OK`**）⇒ ⇒ 找不到 dsh 时**友好报错**（不许静默跳过）⇒ **PM 独立验收**：`resolveDshBin` 现场找到全局 dsh ✔ · static **23 个全过** · agent 单测 **65 全过** · 前端单测 **77 文件 / 688 用例**全过 · **Playwright 真浏览器 210 passed** |
 | 2026-12-11 | **v2.15 收工**（milestone #35 归档 · #331 已关 · PR #333 `eb613b7`）⇒ 删 `components/Footer/`（组件文件 + `components/index.ts` 导出）+ `app.tsx` 与 **`login/index.tsx` 两处**接线 + 注释改写⇒ **实测（删前 → 删后）**：页面内容 **72→810（738）** → **72→884（812）**（**+74px**）· 页脚 **810→884（74px）** → **不存在** · 下方余量 16px → **0（底部紧接内容）** · 页面级溢出 **0 → 0**（**没多出第二条滚动条**）⇒ ⭐ **更正 PM 的一处措辞**：那个「+74px」量的是**视图容器**（`.ant-pro-layout-content > div > div`），**不是**列表里那张 `.ant-pro-card`（后者删前删后都是 **216px**，表格体自己滚）⇒ ⚠️ **过程中一条既有 e2e 变红**（删页脚 ⇒ 页面高 74px ⇒ 表格体 10 行正好填满 490px ⇒ **表格体不再滚** ⇒ 那条守卫测不到东西）⇒ ⇒ 修法是**改测试数据**（第一条加长标题 ⇒ 表格体必溢出）**不是放松断言**⇒ **PM 独立验收**：组件文件已删 ✔ · 无页面再渲染 `<Footer>` ✔ · 前端单测 **78 文件 / 615 用例**全过 · **Playwright 真浏览器 197 passed**（+2） |
 | 2026-12-04 | **v2.8 收工**（milestone #28 归档 · #288 已关 · PR #290 `4b416a8`）⇒ **PM 独立验收**：① `deploy.yml` 已从 `.github/workflows/` 消失（**12 个其它 workflow 完好**）② 新守卫 `deploy-gone.static.cjs` **20 项全过** ③ **⭐ 守卫确实会红**（把 `deploy.yml` 放回 main 上跑 ⇒ 报 3 项失败：「它又回来了」+ cname + all-blocks）④ 必过 5 个 context **全绿**（`build` 来自 coverage CI） |

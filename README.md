@@ -12,7 +12,6 @@ ai-admin-com/
 │   ├── e2e/                  Playwright 端到端
 │   └── package.json
 │
-├── dsh/                      独立项目：DeepSeek Harness 运行时（自带 package.json / lock）
 ├── docker/                   部署（本仓主线：前端静态一个容器）
 ├── docs/                     文档（流程 · 现状 · 交接 · 排期 · 归档）
 ├── scripts/                  辅助脚本（agent 工作流 · e2e 验收 · PM 巡检）
@@ -59,8 +58,11 @@ npm run test             # 前端测试
 npm run lint             # 前端 lint（biome + tsc）
 ```
 
-⚠️ **依赖各装各的**（`frontend/` 与 `dsh/` 各一套 npm 依赖）⇒ 根目录**没有** `node_modules` ⇒
+⚠️ **依赖各装各的**（`frontend/` 自己一套 npm 依赖）⇒ 根目录**没有** `node_modules` ⇒
 husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二进制。
+
+⚠️ **dsh 运行时不在本仓**（issue #411）⇒ 那个独立项目**已删除** ⇒ 运行时改为**全局安装**：
+`npm i -g @deepseek-ai/dsh@0.2.2-rc.5`（派活器按 `npm root -g` 找它）。
 
 ⚠️ **AI 服务（`backend/ai/`）已在 v2.0 删除**（issue #238）⇒ 本仓**不再有 AI 服务与 AI 界面**
 ⇒ ⚠️ 残留的 AI 聊天页与 AI 元数据表冻结存档也已在 **issue #395** 一并删除（备份：tag `ai-legacy-v1.5`）。
@@ -72,7 +74,6 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 | 顶层位置 | 是干什么的 |
 | -------- | ---------- |
 | `frontend/` | ★ 前端：页面、组件、服务层、路由、i18n、Mock、Playwright e2e（细节见 [`frontend/README.md`](frontend/README.md)） |
-| `dsh/` | **独立项目**（自带 package.json / lock）：DeepSeek Harness 运行时 —— 派活器用它跑开发 agent |
 | `docker/` | ★ **本仓主线的部署路径**：前端静态（nginx）一个容器；`deploy.sh` 默认只检查、`--yes` 才动手（手册见 [`docker/README.md`](docker/README.md)） |
 | `docs/` | 文档总目录：**研发循环（`flow/研发循环.md` —— 流程唯一事实源）**· 现状（`directory-structure.md`）· 流程细节（`process.md`）· 交接（`notes/`）· 排期（`pm/`） |
 | `scripts/` | 辅助脚本：`agent/`（领活 · 合并 · 工作区）· `e2e/`（**入库的**端到端验收脚本）· `pm/`（巡检） |
