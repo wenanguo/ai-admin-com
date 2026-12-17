@@ -1117,13 +1117,14 @@
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
-| #383 | **项目详情成员页签：支持添加成员与移除成员**（一次加一个） | 中 | 低 | 🟡 **待做**（`ready`） |
+| #383 | **项目详情成员页签：支持添加成员与移除成员**（一次加一个） | 中 | 低 | ✅ **已完成**（PR #385 `c9c76cbe`） |
 
 - ⭐ **纯前端改动**：后端 `POST /pm_project/pm_project/member/add` 与 `.../member/remove` **接口已存在**（对着线上 openapi.json 核过）⇒ ⇒ **不用改 AiAdmin 那个仓**
 - **现状**：成员页签是**只读** antd Table（`MembersTab.tsx`，三列：成员 / 角色 / 加入时间），service 只有 `getProjectMembers`
 - **不做**：批量添加 · 修改已有成员的角色 · 成员分组 / 项目内权限 · 转移项目所有者
-- ⚠️ **权限码待实测**（openapi 查不到）⇒ ⇒ 查不到就**不门控**并在 PR 说明（按 `CrudTable`「缺一不渲染」会按钮永不出现 ⇒ 功能等于没有）
-- ⚠️ `member/remove` 是**软删** ⇒ 被移除的人不会从历史数据消失
+- ✅ **权限码已查实**（openapi 查不到 ⇒ 查的是线上 `GET /system/user/current/info` 的 `menus` 树）⇒ **四段** `module_pm_project:pm_project:member:write` ⇒ 添加与移除**共用**这一条码 ⇒ 有码才渲染按钮 · 没码的角色看不到入口
+- ⚠️ `member/remove` 是**软删** ⇒ 被移除的人不会从历史数据消失（成功/失败都**重新拉列表** ⇒ 不本地改数组）
+- **交接文档**：`docs/notes/v2/2026-12-16-项目成员增删.md`
 - **草稿**：`docs/pm/drafts/2026-12-16-项目成员增删.md`
 
 ## 候选清单的状态（**没有待办候选**）
@@ -1300,6 +1301,7 @@
 | 2026-12-16 | **v2.23 开单**（人拍板「批」；取消候选 1、2 ⇒ 选做 3、4）：milestone #43 + issue #375（甘特也能打开详情 · 单击条形）+ #376（编辑时保留历史工时 · 保留原值 + 可手改）⇒ ⭐ **甘特判定基础设施现成**：`onBeforeTaskDrag`/`onAfterTaskDrag` 的 `before`/`after` **快照** ⇒ ⇒ 「点 vs 拖」= 两者相同 ⇒ ⇒ **不用另造阈值**；事件走**捕获阶段**（dhtmlx 吞冒泡）· 分组行**不开**⇒ **④ 只改「要不要自动覆盖」的条件**，**算法 `(截止-开始+1)×8` 不动** ⇒ ⇒ 新增态仍自动算（只读）· 编辑态保留原值且**可手改**（否则工时被锁死） |
 | 2026-12-16 | **v2.23 收工**（milestone #43 归档 · #375 #376 已关 · PR #379 `f3ba3bc` + PR #378 `bc9828e`）⇒ **③ 甘特点条形开详情**：⭐ **复用了现成的拖拽快照**（`before`/`after` 相同 ⇒ 算点击 ⇒ ⇒ **没另造阈值机制**）· 事件走**捕获阶段** · 分组行已排除 · **拖拽写回三件套未动**⇒ **④ 编辑保留工时**：新增态照旧自动算（只读）· 编辑态 `if (editing) return;` ⇒ **不覆盖原值** + **可手改** · **算法 `(截止-开始+1)×8` 未动**⇒ **静态守卫按新口径改**（27 → **30 项**：新增只读 + 编辑可改，两条都断言 · **没删断言**）⇒ **PM 独立验收**：前端单测 **79 文件 / 685 用例**全过（+13）· **Playwright 真浏览器 207 passed** |
 | 2026-12-16 | **v2.24 开单**（人拍板「批」+ 拍板点**一次只加一个**）：milestone #44 + issue #383（项目详情成员页签：添加成员 + 移除成员）⇒ ⭐ **纯前端改动**：后端 `member/add` 与 `member/remove` **接口已存在**（对着线上 openapi.json 核过）⇒ ⇒ **不用改 AiAdmin 那个仓** ⇒ ⇒ 现状：成员页签是**只读** antd Table（`MembersTab.tsx`）· service 只有 `getProjectMembers` ⇒ ⇒ 不做：批量添加 · 改角色 · 成员分组 · 转移所有者 ⇒ ⇒ ⚠️ **权限码 openapi 查不到** ⇒ ⇒ 实施时先实测，查不到就**不门控**（按「缺一不渲染」口径按钮永不出现 ⇒ 功能等于没有）⇒ ⇒ ⚠️ `member/remove` 是**软删** |
+| 2026-12-17 | **v2.24 收工**（milestone #44 归档 · #383 已关 · PR #385 `c9c76cbe`）⇒ **成员页签从只读改为可维护**：顶部「添加成员」按钮（弹窗里按姓名远程搜索 + 角色五档下拉 · 默认「成员」）· 表格「操作」列的「移除」（Popconfirm 二次确认）· 成功/失败都**重新拉成员列表**（软删语义）⇒ **权限码用 `module_pm_project:pm_project:member:write`（四段 · 需求人员查实）** ⇒ 有码才渲染按钮 · 没码的角色看不到入口 ⇒ 「已在列表里的用户」**前端过滤 + 后端报错兜底**两层都做（`listUsers` 只回一页 100 人 ⇒ 挡不住时靠后端明确错误）⇒ **PM 独立验收**：前端单测 **77 文件 / 688 用例**全过 · **pm-project e2e 22 passed**（含成员增删 3 条）· **static 守卫 23 个全过** · 巡检 `check-queue` ✅ 合规 · 交接文档 `docs/notes/v2/2026-12-16-项目成员增删.md` |
 | 2026-12-16 | **候选清单清空**（人取消候选 1「表格列被挤」· 2「导出 CSV」· 3「GitHub Pages 真部署」）⇒ ⇒ **当前没有待做候选** · v2.1–v2.23 全部收工归档 ⇒ ⭐ **顺手查出两条新的有据候选**（**未开单**）：**A** ⚠️ `antd-cli.yml` / `react-doctor.yml` 的 push 触发写的是 **`master`** ⇒ ⇒ **本仓无 `master` 分支** ⇒ ⇒ 推 main 时不触发（两条检查**都有价值**，只是条件过时）· **B** ❌ `emoji-helper.yml` 只在 **release** 时跑 ⇒ ⇒ 本仓 **0 个 release** ⇒ ⇒ **永不触发** |
 | 2026-12-16 | **v2.26 开单**（人拍板「批」；起因：「整个目录非常混乱」）：milestone #46 + **4 条 issue** —— #393（**目录结构梳理** · 修 `AGENTS.md` 两处过时 + **重写** `docs/directory-structure.md`）· #394（**notes 按里程碑归并** · 分 5 子目录 + `INDEX.md` + 修链接）· #395（⭐ **删 AI 残留** · `pages/chatbot` + `backend/prisma-legacy`）· #396（**删模板演示页 + 过时归档 + scripts 聚合**）⇒ **盘点查出的关键事实**：ⓐ **v2.0 删 AI 时漏了 `chatbot` 与 `backend/prisma-legacy`**（备份在 tag/branch）ⓑ **三处文档与实况不符**（「8 locales」实况 2 个 · 「ant-design-pro」已不存在 · 「AI 服务」已删）ⓒ **notes 89 篇里 85 篇可反查 milestone**，但有 **43 个 milestone** ⇒ ⇒ 一 milestone 一目录反而更乱 ⇒ ⇒ 走**路线甲**（按代分 5 子目录 · 原文不改）⇒ **本地垃圾已清**（不进 git ⇒ 零风险）：`dist-dev`108M · `.scratch/`91M · `.superpowers/`6.5M · `.worktrees/` · 根失效软链 ⇒ ⇒ **3.4 G → 3.2 G** ⇒ ⇒ **`dashboard/` 按人拍板保留** |
 | 2026-12-17 | **v2.26 收工**（milestone #46 归档 · #393 #394 #395 #396 全关 · PR #398 `73b639d` + #404 `1a1daa6` + #402 `43cac2e` + #405 `2fde26d`）⇒ **本地垃圾已清**（`dist-dev`108M · `.scratch/`91M · `.superpowers/`6.5M · `.worktrees/` · 根失效软链 ⇒ ⇒ **3.4 G → 3.2 G**）⇒ **#393 目录结构梳理**：`AGENTS.md` 两处过时已修（「8 locales」→2 个 · 「ant-design-pro」已不存在）· `docs/directory-structure.md` 已重写⇒ **#394 notes 归并**：**85/89 篇可反查 milestone** ⇒ ⇒ 分 5 个子目录（`v0`/`v1`/`v2`/`v6`/`_未归档`）+ `INDEX.md` + 链接守卫⇒ **#395 删 AI 残留**：⭐ **v2.0 删 AI 时漏掉的 `pages/chatbot/` + `backend/prisma-legacy/` 终于删了**（备份 ref `ai-legacy-v1.5` 保留）⇒ **#396 模板页+归档+scripts**：删 `form`/`list`/`profile`/`table-list`/`result` 5 个模板页（**-21734 行**）· 删 `docs/archive` + `docs/legacy` · scripts **27 → 22 条**（新增 `e2e:static` 聚合）· ⭐ **`dashboard/` 按人拍板保留**⇒ **PM 独立验收**：**static 23 个脚本全过** · 前端单测 **77 文件 / 688 用例**全过 · **Playwright 真浏览器 210 passed** |
