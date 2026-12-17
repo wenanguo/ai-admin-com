@@ -217,7 +217,7 @@ node scripts/agent/merge-pr.cjs 8 --yes --strategy merge
 | 规划与理由 | `docs/pm/roadmap.md`（活）/ `docs/pm/log.md`（只增不改） | 规划侧真相 |
 | **流程说明** | **`docs/flow/研发循环.md`** | **流程唯一事实源** |
 | 角色说明 | `docs/pm/README.md` | 需求侧说明书 |
-| 唤醒入口 | **Orca automation**（开发人员 bot 上，每 30 分钟一轮） | 入口 |
+| 唤醒入口 | **Orca automation**（开发人员 bot 上：`ready` 标签事件即刻唤醒 + 每 90 分钟定时兜底） | 入口 |
 
 ### 10.3 与 §2 流水线的关系
 
