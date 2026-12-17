@@ -147,6 +147,9 @@ function buildSystemPrompt(config, worktreePath, branch) {
   );
 }
 
+/** 全局 npm root 的**进程内缓存**（`npm root -g` 要起子进程 ⇒ 不便宜）。 */
+let globalNodeRootCache = null;
+
 /**
  * **全局 npm root**（`npm root -g` 的输出）—— 全局安装的 dsh 就装在这个目录下。
  *
@@ -162,8 +165,6 @@ function buildSystemPrompt(config, worktreePath, branch) {
  * @param {NodeJS.ProcessEnv} env 环境变量。
  * @returns {string} 全局 `node_modules` 目录（问不到 ⇒ 空串）。
  */
-let globalNodeRootCache = null;
-
 function globalNodeRoot(env = process.env) {
   const override = env.DISPATCH_DSH_GLOBAL_ROOT;
   if (override !== undefined && override.length > 0) {
