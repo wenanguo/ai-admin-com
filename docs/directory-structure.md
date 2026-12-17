@@ -20,7 +20,7 @@
 | 数据 | @tanstack/react-query + 自建服务层（`frontend/src/services/`） |
 | 规范 | TypeScript strict + Biome（替代 ESLint/Prettier） |
 | 测试 | Vitest（前端）· node:test（agent 脚本）· Playwright / 静态断言脚本 |
-| 运行时 | dsh（DeepSeek Harness）—— **独立项目**，派活器用它跑开发 agent |
+| 运行时 | dsh（DeepSeek Harness）—— **`dsh/` 目录已删除**（issue #411 ⇒ 运行时**已搬出本仓** ⇒ 改为**全局安装**），派活器用它跑开发 agent |
 | 后端 | 对接 **AiAdmin（FastAPI，独立项目，不在本仓）** |
 
 ⚠️ **本仓没有 AI 服务** —— 它（`backend/ai/`，Express 5 + pi SDK）已在 **v2.0 整体删除**
@@ -35,7 +35,6 @@
 | 位置 | 一句话职责 | 在 git 里 |
 | ---- | ---------- | --------- |
 | `frontend/` | ★ 前端（Umi Max 4 + React 19 + antd 6 + ProComponents 3） | ✅ |
-| `dsh/` | ★ **独立项目**：DeepSeek Harness 运行时（自带 package.json / lock） | ✅ |
 | `docker/` | 部署（本仓主线：前端静态一个容器） | ✅ |
 | `docs/` | 文档（流程 · 现状 · 交接 · 排期 · 归档） | ✅ |
 | `scripts/` | 辅助脚本（agent 工作流 · e2e 验收 · PM 巡检） | ✅ |
@@ -50,9 +49,13 @@
 `.commitlintrc.js` · `.lintstagedrc` · `skills-lock.json` · `LICENSE` · `CODE_OF_CONDUCT.md` ·
 `.gitignore` · `.dockerignore`
 
-> ⚠️ **依赖各装各的**：`frontend/` 与 `dsh/` 各有一套 `node_modules` ⇒
+> ⚠️ **依赖各装各的**：`frontend/` 自己一套 `node_modules` ⇒
 > **仓根没有 `node_modules`** ⇒ husky / lint-staged / commitlint 的二进制在
 > `frontend/node_modules/.bin/` 里。
+>
+> ⚠️ **dsh 运行时不在本仓**（issue #411）⇒ 它是**全局安装**的
+> （`npm i -g @deepseek-ai/dsh@0.2.2-rc.5` ⇒ 装在 `npm root -g` 底下）⇒
+> 派活器按 `npm root -g` 找它（也可用 `DISPATCH_DSH_BIN` 直接指路）。
 
 ---
 
@@ -154,17 +157,19 @@
 
 ---
 
-## 4. `dsh/` + `scripts/` —— 运行时与派活器
+## 4. `scripts/` —— 派活器与验收脚本
 
 | 位置 | 内容 |
 | ---- | ---- |
-| `dsh/` | **独立项目**（自带 package.json / lock）—— DeepSeek Harness 运行时，issue 明确要求不动 |
-| `dsh/scripts/` | dsh 自己的脚本（`bootstrap.mjs` · `chat.mjs` · `doctor.mjs`） |
 | `scripts/agent/` | 派活器：`pick-next.cjs`（领活）· `merge-pr.cjs`（合并 + 删分支）· `worktree.cjs`（工作区）· `dispatch.cjs`（**人工手动派活的备用通道**） |
 | `scripts/agent/lib/` | 派活器的公共件（`dsh-dispatch.cjs` · `exec.cjs` · `deps.cjs` · `task-message.cjs`） |
 | `scripts/agent/dsh-plugin/` | 派活器的 dsh 插件（`src/` · `profile.patch.yml`） |
 | `scripts/e2e/` | 端到端验收脚本（**入库**，`*.static.cjs` 只读文件断言 ⇒ 没 docker 也能跑） |
 | `scripts/pm/` | PM 巡检（`check-queue.cjs`） |
+
+> ⚠️ **dsh 运行时不在本仓**（issue #411）⇒ `dsh/` 那个独立项目**已删除**
+> ⇒ 运行时改为**全局安装**：`npm i -g @deepseek-ai/dsh@0.2.2-rc.5`
+> ⇒ 派活器（`scripts/agent/lib/dsh-dispatch.cjs`）按 `npm root -g` 找它。
 
 ---
 
@@ -201,7 +206,6 @@
 | 位置 | 是什么 | 为什么不在 git |
 | ---- | ------ | -------------- |
 | `frontend/node_modules/` | 前端 npm 依赖 | 太大 ⇒ 按 lock 装 |
-| `dsh/node_modules/` | dsh 自己的 npm 依赖 | 同上（**别在仓根装**） |
 | `frontend/dist/` · `frontend/dist-dev/` | 构建产物 | 每次构建重新生成 |
 | `frontend/src/.umi/` | Umi 自动生成的类型与临时产物 | 每次 dev / build 重新生成 |
 | `.scratch/` | 一次性脚本与草稿（**不入库**） | 临时的 ⇒ 验收脚本才要进 `scripts/e2e/` |
@@ -223,7 +227,7 @@ ls -A | grep -v '^\.git$'               # 顶层**目录**（含未跟踪的本�
 ls frontend/src frontend/src/pages frontend/src/components frontend/src/locales frontend/src/services
 
 # ③ 本文档点名的路径是否都还在（逐个验，缺一个就说明文档过期了）
-for p in frontend dsh docker docs scripts .pi/skills .agents/skills .claude/skills \
+for p in frontend docker docs scripts .pi/skills .agents/skills .claude/skills \
          frontend/src frontend/src/pages/module_pm frontend/src/pages/module_system \
          frontend/src/components/pm frontend/src/services/api/pm frontend/src/services/api/system \
          frontend/src/locales/zh-CN frontend/src/locales/en-US \
