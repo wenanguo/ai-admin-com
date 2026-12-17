@@ -1156,10 +1156,10 @@
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
-| #393 | **目录结构梳理**：修 `AGENTS.md` 两处过时 + **重写** `docs/directory-structure.md` | 中 | 低 | 🟢 **ready** |
-| #394 | **`docs/notes/` 按里程碑归并**（分 5 个子目录 + `INDEX.md` + 修链接） | 中 | 低 | 🟢 **ready** |
-| #395 | ⭐ **删 AI 残留**：`pages/chatbot/` + `backend/prisma-legacy/` | 小 | **中** | 🟢 **ready** |
-| #396 | **删模板演示页 + 过时归档 + 根 scripts 聚合** | **大** | 中 | 🟢 **ready** |
+| #393 | **目录结构梳理**：修 `AGENTS.md` 两处过时 + **重写** `docs/directory-structure.md` | 中 | 低 | ✅ **已完成**（PR #398 `73b639d`） |
+| #394 | **`docs/notes/` 按里程碑归并**（分 5 个子目录 + `INDEX.md` + 修链接） | 中 | 低 | ✅ **已完成**（PR #404 `1a1daa6`） |
+| #395 | ⭐ **删 AI 残留**：`pages/chatbot/` + `backend/prisma-legacy/` | 小 | **中** | ✅ **已完成**（PR #402 `43cac2e`） |
+| #396 | **删模板演示页 + 过时归档 + 根 scripts 聚合** | **大** | 中 | ✅ **已完成**（PR #405 `2fde26d`） |
 
 ### ⭐ 盘点查出的**关键事实**（每条都有实查依据）
 
@@ -1261,5 +1261,6 @@
 | 2026-12-16 | **v2.24 开单**（人拍板「批」+ 拍板点**一次只加一个**）：milestone #44 + issue #383（项目详情成员页签：添加成员 + 移除成员）⇒ ⭐ **纯前端改动**：后端 `member/add` 与 `member/remove` **接口已存在**（对着线上 openapi.json 核过）⇒ ⇒ **不用改 AiAdmin 那个仓** ⇒ ⇒ 现状：成员页签是**只读** antd Table（`MembersTab.tsx`）· service 只有 `getProjectMembers` ⇒ ⇒ 不做：批量添加 · 改角色 · 成员分组 · 转移所有者 ⇒ ⇒ ⚠️ **权限码 openapi 查不到** ⇒ ⇒ 实施时先实测，查不到就**不门控**（按「缺一不渲染」口径按钮永不出现 ⇒ 功能等于没有）⇒ ⇒ ⚠️ `member/remove` 是**软删** |
 | 2026-12-16 | **候选清单清空**（人取消候选 1「表格列被挤」· 2「导出 CSV」· 3「GitHub Pages 真部署」）⇒ ⇒ **当前没有待做候选** · v2.1–v2.23 全部收工归档 ⇒ ⭐ **顺手查出两条新的有据候选**（**未开单**）：**A** ⚠️ `antd-cli.yml` / `react-doctor.yml` 的 push 触发写的是 **`master`** ⇒ ⇒ **本仓无 `master` 分支** ⇒ ⇒ 推 main 时不触发（两条检查**都有价值**，只是条件过时）· **B** ❌ `emoji-helper.yml` 只在 **release** 时跑 ⇒ ⇒ 本仓 **0 个 release** ⇒ ⇒ **永不触发** |
 | 2026-12-16 | **v2.26 开单**（人拍板「批」；起因：「整个目录非常混乱」）：milestone #46 + **4 条 issue** —— #393（**目录结构梳理** · 修 `AGENTS.md` 两处过时 + **重写** `docs/directory-structure.md`）· #394（**notes 按里程碑归并** · 分 5 子目录 + `INDEX.md` + 修链接）· #395（⭐ **删 AI 残留** · `pages/chatbot` + `backend/prisma-legacy`）· #396（**删模板演示页 + 过时归档 + scripts 聚合**）⇒ **盘点查出的关键事实**：ⓐ **v2.0 删 AI 时漏了 `chatbot` 与 `backend/prisma-legacy`**（备份在 tag/branch）ⓑ **三处文档与实况不符**（「8 locales」实况 2 个 · 「ant-design-pro」已不存在 · 「AI 服务」已删）ⓒ **notes 89 篇里 85 篇可反查 milestone**，但有 **43 个 milestone** ⇒ ⇒ 一 milestone 一目录反而更乱 ⇒ ⇒ 走**路线甲**（按代分 5 子目录 · 原文不改）⇒ **本地垃圾已清**（不进 git ⇒ 零风险）：`dist-dev`108M · `.scratch/`91M · `.superpowers/`6.5M · `.worktrees/` · 根失效软链 ⇒ ⇒ **3.4 G → 3.2 G** ⇒ ⇒ **`dashboard/` 按人拍板保留** |
+| 2026-12-17 | **v2.26 收工**（milestone #46 归档 · #393 #394 #395 #396 全关 · PR #398 `73b639d` + #404 `1a1daa6` + #402 `43cac2e` + #405 `2fde26d`）⇒ **本地垃圾已清**（`dist-dev`108M · `.scratch/`91M · `.superpowers/`6.5M · `.worktrees/` · 根失效软链 ⇒ ⇒ **3.4 G → 3.2 G**）⇒ **#393 目录结构梳理**：`AGENTS.md` 两处过时已修（「8 locales」→2 个 · 「ant-design-pro」已不存在）· `docs/directory-structure.md` 已重写⇒ **#394 notes 归并**：**85/89 篇可反查 milestone** ⇒ ⇒ 分 5 个子目录（`v0`/`v1`/`v2`/`v6`/`_未归档`）+ `INDEX.md` + 链接守卫⇒ **#395 删 AI 残留**：⭐ **v2.0 删 AI 时漏掉的 `pages/chatbot/` + `backend/prisma-legacy/` 终于删了**（备份 ref `ai-legacy-v1.5` 保留）⇒ **#396 模板页+归档+scripts**：删 `form`/`list`/`profile`/`table-list`/`result` 5 个模板页（**-21734 行**）· 删 `docs/archive` + `docs/legacy` · scripts **27 → 22 条**（新增 `e2e:static` 聚合）· ⭐ **`dashboard/` 按人拍板保留**⇒ **PM 独立验收**：**static 23 个脚本全过** · 前端单测 **77 文件 / 688 用例**全过 · **Playwright 真浏览器 210 passed** |
 | 2026-12-11 | **v2.15 收工**（milestone #35 归档 · #331 已关 · PR #333 `eb613b7`）⇒ 删 `components/Footer/`（组件文件 + `components/index.ts` 导出）+ `app.tsx` 与 **`login/index.tsx` 两处**接线 + 注释改写⇒ **实测（删前 → 删后）**：页面内容 **72→810（738）** → **72→884（812）**（**+74px**）· 页脚 **810→884（74px）** → **不存在** · 下方余量 16px → **0（底部紧接内容）** · 页面级溢出 **0 → 0**（**没多出第二条滚动条**）⇒ ⭐ **更正 PM 的一处措辞**：那个「+74px」量的是**视图容器**（`.ant-pro-layout-content > div > div`），**不是**列表里那张 `.ant-pro-card`（后者删前删后都是 **216px**，表格体自己滚）⇒ ⚠️ **过程中一条既有 e2e 变红**（删页脚 ⇒ 页面高 74px ⇒ 表格体 10 行正好填满 490px ⇒ **表格体不再滚** ⇒ 那条守卫测不到东西）⇒ ⇒ 修法是**改测试数据**（第一条加长标题 ⇒ 表格体必溢出）**不是放松断言**⇒ **PM 独立验收**：组件文件已删 ✔ · 无页面再渲染 `<Footer>` ✔ · 前端单测 **78 文件 / 615 用例**全过 · **Playwright 真浏览器 197 passed**（+2） |
 | 2026-12-04 | **v2.8 收工**（milestone #28 归档 · #288 已关 · PR #290 `4b416a8`）⇒ **PM 独立验收**：① `deploy.yml` 已从 `.github/workflows/` 消失（**12 个其它 workflow 完好**）② 新守卫 `deploy-gone.static.cjs` **20 项全过** ③ **⭐ 守卫确实会红**（把 `deploy.yml` 放回 main 上跑 ⇒ 报 3 项失败：「它又回来了」+ cname + all-blocks）④ 必过 5 个 context **全绿**（`build` 来自 coverage CI） |

@@ -3247,3 +3247,37 @@
   | 「开发循环：定时兜底领活（每 90 分钟 · 段 B）」 | `30 1,4,7,10,13,16,19,22 * * *` | 其余小时的**半点** |
   ⇒ 事件触发（「ready 标签即领活」）不变 ⇒ **开工延迟仍是 0**；90 分钟只是**兜底**间隔。
   ⇒ 已同步改：两条 automation 的提示词 + `docs/flow/研发循环.md` §6 + `docs/pm/README.md` §9/§10 + `docs/process.md` §10.2。
+
+### 2026-12-17 · **v2.26 收工**（milestone #46 · issue #393 #394 #395 #396 全关）
+
+- **落了什么**：
+  | # | 结果 | PR |
+  | -- | ---- | -- |
+  | #393 | **目录结构梳理**：`AGENTS.md` 两处过时已修（「**8 locales**」→ 实况 2 个 · 「**Never edit** `ant-design-pro/`」→ 该目录已不存在）· `docs/directory-structure.md` **重写** | #398 `73b639d` |
+  | #394 | **`docs/notes/` 按里程碑归并**：分 **5 个子目录**（`v0`/`v1`/`v2`/`v6`/`_未归档`）+ `INDEX.md` + **链接守卫** | #404 `1a1daa6` |
+  | #395 | ⭐ **删 AI 残留**：`pages/chatbot/` + `backend/prisma-legacy/` ⇒ ⇒ **v2.0 删 AI 时漏掉的两处终于删了** | #402 `43cac2e` |
+  | #396 | **模板页 + 归档 + scripts**：删 `form`/`list`/`profile`/`table-list`/`result` 5 个模板页（**-21734 行**）· 删 `docs/archive` + `docs/legacy` · drafts 42 → **1** · scripts **27 → 22**（新增 `e2e:static`） | #405 `2fde26d` |
+
+- **PM 的独立验收（#396 六项 + 全量测试）**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | ① `dashboard/` **保留**（人拍板） | ✅ **42 个文件还在** |
+  | ② **不许删的都在** | ✅ `exception`(3) · `user/register`(2) · `account`(23) · `Welcome` · `Admin` · `module_pm`(8) · `module_system`(21) |
+  | ③ 5 个模板页真删了 | ✅ 全部 **0 文件** |
+  | ④ **未开单的草稿没被误删** | ✅ 42 篇里 18 篇「头部无 issue 号」的**全是已开单的**（v2.1/v2.13/v2.14/v2.15/v2.16/v2.20/v1.6/v0.9…）⇒ ⇒ **无误删**（我原来那条判据写得不严谨，这次逐篇核过） |
+  | ⑤ scripts 聚合 + CI 同步 | ✅ `e2e:static` 存在 · `.github/workflows/ci.yml` 已改成 `npm run e2e:static` |
+  | ⑥ 路由 / 菜单清干净 | ✅ `routes.ts` 与 `locales/*/menu.ts` 里已无模板页路径 |
+  | ⭐ **白名单是不是绕过守卫** | ✅ **不是** —— 只是**一行注释**说明「已删除 + 指向 git 历史」；⇒ ⇒ `readme-ai-service.static.cjs` **未被改动** |
+  | static 脚本 | ✅ **23 个全过** |
+  | 前端单测 | ✅ **77 文件 / 688 用例**全过（删了 2 个模板页的测试文件） |
+  | **Playwright 真浏览器** | ✅ **210 passed** |
+
+- **⭐ 一条协作教训（重要）**：**两个 actor 同时做同一条 issue ⇒ ⇒ 出了两个 PR**
+  | 现象 | 处置 |
+  | ---- | ---- |
+  | #396 派给了 dsh 子会话（分支 `agent/pm-dev-396`）⇒ ⇒ **同时** orca 那边也在做（分支 `wenanguo/feat/396-remove-template-pages`）⇒ ⇒ ⇒ 两个 PR（#400 / #405） | ⇒ ⇒ PM 先**对比两份进度**：#405 **已 rebase 到 main、已解冲突、交接文档已补提交号** ⇒ ⇒ #400 是**未 rebase 的重复品** ⇒ ⇒ **关 #400，合 #405** |
+  | ⚠️ 子会话的 PR 被**关掉但没合并**（`mergedAt=null`）⇒ ⇒ issue 还 OPEN | ⭐ 判据：`gh pr view --json closed,mergedAt` ⇒ ⇒ **`mergedAt=null` 就是没合并** ⇒ ⇒ 别被「PR 关了」骗了 |
+  | ⚠️ 子会话的工作区目录**残留**（git 不认 ⇒ ⇒ 报「not a git repository」） | ⇒ ⇒ `git worktree list` 里没有 ⇒ ⇒ 是残留目录 ⇒ ⇒ 派活器 `--worktree` 会直接失败 |
+  ⇒ ⇒ **教训**：⚠️ **收结果前先 `gh pr view --json state,mergedAt,headRefName`** ⇒ ⇒ 确认「**合并了**」而不是「**关掉了**」；⚠️ 还要 `git ls-remote --heads` 看**有没有别的分支也在做同一条** |
+
+- **⭐ #395 的高风险裁决（来自 PR #402 的过程）**：`backend/prisma-legacy/` 属**「数据模型」**高风险类 ⇒ ⇒ 命中但**不等于不能合** ⇒ ⇒ 确认人是**需求人员（PM）** ⇒ ⇒ PM 核完六条事实后放行 ⇒ ⇒ 详见 [#406](https://github.com/wenanguo/ai-admin-com/pull/406) 的记录 |
