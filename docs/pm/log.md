@@ -3281,3 +3281,46 @@
   ⇒ ⇒ **教训**：⚠️ **收结果前先 `gh pr view --json state,mergedAt,headRefName`** ⇒ ⇒ 确认「**合并了**」而不是「**关掉了**」；⚠️ 还要 `git ls-remote --heads` 看**有没有别的分支也在做同一条** |
 
 - **⭐ #395 的高风险裁决（来自 PR #402 的过程）**：`backend/prisma-legacy/` 属**「数据模型」**高风险类 ⇒ ⇒ 命中但**不等于不能合** ⇒ ⇒ 确认人是**需求人员（PM）** ⇒ ⇒ PM 核完六条事实后放行 ⇒ ⇒ 详见 [#406](https://github.com/wenanguo/ai-admin-com/pull/406) 的记录 |
+
+### 2026-12-17 · **v2.27 开单**（milestone #47 · issue #411）
+
+- **起因**：人 2026-12-17 问「**现在整个目录非常混乱**」之后的延续 —— 具体是「**dsh 目录现在还有什么用途？**」⇒ ⇒ PM 实查 ⇒ ⇒ 人选**丙**
+- **开单**：
+  | # | 需求 | 规模 | 风险 |
+  | -- | ---- | ---- | ---- |
+  | #411 | **把 dsh 运行时搬出本仓**（删整个 `dsh/` · 改全局安装 · 修两处守卫 · 补凭据落位） | 中 | **高** |
+  - milestone **#47 `v2.27 · dsh 运行时搬出本仓`**（due 2026-12-19）· 标签 `agent-task` + `ready`
+
+- **⭐ 盘点结论：`dsh/` 的用途分两类（实查）**：
+  | 类别 | 内容 | 判定 |
+  | ---- | ---- | ---- |
+  | ⭐ **A 硬用途** | ① **派活器的 dsh 运行时**：`DISPATCH_DSH_BIN` 默认 = `dsh/node_modules/@deepseek-ai/dsh/lib/bin.js` ② **CI 真 pnpm 端到端验收** | **活着** ⇒ ⇒ 必须保留能力（只是换地方）|
+  | ⚠️ **B 软用途** | `README.md` · `bootstrap.mjs` · `chat.mjs` · `doctor.mjs` · `Dockerfile` · `docs/minimax.md` · `scripts/lib/*` · `.env.example` | **AI 线已在 v2.0 整体删除** ⇒ ⇒ **已无第二个消费者** ⇒ ⇒ 只被文档引用 |
+  ⇒ ⇒ ⭐ **好消息**：`resolveDshBin()` **已支持 `DISPATCH_DSH_BIN` 优先** + **已有第二级候选**（仓根 `node_modules`）⇒ ⇒ **换运行时的代码改动很小**
+- **拍板（人 2026-12-17）**：
+  | 拍板点 | 选择 | 理由 |
+  | ------ | ---- | ---- |
+  | 运行时来源 | ⭐ **甲：全局安装** | 符合 `AGENTS.md`「依赖各装各的」· 不污染根 lock |
+  | 乙（根 `package.json` 加依赖）| 不选 | 根 `npm ci` 变重（dsh 带 pi-ai 等）· 破坏「根目录没有 node_modules」口径 |
+  | 丙（仓外目录 + 环境变量）| 不选 | **不可移植** |
+  | 凭据落位 | ⭐ **顺带补文档** | 见下 |
+- ⭐ **顺手查出的「现存问题」（⚠️ 不是本单造成的）**：
+  | 查证 | 结果 |
+  | ------ | ---- |
+  | 仓根 `.env` | ⚠️ **不存在** |
+  | 环境变量 `DISPATCH_API_KEY` | ⚠️ **没有** |
+  | profile / plugin 配置里的 key | 没有（`apiKeyEnv: 'DISPATCH_API_KEY'` ⇒ ⇒ **dsh 运行时自己去读环境变量**）|
+  ⇒ ⇒ ⇒ ⚠️ **派活器现在很可能已经派不出活了**（除非调用方在自己 shell 里设了 key）
+  ⇒ ⇒ ⇒ 本单**顺带补「凭据落位」文档**：key 只落**仓根 `.env`**（已 gitignore）· ⭐ **真值不许进任何被跟踪的文件**（issue / PR 正文 / 日志 / 技能）
+- ✅ **`dsh/.env` 里只有模板注释、没有真凭据** ⇒ ⇒ ⇒ **删掉整个目录不丢密钥**
+- **要改的地方（路径全部实查过）**：
+  | # | 位置 | 改什么 |
+  | -- | ---- | ---- |
+  | ① | `scripts/agent/lib/dsh-dispatch.cjs` | `resolveDshBin()`：删 `dsh/node_modules` 候选、加**全局候选**（`npm root -g`）· 更新注释 |
+  | ② | `dsh/` | `git rm -r`（13 个跟踪文件）⇒ ⇒ 磁盘回收 **~1.4 G** |
+  | ③ | `scripts/e2e/dispatch-dsh.static.cjs` | `MANIFESTS` 去掉 `dsh/package.json` |
+  | ③ | `scripts/e2e/node-version.static.cjs` | `dockerfiles` 去掉 `dsh/Dockerfile` |
+  | ③ | `scripts/e2e/dsh-profile-real-pnpm.cjs` | ✅ **不用改**（自己装 `@deepseek-ai/dsh-*` ⇒ 不依赖 `dsh/`）|
+  | ④ | `AGENTS.md` · `README.md` · `docs/directory-structure.md` · `docs/flow/研发循环.md` | 现状描述对齐（**历史 note 不动**）|
+- ⚠️ **本单是高风险单**（**派活链路的命脉**）⇒ ⇒ **验收标准 1 = 真跑一次派活**（唯一硬判据）
+  ⇒ ⇒ ⭐ 且**不许**把「找不到 dsh」改成「静默跳过派活」⇒ ⇒ 要**友好报错**并说清怎么装
