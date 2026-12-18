@@ -299,6 +299,105 @@ describe('GanttChart 颜色:不造字典,颜色在 css 里', () => {
   });
 });
 
+/**
+ * **关掉 dhtmlx 自带的「任务编辑器」**（issue #422）。
+ *
+ * dhtmlx 社区版的默认 config 里 `lightbox` / `drag_lightbox` /
+ * `details_on_dblclick` 都是「开的」⇒ 双击条形会弹出带「保存 / 取消 /
+ * 删除」的编辑框 ⇒ 我们从没用过它 ⇒ 必须**从 config 上关掉**
+ * （不许用 CSS 隐藏：DOM 还在、键盘可达）。
+ */
+describe('GanttChart 关掉 dhtmlx 自带编辑器（issue #422）', () => {
+  it('config 关掉自带编辑器：双击不弹、lightbox 区段为空', async () => {
+    const { container } = await render(<GanttChart data={ROWS} />);
+    const inst = getInstance(container);
+
+    expect(inst.config.details_on_dblclick).toBe(false);
+    expect(inst.config.drag_lightbox).toBe(false);
+    expect(inst.config.lightbox?.sections ?? []).toEqual([]);
+  });
+
+  it('抖动（日期没变）的拖拽结束 ⇒ 不触发 onTaskDragEnd（零写回）', async () => {    const onTaskDragEnd = vi.fn();
+    const { container } = await render(
+      <GanttChart data={ROWS} onTaskDragEnd={onTaskDragEnd} />,
+    );
+    const inst = getInstance(container);
+
+    // 按下 → 抖一下（**日期没变**）→ 松手
+    inst.callEvent('onBeforeTaskDrag', ['t-10', 'move', new Event('drag')]);
+    inst.callEvent('onAfterTaskDrag', ['t-10', 'move', new Event('drag')]);
+
+    expect(onTaskDragEnd).not.toHaveBeenCalled();
+  });
+
+  /**
+   * **抖动点击 ⇒ 拖拽被取消**（issue #422）。
+   *
+   * ⚠️ dhtmlx 的拖拽起手条件是「按住超过 50ms **或** 移动超过 20px」
+   *    ⇒ 「按下 → 按住一会儿 → 抖 3px」**也会起一次拖拽**
+   *    ⇒ 而 dhtmlx 是按天取整的（`round_dnd_dates`）⇒ 抖一下就能挪一天
+   *    ⇒ 一次本该是「查看」的点击变成了改数据。
+   *
+   * ⇒ 这一条钉的是：**松手时把这次改动取消掉** ⇒ 条形的日期回到原样，
+   *    而且**不触发写回**。
+   */
+  it('按下后按住 60ms 再抖 3px ⇒ 改动被取消,条形的日期不动,也不写回', async () => {
+    const onTaskDragEnd = vi.fn();
+    const onTaskBarClick = vi.fn();
+    const { container } = await render(
+      <GanttChart
+        data={ROWS}
+        onTaskDragEnd={onTaskDragEnd}
+        onTaskBarClick={onTaskBarClick}
+      />,
+    );
+    const inst = getInstance(container);
+    const bar = container.querySelector(
+      '.gantt_task_line[data-task-id="t-10"]',
+    ) as HTMLElement | null;
+    if (!bar) throw new Error('拿不到任务条');
+    const before = inst.getTask('t-10').start_date;
+
+    const rect = bar.getBoundingClientRect();
+    const x = rect.left + 10;
+    const y = rect.top + 5;
+    bar.dispatchEvent(
+      new MouseEvent('mousedown', {
+        bubbles: true,
+        clientX: x,
+        clientY: y,
+        button: 0,
+      }),
+    );
+    // 按住 60ms(dhtmlx 的「按住超过 50ms」分支)
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    bar.dispatchEvent(
+      new MouseEvent('mousemove', {
+        bubbles: true,
+        clientX: x + 3,
+        clientY: y,
+        button: 0,
+      }),
+    );
+    // 松手(dhtmlx 的 mouseup 挂在 document.body 上)
+    document.body.dispatchEvent(
+      new MouseEvent('mouseup', {
+        bubbles: true,
+        clientX: x + 3,
+        clientY: y,
+        button: 0,
+      }),
+    );
+
+    // 抖动 ⇒ 这次改动被取消 ⇒ 日期一动不动
+    expect(inst.getTask('t-10').start_date).toEqual(before);
+    // 而且**不许**有写回
+    expect(onTaskDragEnd).not.toHaveBeenCalled();
+    // 这一下仍然是「点」⇒ 报给页面（开我们的只读抽屉）
+    expect(onTaskBarClick).toHaveBeenCalledWith('t-10');
+  });
+});
+
 describe('GanttChart 拖拽与回滚', () => {
   it('拖拽结束 ⇒ onTaskDragEnd 收到行 id 与新旧日期', async () => {
     const onTaskDragEnd = vi.fn();

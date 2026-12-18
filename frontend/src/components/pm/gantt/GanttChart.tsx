@@ -229,6 +229,38 @@ const DEFAULT_HEIGHT = 520;
  */
 const BAR_SELECTOR = '.gantt_task_line[data-task-id]';
 
+/**
+ * **抖动阈值(px)**（issue #422）—— 指针按下到松开的位移不到这么多 ⇒ 算「点」。
+ *
+ * ⚠️ dhtmlx 的拖拽起手条件是「按住超过 50ms **或** 移动超过 20px」
+ *    ⇒ 人手最自然的点击姿势（按下 → 抖一下 → 松手）**也会起一次拖拽**
+ *    ⇒ 而 dhtmlx 是按**天**取整的（`round_dnd_dates`）⇒ 抖 1px 就能把
+ *    任务挪一天 ⇒ 一次本该是「查看」的点击变成了改数据。
+ *
+ * ⇒ 本单把「抖动」判为「点」：**取消这次改动**（条形回原位、不写回）。
+ * ⇒ 真拖拽（真的挪 ≥ 一个格子，≥ 40px）**不受影响**。
+ */
+const DRAG_JITTER_PX = 8;
+
+/**
+ * 这次交互是「抖动」吗（issue #422）。
+ *
+ * @param press 按下时记下的位置（没有 ⇒ 不判）
+ * @param rowId 正在拖的行（与按下的行不是同一条 ⇒ 不判）
+ * @param release 松开时的位置（没有 ⇒ 不判）
+ */
+function isJitterPress(
+  press: { rowId: string; clientX: number; clientY: number } | null,
+  rowId: string,
+  release: { clientX: number; clientY: number } | null,
+): boolean {
+  if (!press || !release) return false;
+  if (!press.rowId || press.rowId !== rowId) return false;
+  const dx = Math.abs(release.clientX - press.clientX);
+  const dy = Math.abs(release.clientY - press.clientY);
+  return Math.max(dx, dy) < DRAG_JITTER_PX;
+}
+
 /** HTML 转义 —— dhtmlx 的模板不转义,动态文本必须自己转 */
 function escapeHtml(value: string): string {
   return value
@@ -424,7 +456,20 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
     const barPressRef = useRef<{
       rowId: string;
       snapshot: DragSnapshot | undefined;
+      /** 按下时的指针位置(判「抖动」用,issue #422) */
+      clientX: number;
+      clientY: number;
     } | null>(null);
+    /**
+     * **松开时的指针位置**(判「抖动」用,issue #422)。
+     *
+     * ⚠️ 必须**比 dhtmlx 的 mouseup 处理更早**拿到位置
+     *    (dhtmlx 的 mouseup 监听挂在 `document.body` 的**冒泡**阶段)
+     *    ⇒ 我们的监听挂在 `document` 的**捕获**阶段 ⇒ 先到。
+     */
+    const releaseRef = useRef<{ clientX: number; clientY: number } | null>(
+      null,
+    );
     const readOnlyRef = useRef(readOnly);
     const onDragEndRef = useRef(onTaskDragEnd);
     /** 当前网格(左表格)总宽(px)—— 分隔条的位置与 dhtmlx 的 grid_width */
@@ -536,6 +581,22 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
       inst.config.drag_links = false;
       inst.config.show_links = false;
 
+      /**
+       * **关掉 dhtmlx 自带的「任务编辑器」**（issue #422）。
+       *
+       * ⚠️ dhtmlx 社区版的默认 config 里这仨都是「开的」:
+       *    `lightbox`（自带编辑器的区段:描述 / 时间 / 类型 / 截止日期）
+       *    `drag_lightbox` / `details_on_dblclick` ⇒
+       *    **双击条形就会弹出带「保存 / 取消 / 删除」的编辑框**
+       *    （我们从来不用它 ⇒ 我们有自己的只读详情抽屉 `TaskDetailDrawer`）。
+       *
+       * ⇒ 三个开关都在**config 上**关掉（不许用 CSS 隐藏 `.gantt_cal_light`:
+       *    DOM 还在、键盘可达、还可能被拖动）。
+       */
+      inst.config.details_on_dblclick = false;
+      inst.config.drag_lightbox = false;
+      inst.config.lightbox = { sections: [] };
+
       // 缩放是**扩展**(不是 config):要在 init 之前把级别准备好
       inst.ext.zoom.init({ levels: ZOOM_LEVELS });
 
@@ -577,6 +638,18 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
       box.addEventListener('mousedown', handleBarMouseDown, true);
       box.addEventListener('click', handleBarClick, true);
 
+      // 松开时的指针位置(判「抖动」用,issue #422)
+      // ⚠️ 挂在 document 的**捕获**阶段 ⇒ 比 dhtmlx 的 mouseup
+      //    (document.body 的冒泡阶段)先拿到位置
+      const handleRelease = (event: Event) => {
+        const mouse = event as MouseEvent;
+        releaseRef.current = {
+          clientX: mouse.clientX,
+          clientY: mouse.clientY,
+        };
+      };
+      document.addEventListener('mouseup', handleRelease, true);
+
       // 拖动前:把旧日期存下来,回滚时用(调用方不用知道旧日期)
       inst.attachEvent('onBeforeTaskDrag', (id) => {
         const rowId = String(id);
@@ -593,6 +666,41 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
         });
         return true;
       });
+      /**
+       * **抖动点击 ⇒ 取消这次改动**（issue #422）。
+       *
+       * ⚠️ **为什么在这里拦（而不是在拖拽起手时拦）**：
+       *    dhtmlx 的拖拽起手条件是「按住超过 50ms **或** 移动超过 20px」
+       *    ⇒ 「真拖拽」与「抖动」在**起手那一刻**长得一样（第一步都只移动几像素）
+       *    ⇒ 起手时判不了 ⇒ 只能等**松手**时看**总位移**。
+       *
+       * ⚠️ **为什么能取消**：dhtmlx 在落定前会问 `onBeforeTaskChanged`
+       *    ⇒ 返回 false ⇒ dhtmlx **把条形恢复原样**、**不触发**
+       *    `onAfterTaskDrag` ⇒ 于是既不改数据、也不写回。
+       *
+       * ⚠️ 快照的 `after` 照样要写（与「拖动前」相同）⇒ 单击判定靠它
+       *    把这一下认成「点」⇒ **我们的只读抽屉照常打开**。
+       */
+      inst.attachEvent('onBeforeTaskChanged', (id, mode) => {
+        const rowId = String(id);
+        if (!isJitterPress(barPressRef.current, rowId, releaseRef.current)) {
+          return true;
+        }
+        const snapshot = dragSnapshotsRef.current.get(rowId);
+        if (snapshot) snapshot.after = { ...snapshot.before };
+        /**
+         * **这一下就是「点」** ⇒ 报给页面（开我们的只读抽屉）。
+         *
+         * ⚠️ **为什么要自己报**：条形在拖拽过程中被 dhtmlx 挪了一下
+         *    ⇒ 浏览器看到「按下」与「松开」的目标不一致 ⇒ **不派发 click**
+         *    ⇒ 靠 click 事件开抽屉就开不成了 ⇒ 这里补一刀。
+         *
+         * ⚠️ 只在 **move**（拖条形改期）时补：拖的是「改时长」的手柄时
+         *    不该顺带开抽屉。
+         */
+        if (mode === 'move') onBarClickRef.current?.(rowId);
+        return false;
+      });
       // 拖动后:把新日期报给页面
       inst.attachEvent('onAfterTaskDrag', (id) => {
         const rowId = String(id);
@@ -603,12 +711,34 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
         };
         const snapshot = dragSnapshotsRef.current.get(rowId);
         if (snapshot) snapshot.after = change;
+        /**
+         * **抖动点击 ⇒ 零写回**（issue #422）。
+         *
+         * dhtmlx 把「按下 → 抖一下 → 松手」（人手最自然的点击姿势）也走一遍
+         * 拖拽流程 ⇒ `onAfterTaskDrag` 会触发 ⇒ 但**日期没变** ⇒
+         * 那只是一次「查看」⇒ **不许**发写回请求
+         * （一次本该是「查看」的点击不该变成改数据）。
+         *
+         * ⚠️ 快照的 `after` 照样要写:单击判定靠它区分「拖走了」与「只是抖了一下」
+         *    （`before` 与 `after` 相同 ⇒ 算「点」⇒ 开我们的抽屉）。
+         */
+        if (snapshot && sameChange(snapshot.before, change)) return;
         onDragEndRef.current?.(rowId, change);
       });
       // 每次重绘后重算今天线的位置(缩放/改尺寸都会重绘)
       inst.attachEvent('onGanttRender', () => {
         syncTodayLine();
       });
+
+      /**
+       * **自带编辑器：最后一道闸**（issue #422）。
+       *
+       * config 里的三个开关已经把「双击 / 拖动」两条路关掉了；
+       * 但 dhtmlx 还有键盘入口（选中任务后 `ctrl+enter`）也会 `showLightbox`
+       * ⇒ 这里再挂一个「一律不许开」的闸 ⇒ 页面上**任何时候**都不会出现
+       * 带「保存 / 取消 / 删除」的编辑框。
+       */
+      inst.attachEvent('onBeforeLightbox', () => false);
 
       inst.ext.zoom.setLevel('week');
 
@@ -620,6 +750,7 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
         box.removeEventListener('click', handleActionClick, true);
         box.removeEventListener('mousedown', handleBarMouseDown, true);
         box.removeEventListener('click', handleBarClick, true);
+        document.removeEventListener('mouseup', handleRelease, true);
         // dhtmlx 销毁后可能还留着骨架,清干净免得下一个图表被顶掉
         box.innerHTML = '';
       };
@@ -856,9 +987,12 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
         BAR_SELECTOR,
       ) as HTMLElement | null;
       const rowId = target?.getAttribute('data-task-id') ?? '';
+      const mouse = event as MouseEvent;
       barPressRef.current = {
         rowId,
         snapshot: dragSnapshotsRef.current.get(rowId),
+        clientX: mouse.clientX,
+        clientY: mouse.clientY,
       };
     }, []);
 
