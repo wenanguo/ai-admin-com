@@ -245,6 +245,7 @@
 
 - **2026-12-18** · [甘特操作入口与列表视图统一（issue #417）](v2/2026-12-18-甘特操作入口与列表统一.md) · issue #417 · PR #420 —— 甘特左表格的操作列补上「详情」入口（与列表同名同序：详情 / 编辑 / 删除 · 同一个 `TaskDetailDrawer`）· 按钮观感改成 **antd 链接按钮**（主色文字 / 无边框 / hover 浅色底 / 危险项错误色 · 颜色全部来自 token 变量）· 删除二次确认的**文案与按钮语义**抽成共用常量（列表 `Popconfirm` 与甘特 `modal.confirm` 逐字一致）· 详情抽屉顶部提示改成**视图无关**。
 - **2026-12-18** · [搜索与筛选跨视图共享（issue #418）](v2/2026-12-18-搜索与筛选三视图共享.md) · issue #418 · PR （本单） —— **筛选状态从 `TaskListView` 内部提升到三个视图之上**（`TaskWorkspace` 挂 `SharedTaskFiltersProvider`）⇒ 列表 / 看板 / 甘特**共用同一份**条件（切视图不丢）· 甘特接入**与列表同一个** `TaskToolbar`（搜索框 + 筛选面板）· 甘特的「按项目筛选」下拉**并进**面板的「所属项目」· **过滤只有一处**（共享 hook 绑定好的 `filterTasks`）⇒ 行集合 == 条形集合 · 条件**落在 URL query** ⇒ 刷新后还在。
+- **2026-12-18** · [甘特不许弹 dhtmlx 自带的「任务编辑器」（issue #422）](v2/2026-12-18-甘特不许弹自带编辑器.md) · issue #422 · PR （本单） —— **关掉 dhtmlx 自带的 task editor**（`details_on_dblclick` / `drag_lightbox` 置 false + `lightbox.sections` 清空 + `onBeforeLightbox` 一律堵死）⇒ 甘特页面上**任何时候**都不出现带「保存 / 取消 / 删除」的编辑框 · **抖动点击（按下 → 抖 3px → 松手）零写回**（dhtmlx 起手条件是「按住 > 50ms」+ 按天取整 ⇒ 抖一下就能改数据 ⇒ 在 `onBeforeTaskChanged` 里按总位移取消这次改动）· **拖拽改期照旧**（整对象 PUT 不动）。
 
 ### v6.1.0 · L1 清理与修 bug
 
