@@ -352,10 +352,11 @@ test.describe('搜索与筛选跨视图共享（issue #418）', () => {
     await expect(searchInput(page)).toHaveValue('需求');
 
     // ⚠️ 甘特只画这批（不是全部）
-    expect((await ganttBarTitles(page)).sort()).toEqual([
-      '梳理需求清单',
-      '输出需求规格说明书',
-    ]);
+    //    ⚠️ **用 poll 等**（不是读一次就比）——甘特重画条形要时间
+    //    ⇒ CI 慢的时候「读一次」会读到**旧的一批**（甚至一条都没画）
+    await expect
+      .poll(async () => (await ganttBarTitles(page)).sort())
+      .toEqual(['梳理需求清单', '输出需求规格说明书']);
   });
 
   test('列表里按状态筛 ⇒ 切到甘特，面板里「状态=进行中」还在且甘特只画这批', async ({
@@ -384,11 +385,10 @@ test.describe('搜索与筛选跨视图共享（issue #418）', () => {
     await expect(page.getByTestId('filter-status')).toContainText('进行中');
     await page.keyboard.press('Escape');
 
-    // ⚠️ 甘特只画这批
-    expect((await ganttBarTitles(page)).sort()).toEqual([
-      '搭建脚手架',
-      '梳理需求清单',
-    ]);
+    // ⚠️ 甘特只画这批（⚠️ **用 poll 等**重画完 —— 见上面那条的注释）
+    await expect
+      .poll(async () => (await ganttBarTitles(page)).sort())
+      .toEqual(['搭建脚手架', '梳理需求清单']);
   });
 
   test('甘特工具栏有同款搜索 + 筛选面板，且没有「按项目筛选」下拉', async ({
@@ -433,14 +433,19 @@ test.describe('搜索与筛选跨视图共享（issue #418）', () => {
     await page.locator('.ant-select-item-option', { hasText: '进行中' }).click();
     await page.getByTestId('filter-apply').click();
 
+    // ⚠️ **先等列表筛完**（点完「确定」之后表格要重渲染）
+    //    ⇒ 读一次就比会拿到**旧数据**（CI 慢 ⇒ 必红）
+    await expect
+      .poll(async () => (await listRowTitles(page)).sort())
+      .toEqual(['搭建脚手架', '梳理需求清单']);
     const listTitles = (await listRowTitles(page)).sort();
 
     await viewTab(page, '甘特').click();
     await expect(page.locator('.gantt_container')).toBeVisible();
-    const barTitles = (await ganttBarTitles(page)).sort();
-
-    // ⚠️ **两个集合相同**（验收标准第 4 条）
-    expect(barTitles).toEqual(listTitles);
+    // ⚠️ **同样用 poll 等**甘特把条形画完
+    await expect
+      .poll(async () => (await ganttBarTitles(page)).sort())
+      .toEqual(listTitles);
   });
 
   test('甘特 → 列表 → 看板来回切，筛选条件始终保留', async ({ page }) => {
