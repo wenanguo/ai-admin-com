@@ -3466,3 +3466,31 @@
   - 验收：单击 / 双击 / **抖动点击（零写回）** / 真拖拽（写回不退化）四条各有 e2e 断言
   - 依赖 **#417**（已合）· 排在 **#418** 之后
 - **本轮顺带确认**（#417 的验收）：#417 已合（PR #420 · squash `7057b53`）⇒ 甘特左表格操作列已有「详情 / 编辑 / 删除」三按钮 · 按钮观感已与列表一致 · 删除确认文案已抽成共用常量（`components/CrudTable/deleteConfirmText.ts`）⇒ 需求人看到「修改的框」**不是 #417 引入的**，是 dhtmlx 默认行为一直都在（#417 只是让「详情」按钮更好找，把注意力引到了那里）
+
+### 2026-12-18 · **v2.28 收工**（milestone #48 · issue #417 #418 #422 全关）
+
+- **落了什么**：
+  | # | 结果 | PR |
+  | -- | ---- | -- |
+  | #417 | **甘特的详情 / 编辑 / 删除入口与列表统一**：操作列补「详情」按钮（同名同序：**详情 / 编辑 / 删除** · 与列表同）· 三个按钮改成 antd 链接按钮观感（颜色走 token）· 删除二次确认**文案与按钮语义**抽成共用常量 `components/CrudTable/deleteConfirmText.ts`（列表 `Popconfirm` 与甘特 `modal.confirm` 逐字一致）· 抽屉提示改成**视图无关**（「数据来自当前视图快照」/「所在视图（列表 / 看板 / 甘特）」） | #420 `7057b53` |
+  | #418 | **搜索与筛选跨视图共享**：状态提升到三视图之上（`TaskWorkspace` 挂 `SharedTaskFiltersProvider` · Provider 常驻 ⇒ 切视图不丢条件）· 甘特接入**同一个** `TaskToolbar`（**「按项目筛选」下拉删掉** · 并进面板「所属项目」）· 看板也接上同款工具栏 · 过滤**只有一处**（三视图共用同一份 `filterTasks` + 同一份数据集）· 条件落在 **URL query**（只写已生效条件 · 保留 `view`）⇒ 刷新后仍在 | #424 `a8d870b` |
+  | #422 | **甘特不再弹 dhtmlx 自带的「任务编辑器」**：config 三个开关全关（`details_on_dblclick=false` · `drag_lightbox=false` · `lightbox.sections=[]`）+ `onBeforeLightbox` 一律堵死（连键盘入口也不出）· **不用 CSS 隐藏** · **单击条形 = 看只读详情抽屉**（改任务只从操作列「编辑」进）· ⭐ **抖动点击零写回** · 真拖拽改期不退化 | #426 `ab3f5c9` |
+
+- **PM 的独立验收**（本地实跑，2026-12-18）：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | 三条 issue 的合并事实 | ✅ #417 → PR #420 `7057b53` · #418 → PR #424 `a8d870b` · #422 → PR #426 `ab3f5c9`（**三条都是 squash 合入 main** · `gh pr list --state merged` 逐条核过） |
+  | static 守卫（`node scripts/e2e/static-all.cjs`） | ✅ **26 个脚本全过**（含本轮新增的 `gantt-actions` · `gantt-lightbox` · `task-shared-filters`） |
+  | 前端单测（`cd frontend && npm run test`） | ✅ **79 文件 / 720 用例**全过 |
+  | **Playwright 真浏览器**（`pm-task-gantt.spec.ts` + `task-shared-filters.spec.ts` + `pm-task-gantt-lightbox.spec.ts`） | ✅ **31 passed**（甘特 18 · 共享筛选 7 · 自带编辑器 6） |
+
+- ⭐ **一条值得记住的根因（#422，开发侧查出来的）**：dhtmlx 的拖拽**起手**条件是「**按住超过 50ms 或移动超过 20px**」⇒ ⇒ 人手点击的按压时长本来就超过 50ms ⇒ ⇒ **任何一次带抖动的点击都会起一次拖拽**；而 dhtmlx 按**天**取整（`round_dnd_dates: true`）⇒ ⇒ 抖 1px 就能把任务挪一天 ⇒ ⇒ 一次本该「查看」的点击变成**改数据**（触发整对象 PUT）。
+  ⇒ ⇒ 处置不是「在拖拽起手时拦」（真拖拽与抖动在起手那一刻长得一样，拦了会把真拖拽也拦掉）⇒ ⇒ 而是**在 dhtmlx 落定前**（`onBeforeTaskChanged`）按「按下 → 松开的**总位移** < 8px ⇒ 抖动」把这次改动**取消** ⇒ 条形回原位、零写回；再由 `onAfterTaskDrag` 加「日期没变 ⇒ 不写回」兜底。
+
+- ⭐ **一条 PM 早前的判断被实测更正了**（记在这里备查）：开 v2.28 时 PM 实查写过「**双击条形也不会弹 dhtmlx 自带编辑器（社区版无此能力）**」⇒ ⇒ **那条是错的** ⇒ ⇒ 2026-12-18 人反馈的「单击会弹修改框」经复现**恰恰就是它**（`.gantt_cal_light` = 1）⇒ ⇒ **社区版也有 lightbox**，默认 config `drag_lightbox:true` + `details_on_dblclick:true` ⇒ ⇒ 教训：**「社区版没有某能力」这类判断不能靠推测，要用真浏览器点一次**（PM 已把该更正写进 issue #422 的复现记录）。
+
+- **本单明确没做的**：
+  | 项 | 为什么 |
+  | -- | ---- |
+  | **戊 · 甘特左表格列数（16 → 6）** | 人拍板**不做** —— 甘特左表格窄是**设计使然**（左侧要给时间轴留位置） |
+  | **丙的「形态」统一**（甘特 `modal.confirm` vs 列表 `Popconfirm`） | dhtmlx 网格单元格只能出 HTML 字符串 ⇒ 放不进 React `Popconfirm` ⇒ 按拍板**只统一文案与按钮语义** |
