@@ -12,7 +12,6 @@ import type { ProjectOption } from '@/components/pm/useProjectNames';
 import { useProjectNames } from '@/components/pm/useProjectNames';
 import type { TaskOut } from '@/services/api/pm/task';
 import { updateTask } from '@/services/api/pm/task';
-
 /**
  * 甘特视图的数据层:取数 → 映射成甘特行 → 拖拽写回。
  *
@@ -27,6 +26,15 @@ import { updateTask } from '@/services/api/pm/task';
  * 3. **写回只管成败**:拖拽后整对象 PUT(后端没有 PATCH);失败返回 false,
  *    错误提示由请求层统一弹。**回滚不在这里做** —— 调用方拿 false 就去
  *    `chartRef.current?.revertTask(rowId)`(hook 不知道甘特图长什么样)。
+ *
+ * ## 筛选（issue #418）
+ *
+ * ⚠️ **过滤只有一份** ⇒ `filter` 由调用方（`TaskGantt`）传入
+ *    —— 那是**共享 hook 绑定好的**那个 `filterTasks`
+ *    ⇒ 甘特画出来的条形集合 == 列表里看到的行集合。
+ *
+ * ⚠️ 写回（`applyDateChange`）用的是**完整数据集**里的那一行
+ *    （筛选只影响「画什么」，不影响「改什么」）。
  */
 
 /** useGanttTasks 的返回值 */
@@ -37,6 +45,14 @@ export interface UseGanttTasksResult {
   loading: boolean;
   /** 后端一共多少个任务 */
   total: number;
+  /**
+   * **本次取回的条数**（数据集层的事实，**不受筛选影响**）。
+   *
+   * ⚠️ 截断提示里的「本次取回 N 条」说的是**取数**这件事
+   *    ⇒ 筛选只是「在这 N 条里挑哪些画出来」⇒ 它必须是**取数口径**，
+   *    不能是筛选后的条数（否则提示会说「取回 3 条」而实际取回了 100 条）。
+   */
+  fetched: number;
   /**
    * 后端总数大于**本次取回的条数** ⇒ 甘特只看到了一部分。
    *
@@ -90,15 +106,15 @@ export function rowIdToTaskId(rowId: string): number | null {
  * 甘特视图的数据。
  *
  * @param options.projectId 数据集的**范围**（限定到某个项目 ⇒ 后端请求带 project_id）
- * @param options.filterProjectId 在**已加载的数据集**里再收窄（甘特页面上的项目下拉）
- *   ⚠️ 不再改后端请求 ⇒ 改下拉不用重新取数 ⇒ 切视图也不用重新取数
+ * @param options.filter **共享的那一份过滤**（issue #418）
+ *   ⚠️ 不传 = 不过滤（单测与独立使用时的默认）
  */
 export function useGanttTasks(options?: {
   projectId?: number;
-  filterProjectId?: number;
+  filter?: (tasks: TaskOut[]) => TaskOut[];
 }): UseGanttTasksResult {
   const projectId = options?.projectId;
-  const filterProjectId = options?.filterProjectId;
+  const filter = options?.filter;
 
   // 项目名/里程碑名:侧载(useProjectNames),不自己发请求
   const {
@@ -115,13 +131,11 @@ export function useGanttTasks(options?: {
   const { tasks, total, loading, truncated, reload, patchTask } =
     useTaskDataset({ projectId });
 
-  // ⚠️ **本地按项目收窄**：下拉选的项目只在这份数据里筛（不再改后端请求）
+  // ⚠️ **本地过滤**（issue #418）：用的是**共享的那一份** `filterTasks`
+  //    （同一份已生效条件）⇒ 甘特画出来的条形集合 == 列表里看到的行集合。
   const visibleTasks = useMemo(
-    () =>
-      filterProjectId == null
-        ? tasks
-        : tasks.filter((task) => task.project_id === filterProjectId),
-    [filterProjectId, tasks],
+    () => (filter ? filter(tasks) : tasks),
+    [filter, tasks],
   );
 
   // 行数据:任务 + 侧载名字 ⇒ 甘特行
@@ -175,6 +189,8 @@ export function useGanttTasks(options?: {
     mapping,
     loading,
     total,
+    // ⚠️ **本次取回的条数**（取数口径 ⇒ 不受筛选影响）
+    fetched: tasks.length,
     // 后端给的总数超过本次取回的条数 ⇒ 只看到了一部分(分页口径)。
     // ⚠️ 不能拿 mapping.taskCount 比:taskCount 只数**画进了甘特**的任务,
     // 「缺日期被排除」的任务会让它偏小 ⇒ 明明一页取完了却报截断,

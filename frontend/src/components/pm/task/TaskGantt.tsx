@@ -8,7 +8,6 @@ import {
   Empty,
   Popover,
   Segmented,
-  Select,
   Spin,
   Typography,
 } from 'antd';
@@ -33,6 +32,7 @@ import {
 import type { TaskDateChange } from '@/components/pm/gantt/payload';
 import { TaskDetailDrawer } from '@/components/pm/task/TaskDetailDrawer';
 import TaskModalForm from '@/components/pm/task/TaskModalForm';
+import { TaskToolbar } from '@/components/pm/task/TaskToolbar';
 import { useDictOptions } from '@/components/pm/useDictOptions';
 import type {
   TaskCreateParams,
@@ -44,6 +44,8 @@ import type { TaskView } from './TaskViewSwitcher';
 import { TaskViewSwitcher } from './TaskViewSwitcher';
 import { useContentHeight } from './useContentHeight';
 import { rowIdToTaskId, useGanttTasks } from './useGanttTasks';
+import { useSharedTaskFilters } from './useSharedTaskFilters';
+import { useTaskToolbarProps } from './useTaskToolbarProps';
 
 /**
  * 任务甘特 —— **视图**（不是页面了）。
@@ -153,17 +155,15 @@ export function TaskGantt({
   const access = useAccess();
   /** 二次确认弹窗(用 App 的实例,主题才跟着) */
   const { modal } = App.useApp();
+
   /*
-    按项目筛选 —— 现在是**在已加载的数据集里本地筛**。
-    ⚠️ 数据集的范围由 `projectId`（工作台传进来）决定；下拉只是在
-    这份数据里再收窄 ⇒ 不用改后端请求 ⇒ 切视图也不用重新取数。
+    **共享的筛选状态**（issue #418）。
+
+    ⚠️ 与列表 / 看板**共用同一份**条件 ⇒ 切视图条件不丢
+    ⇒ 甘特画出来的条形集合 == 列表里看到的行集合。
   */
-  const [filterProjectId, setFilterProjectId] = useState<number | undefined>(
-    projectId,
-  );
-  useEffect(() => {
-    setFilterProjectId(projectId);
-  }, [projectId]);
+  const { filters, filterTasks } = useSharedTaskFilters();
+
   /** 缩放级别(「日/周/月」 */
   const [zoom, setZoom] = useState<ZoomLevel>('week');
 
@@ -172,6 +172,7 @@ export function TaskGantt({
     loading,
     total,
     truncated,
+    fetched,
     applyDateChange,
     reload,
     tasks,
@@ -179,7 +180,7 @@ export function TaskGantt({
     optionsLoading,
     projectNames,
     milestoneNames,
-  } = useGanttTasks({ projectId, filterProjectId });
+  } = useGanttTasks({ projectId, filter: filterTasks });
 
   /** 甘特图的命令式句柄(回滚 / 缩放 / 滚动) */
   const chartRef = useRef<GanttChartHandle | null>(null);
@@ -211,6 +212,22 @@ export function TaskGantt({
   // 状态/优先级的显示文案:查字典(线上码 → 中文);查不到就回退线上码
   const { options: statusOptions } = useDictOptions('module_pm_task_status');
   const { options: priorityOptions } = useDictOptions('module_pm_priority');
+  const { options: typeOptions } = useDictOptions('module_pm_task_type');
+
+  /**
+   * **同款工具栏**（issue #418）：搜索框 + 筛选面板 ——
+   * 与列表**同一个** `TaskToolbar` 组件 + **同一份**筛选状态。
+   *
+   * ⚠️ 甘特原来的「按项目筛选」下拉**没了** ⇒ 能力并进筛选面板的「所属项目」
+   *    （不许两处都留 —— 验收标准第 5 条）。
+   */
+  const toolbarProps = useTaskToolbarProps({
+    filters,
+    statusOptions,
+    priorityOptions,
+    typeOptions,
+    projectOptions,
+  });
 
   const labels = useMemo(
     () => ({
@@ -379,8 +396,11 @@ export function TaskGantt({
     [crud, findTaskByRowId, modal],
   );
 
-  /** 本次取回的任务条数(画进甘特的 + 因缺日期被排除的) */
-  const fetched = mapping.taskCount + mapping.excludedCount;
+  /*
+    **本次取回的任务条数**（取数口径 ⇒ **不受筛选影响**）——
+    ⚠️ 截断提示说的是「取数」这件事 ⇒ 必须是**取回的条数**，
+    不能是筛选后的条数（否则会写「本次取回 2 条」而实际取回了 100 条）。
+  */
   /** 有没有可排期的任务(画进甘特的任务条数 > 0) */
   const hasChart = mapping.taskCount > 0;
 
@@ -451,16 +471,16 @@ export function TaskGantt({
           description="往左拖分隔条可以把左表格收窄、时间轴放宽;拖到最左时时间轴能占满整宽。"
         />
       ) : null}
-      {/* 工具栏:项目筛选 + 缩放 + 今天/适应 + 新增 */}
+      {/* 工具栏:搜索 + 筛选（同款面板） + 缩放 + 今天/适应 + 新增 */}
       <div className="flex flex-wrap items-center gap-3">
-        <Select
-          allowClear
-          className="w-60"
-          placeholder="按项目筛选"
-          value={filterProjectId}
-          options={projectOptions}
-          onChange={(value) => setFilterProjectId(value ?? undefined)}
-        />
+        {/*
+          ⚠️ **同款搜索 + 筛选面板**（issue #418）——
+          与列表**同一个** `TaskToolbar` 组件、**同一份**筛选状态。
+
+          ⚠️ 原来的「按项目筛选」下拉**删掉了** ⇒ 能力并进筛选面板的「所属项目」
+          ⇒ 不许两处都留（验收标准第 5 条）。
+        */}
+        <TaskToolbar {...toolbarProps} />
         <Segmented<ZoomLevel>
           disabled={!hasChart}
           value={zoom}

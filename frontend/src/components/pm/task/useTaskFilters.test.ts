@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderHook } from 'vitest-browser-react';
 import { useTaskFilters } from './useTaskFilters';
 
@@ -92,6 +92,103 @@ describe('useTaskFilters', () => {
     });
 
     expect(result.current.params).toEqual({ title: 'x', assignee_id: 7 });
+  });
+
+  /**
+   * **初始值**（issue #418）：条件从 URL 解析出来 ⇒ 首次挂载就是「已生效」。
+   *
+   * ⚠️ 草稿也要跟着初始化 ⇒ 打开筛选面板时看到的**就是当前生效的条件**
+   *    （否则面板里是空的、而表格已经在筛 ⇒ 用户以为没生效）。
+   */
+  it('initial：初始的关键词与条件直接生效（草稿也一起）', async () => {
+    const { result } = await renderHook(() =>
+      useTaskFilters({
+        initial: {
+          keyword: '需求',
+          applied: { status_code: 'in_progress', project_id: 7 },
+        },
+      }),
+    );
+
+    expect(result.current.keyword).toBe('需求');
+    expect(result.current.params.title).toBe('需求');
+    expect(result.current.applied).toEqual({
+      status_code: 'in_progress',
+      project_id: 7,
+    });
+    expect(result.current.draft).toEqual({
+      status_code: 'in_progress',
+      project_id: 7,
+    });
+  });
+
+  /**
+   * **已生效条件变化时回调**（issue #418）⇒ 工作台据此把条件写回 URL。
+   *
+   * ⚠️ 只回调**已生效**的（草稿不回调）⇒ URL 上不写还没点「确定」的条件。
+   */
+  it('onAppliedChange：条件生效后回调（草稿变化不回调）', async () => {
+    const onAppliedChange = vi.fn();
+    const { result, act } = await renderHook(() =>
+      useTaskFilters({ onAppliedChange }),
+    );
+
+    await act(async () => {
+      result.current.setDraft({ status_code: 'doing' });
+    });
+    // 草稿变了 ⇒ **不**回调
+    expect(onAppliedChange).not.toHaveBeenCalled();
+
+    await act(async () => {
+      result.current.apply();
+    });
+    expect(onAppliedChange).toHaveBeenCalledTimes(1);
+    expect(onAppliedChange).toHaveBeenCalledWith({
+      keyword: '',
+      applied: { status_code: 'doing' },
+    });
+  });
+
+  it('onAppliedChange：查询关键词后回调带上新的关键词', async () => {
+    const onAppliedChange = vi.fn();
+    const { result, act } = await renderHook(() =>
+      useTaskFilters({ onAppliedChange }),
+    );
+
+    await act(async () => {
+      result.current.setKeyword('部署');
+    });
+    await act(async () => {
+      result.current.query();
+    });
+
+    expect(onAppliedChange).toHaveBeenCalledTimes(1);
+    expect(onAppliedChange).toHaveBeenCalledWith({
+      keyword: '部署',
+      applied: {},
+    });
+  });
+
+  it('onAppliedChange：重置后回调带空条件', async () => {
+    const onAppliedChange = vi.fn();
+    const { result, act } = await renderHook(() =>
+      useTaskFilters({ onAppliedChange }),
+    );
+
+    await act(async () => {
+      result.current.setDraft({ status_code: 'doing' });
+    });
+    await act(async () => {
+      result.current.apply();
+    });
+    await act(async () => {
+      result.current.reset();
+    });
+
+    expect(onAppliedChange).toHaveBeenLastCalledWith({
+      keyword: '',
+      applied: {},
+    });
   });
 
   it('查询不动筛选条件', async () => {

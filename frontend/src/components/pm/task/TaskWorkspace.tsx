@@ -1,9 +1,16 @@
 import { useSearchParams } from '@umijs/max';
 import type React from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { TaskBoard } from './TaskBoard';
 import { TaskGantt } from './TaskGantt';
 import { TaskListView } from './TaskListView';
+import {
+  parseTaskFilterParams,
+  writeTaskFilterParams,
+} from './taskFilterParams';
+import type { TaskFilterValues } from './useTaskFilters';
 import type { TaskView } from './TaskViewSwitcher';
+import { SharedTaskFiltersProvider } from './useSharedTaskFilters';
 
 /**
  * **任务工作台** —— 列表 / 看板 / 甘特三种展现形式，一个页面。
@@ -78,11 +85,52 @@ export function TaskWorkspace({
   const [searchParams, setSearchParams] = useSearchParams();
   const view = parseTaskView(searchParams.get('view'));
 
+  /*
+    **筛选条件的初始值（issue #418）** —— 从 URL 上解析。
+
+    ⚠️ **只在首次挂载解析一次**（`useState` 的惰性初始化）：
+    视图切换会改 URL ⇒ 每次都重新解析 ⇒ 用户刚改的条件会被冲掉。
+  */
+  const [initialFilters] = useState(() =>
+    parseTaskFilterParams(searchParams),
+  );
+
+  /**
+   * URL 上的参数**最新值**（写回筛选条件时要用）。
+   *
+   * ⚠️ 用 ref ⇒ 回调里拿到的永远是**当前**的 URL
+   *    （否则「切了视图再改条件」会把 `view` 参数抹掉）。
+   */
+  const searchParamsRef = useRef(searchParams);
+  searchParamsRef.current = searchParams;
+
+  /**
+   * **已生效**的筛选条件变了 ⇒ 写回 URL（issue #418）。
+   *
+   * ⚠️ **保留别的参数**（`view` 等）⇒ 切视图不把筛选条件弄丢。
+   * ⚠️ **只写已生效条件**（草稿不写）⇒ URL 上永远只有「真的在筛」的东西。
+   * ⚠️ `replace` ⇒ 不往浏览器历史里塞一堆垃圾。
+   */
+  const onAppliedFiltersChange = useCallback(
+    (next: { keyword: string; applied: TaskFilterValues }) => {
+      const params = new URLSearchParams(searchParamsRef.current);
+      writeTaskFilterParams(params, {
+        keyword: next.keyword,
+        applied: next.applied,
+      });
+      setSearchParams(params, { replace: true });
+    },
+    [setSearchParams],
+  );
+
   /** 切视图：只改 URL，不动数据 ⇒ 不会触发任何请求 */
   const changeView = (next: TaskView) => {
-    const params = new URLSearchParams(searchParams);
+    // ⚠️ 用 ref 里的**最新** URL（不是这一轮渲染闭包里的那份）
+    //    ⇒ 「刚改完筛选条件就切视图」也不会把条件弄丢。
+    const params = new URLSearchParams(searchParamsRef.current);
     params.set('view', String(next));
     // ⚠️ `replace`：切视图不该往浏览器历史里塞一堆垃圾
+    // ⚠️ **保留其它参数**（筛选条件在 URL 上 ⇒ 切视图时天然跟着走）
     setSearchParams(params, { replace: true });
   };
 
@@ -99,30 +147,40 @@ export function TaskWorkspace({
         切换器挪进了**各个视图**（列表 = 工具栏行末尾；看板/甘特 = 卡片标题行右侧）
         ⇒ 三个视图都能切 ⇒ 切过去**回得来**。
       */}
-      {view === 'list' ? (
-        <TaskListView
-          projectId={projectId}
-          view={view}
-          onViewChange={changeView}
-          embedded={embedded}
-        />
-      ) : null}
-      {view === 'board' ? (
-        <TaskBoard
-          projectId={projectId}
-          view={view}
-          onViewChange={changeView}
-          embedded={embedded}
-        />
-      ) : null}
-      {view === 'gantt' ? (
-        <TaskGantt
-          projectId={projectId}
-          view={view}
-          onViewChange={changeView}
-          embedded={embedded}
-        />
-      ) : null}
+      {/*
+        ⚠️ **筛选状态在这里提升到三个视图之上**（issue #418）：
+        Provider **常驻**（切视图只换里面的子树 ⇒ 不卸载）⇒ 条件不丢；
+        而它**只管条件**（不碰数据集）⇒ 不会多发请求。
+      */}
+      <SharedTaskFiltersProvider
+        initial={initialFilters}
+        onAppliedChange={onAppliedFiltersChange}
+      >
+        {view === 'list' ? (
+          <TaskListView
+            projectId={projectId}
+            view={view}
+            onViewChange={changeView}
+            embedded={embedded}
+          />
+        ) : null}
+        {view === 'board' ? (
+          <TaskBoard
+            projectId={projectId}
+            view={view}
+            onViewChange={changeView}
+            embedded={embedded}
+          />
+        ) : null}
+        {view === 'gantt' ? (
+          <TaskGantt
+            projectId={projectId}
+            view={view}
+            onViewChange={changeView}
+            embedded={embedded}
+          />
+        ) : null}
+      </SharedTaskFiltersProvider>
     </div>
   );
 }

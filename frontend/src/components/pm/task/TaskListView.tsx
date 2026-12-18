@@ -48,7 +48,6 @@ import type {
   TaskUpdateParams,
 } from '@/services/api/pm/task';
 import { createTask, deleteTasks, updateTask } from '@/services/api/pm/task';
-import { filterTasks } from './filterTasks';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import TaskModalForm from './TaskModalForm';
 import { TaskToolbar } from './TaskToolbar';
@@ -57,7 +56,8 @@ import { TaskViewSwitcher } from './TaskViewSwitcher';
 import { useContentHeight } from './useContentHeight';
 import { useTableBodyHeight } from './useTableBodyHeight';
 import { useTaskDataset } from './useTaskDataset';
-import { useTaskFilters } from './useTaskFilters';
+import { useSharedTaskFilters } from './useSharedTaskFilters';
+import { useTaskToolbarProps } from './useTaskToolbarProps';
 
 /** 任务列表界面的 props。 */
 export interface TaskListViewProps {
@@ -114,10 +114,15 @@ export function TaskListView({
 
   /*
     **搜索与筛选的状态**（工具栏上的搜索框 + 筛选面板）。
+
+    ⚠️ **共享状态**（issue #418）：条件住在**三个视图之上**
+    （`TaskWorkspace` 的 Provider）⇒ 列表 / 看板 / 甘特共用同一份
+    ⇒ 切视图条件不丢、刷新后还在（落在 URL 上）。
+
     ⚠️ 关键词与筛选条件各有「草稿 / 已生效」两段：
     点「查询」/ 回车才应用关键词，点「确定」才应用筛选条件 ⇒ 见 ./useTaskFilters。
   */
-  const filters = useTaskFilters();
+  const { filters, filterTasks } = useSharedTaskFilters();
 
   /*
     **共享任务数据集** —— 与看板/甘特用的是同一份数据。
@@ -145,6 +150,15 @@ export function TaskListView({
    */
   const datasetRef = useRef(dataset);
   datasetRef.current = dataset;
+
+  /**
+   * **共享的那份过滤**的最新值（给异步回调用）。
+   *
+   * ⚠️ 同上：`requestLocal` 是 async 回调 ⇒ 闭包里的 `filterTasks`
+   *    可能是上一轮条件 ⇒ 用 ref 保证用的是**调用那一刻**的条件。
+   */
+  const filterTasksRef = useRef(filterTasks);
+  filterTasksRef.current = filterTasks;
 
   /**
    * 等数据集到位（issue #9）。
@@ -230,9 +244,27 @@ export function TaskListView({
   );
 
   /**
+   * **工具栏的 props**（issue #418）—— 与看板 / 甘特**同一份**接线。
+   *
+   * ⚠️ 走**同一个** helper ⇒ 三个视图的工具栏接法逐字一致
+   * ⇒ 不会出现「甘特接错了字段」这种只有真人才发现的问题。
+   */
+  const toolbarProps = useTaskToolbarProps({
+    filters,
+    statusOptions,
+    priorityOptions,
+    typeOptions,
+    projectOptions,
+  });
+
+  /**
    * 列表的取数：**在本地做**（过滤 + 分页）。
    *
    * ⚠️ 筛选语义照后端（LIKE / eq 的区别）—— 见 ./filterTasks。
+   *
+   * ⚠️ **过滤只发生在这一处**（issue #418 验收标准第 4 条）：
+   * `filterTasks` 是**共享 hook 绑定好的那个函数**（同一份已生效条件）
+   * ⇒ 列表看到的行集合 == 甘特画出来的条形集合 == 看板上的卡片集合。
    */
   const requestLocal = useCallback(
     async (params: {
@@ -242,8 +274,9 @@ export function TaskListView({
     }) => {
       // ⚠️ **等数据集到位**（issue #9）：见 `waitForDataset` 的注释。
       await waitForDataset();
-      const { current, pageSize, ...filters } = params;
-      const filtered = filterTasks(datasetRef.current.tasks, filters);
+      const { current, pageSize } = params;
+      // ⚠️ **共享的那一份过滤**（条件来自共享状态，不是本地 state）
+      const filtered = filterTasksRef.current(datasetRef.current.tasks);
       const size = pageSize ?? 10;
       const start = ((current ?? 1) - 1) * size;
       return {
@@ -428,21 +461,7 @@ export function TaskListView({
 
             搜索框 + 「查询」+ 「筛选」都收在这里（见 ./TaskToolbar）。
           */
-          <TaskToolbar
-            key="toolbar"
-            keyword={filters.keyword}
-            onKeywordChange={filters.setKeyword}
-            onQuery={filters.query}
-            onClearKeyword={filters.clearKeyword}
-            draft={filters.draft}
-            onDraftChange={filters.setDraft}
-            onApplyFilters={filters.apply}
-            onResetFilters={filters.reset}
-            statusValueEnum={statusValueEnum}
-            priorityValueEnum={priorityValueEnum}
-            typeValueEnum={typeValueEnum}
-            projectOptions={projectOptions}
-          />,
+          <TaskToolbar key="toolbar" {...toolbarProps} />,
           <Button
             key="create"
             type="primary"

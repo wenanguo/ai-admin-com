@@ -403,7 +403,6 @@ console.log('⑥ 边界护栏：列定义与已上线的两个列表一个字节
     const guards = [
       FILES.columns,
       FILES.taskPopover,
-      FILES.taskFilters,
       FILES.projectPopover,
       FILES.projectFilters,
     ];
@@ -419,6 +418,50 @@ console.log('⑥ 边界护栏：列定义与已上线的两个列表一个字节
         '这个文件被改了 ⇒ 超出本单范围',
       );
     }
+
+    /*
+      ⚠️ **issue #418 把「任务列表的筛选 hook」从逐字护栏里拿掉了**：
+      那一单要让**列表 / 看板 / 甘特共用同一份筛选状态** ⇒ `useTaskFilters`
+      必然要长出「初始条件」与「已生效条件变化回调」两个**可选参数**
+      ⇒ 逐字比基线就必然假红。
+
+      ⇒ 护栏换成**语义级**的（下面那几条）：**两段状态**（草稿 / 已生效）
+        与 `params` 的口径一个字不许变 ⇒ 筛选语义不许被顺带改掉。
+      ⇒ 「筛选语义真正由谁决定」由 `filterTasks.ts` 的逐字护栏把守
+        （见 `task-list-toolbar.static.cjs` 与 `task-shared-filters.static.cjs`）。
+    */
+    const taskFilters = read(FILES.taskFilters);
+    check(
+      'useTaskFilters：仍是「草稿 / 已生效」两段（draft ≠ applied）',
+      /draft/.test(taskFilters) && /applied/.test(taskFilters),
+      '两段状态不见了',
+    );
+    check(
+      'useTaskFilters：params = 已生效的条件 + 已生效的关键词',
+      /params\s*=\s*useMemo/.test(taskFilters) &&
+        taskFilters.includes('...applied') &&
+        taskFilters.includes('title: appliedKeyword'),
+      'params 的口径变了',
+    );
+    check(
+      'useTaskFilters：关键词要点「查询」才生效（query 才 setAppliedKeyword）',
+      /const query = useCallback/.test(taskFilters) &&
+        /setAppliedKeyword\(keyword\)/.test(taskFilters),
+      '关键词的生效时机变了',
+    );
+    check(
+      'useTaskFilters：筛选条件要点「确定」才生效（apply 才 setApplied）',
+      /const apply = useCallback/.test(taskFilters) &&
+        /setApplied\(draft\)/.test(taskFilters),
+      '筛选条件的生效时机变了',
+    );
+    check(
+      'useTaskFilters：重置同时清草稿与已生效（立即生效）',
+      /const reset = useCallback/.test(taskFilters) &&
+        taskFilters.includes('setDraft(EMPTY)') &&
+        taskFilters.includes('setApplied(EMPTY)'),
+      '重置的语义变了',
+    );
   }
 }
 

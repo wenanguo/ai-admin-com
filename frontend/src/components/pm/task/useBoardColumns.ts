@@ -141,8 +141,16 @@ function toUpdatePayload(
  */
 export function useBoardColumns(options?: {
   projectId?: number;
+  /**
+   * **共享的那一份过滤**（issue #418）。
+   *
+   * ⚠️ 不传 = 不过滤（单测与独立使用时的默认）。
+   * ⚠️ 传了就用**它** ⇒ 看板上的卡片集合 == 列表里看到的行集合。
+   */
+  filter?: (tasks: TaskOut[]) => TaskOut[];
 }): BoardColumns {
   const projectId = options?.projectId;
+  const filter = options?.filter;
   /*
     **共享任务数据集** —— 与列表是同一份数据。
     ⇒ 切到看板不用重新取数；看板拖完状态，列表里立刻能看到变化。
@@ -157,15 +165,24 @@ export function useBoardColumns(options?: {
     [statusOptions],
   );
 
+  // ⚠️ **本地过滤**（issue #418）：用的是**共享的那一份** `filterTasks`
+  //    （同一份已生效条件）⇒ 看板上的卡片集合 == 列表里看到的行集合。
+  const visibleTasks = useMemo(
+    () => (filter ? filter(tasks) : tasks),
+    [filter, tasks],
+  );
+
   const columns = useMemo<BoardColumn[]>(
     () =>
       BOARD_COLUMNS.map((column) => ({
         status: column.status,
         title: statusLabels.get(column.status) ?? column.title,
         // 不在六列里的任务(已取消)不进看板
-        tasks: tasks.filter((task) => task.status_code === column.status),
+        tasks: visibleTasks.filter(
+          (task) => task.status_code === column.status,
+        ),
       })),
-    [tasks, statusLabels],
+    [visibleTasks, statusLabels],
   );
 
   const moveTask = useCallback(
