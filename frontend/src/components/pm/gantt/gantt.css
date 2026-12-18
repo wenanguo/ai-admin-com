@@ -111,7 +111,6 @@
  * ------------------------------------------------------------------ */
 .pm-gantt-root .pm-gantt-action {
   padding: 0 4px;
-  margin-right: 4px;
   /* ⚠️ **无边框**(antd 的 link 按钮也没有可见边框) */
   border: none;
   border-radius: var(--pm-gantt-radius);
@@ -121,6 +120,19 @@
   font-size: 14px;
   line-height: 22px;
   cursor: pointer;
+}
+
+/*
+  ⚠️ **间距只加在按钮之间**（`+` 相邻兄弟）——
+  最后一个按钮**不许**带右间距：
+  ⇒ 三个按钮的总宽正好落在单元格里
+  ⇒ 单元格（`.gantt_tree_content` 是 `overflow: hidden` + `text-overflow: ellipsis`）
+     **不会**把最后一个按钮裁掉
+  ⇒ 裁掉的按钮在 Chromium 的 `elementsFromPoint` 里**整个消失**
+     ⇒ 连 Playwright 的点击命中检查都过不了。
+*/
+.pm-gantt-root .pm-gantt-action + .pm-gantt-action {
+  margin-left: 4px;
 }
 
 .pm-gantt-root .pm-gantt-action:hover {
