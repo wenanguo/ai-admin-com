@@ -166,8 +166,7 @@ test.describe('甘特不许弹 dhtmlx 自带编辑器（issue #422）', () => {
     await expectNoDhtmlxLightbox(page);
   });
 
-  test('真拖拽改期 ⇒ 仍然正常写回（整对象 PUT）+ 条形停在新位置', async ({
-    page,
+  test('真拖拽改期 ⇒ 仍然正常写回（整对象 PUT）+ 条形停在新位置', async ({    page,
   }) => {
     const updates = trackUpdateRequests(page);
     await setupGanttPage(page);
@@ -193,5 +192,28 @@ test.describe('甘特不许弹 dhtmlx 自带编辑器（issue #422）', () => {
 
     // 拖拽也不许弹自带编辑器
     await expectNoDhtmlxLightbox(page);
+  });
+
+  /**
+   * **`readonly` 与「我们的抽屉权限」两条路径互不影响**（issue #422 的范围要求）。
+   *
+   * - 没有 `…:update` ⇒ dhtmlx 的 `config.readonly` ⇒ 条形**不可拖**；
+   * - 有 `…:query` ⇒ 单击条形**照常**开我们的只读抽屉；
+   * - 两条路径各管各的 ⇒ 只读角色也**看不到** dhtmlx 自带的编辑器。
+   */
+  test('只读角色（没有 update 权限）⇒ 单击仍开只读抽屉,也没有自带编辑器', async ({
+    page,
+  }) => {
+    const updates = trackUpdateRequests(page);
+    await setupGanttPage(page, { canUpdate: false });
+
+    await ganttBar(page, 31).click();
+
+    const drawer = page.getByTestId('task-detail-drawer');
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText('梳理需求清单');
+
+    await expectNoDhtmlxLightbox(page);
+    expect(updates).toHaveLength(0);
   });
 });
