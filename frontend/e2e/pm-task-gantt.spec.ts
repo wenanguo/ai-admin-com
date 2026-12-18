@@ -775,6 +775,19 @@ test.describe('甘特操作列（issue #417）', () => {
     });
   }
 
+  /**
+   * 把 `rgb(...)` / `rgba(...)` 归一化成「r,g,b」三个通道。
+   *
+   * ⚠️ **为什么要归一化**：同一个 token（`colorPrimaryBg`）在两边的
+   *    computed style 里可能一边带 alpha 一边不带
+   *    （甘特那边是 CSS 变量直出，列表那边被 antd 展平过）
+   *    ⇒ 比 RGB 通道才是「同一个颜色」的准确口径。
+   */
+  function rgbChannels(color: string): string {
+    const nums = (color.match(/[\d.]+/g) ?? []).map(Number);
+    return nums.slice(0, 3).join(',');
+  }
+
   test('操作列有「详情 / 编辑 / 删除」三个按钮（顺序与列表一致）', async ({
     page,
   }) => {
@@ -798,7 +811,8 @@ test.describe('甘特操作列（issue #417）', () => {
     const drawer = page.getByTestId('task-detail-drawer');
     await expect(drawer).toBeVisible();
     // 抽屉标题与内容：与列表视图打开的是**同一个**抽屉
-    await expect(page.getByText('任务详情')).toBeVisible();
+    // ⚠️ 用 class 定位标题（正文里也有「任务详情接口」这几个字 ⇒ 文案定位会歧义）
+    await expect(page.locator('.ant-drawer-title')).toHaveText('任务详情');
     await expect(drawer).toContainText('梳理需求清单');
   });
 
@@ -857,11 +871,13 @@ test.describe('甘特操作列（issue #417）', () => {
     const listDetail = page
       .locator('.ant-table-tbody')
       .first()
-      .getByRole('button', { name: '详情' });
+      .getByRole('button', { name: '详情' })
+      .first();
     const listDelete = page
       .locator('.ant-table-tbody')
       .first()
-      .getByRole('button', { name: '删除' });
+      .getByRole('button', { name: '删除' })
+      .first();
 
     const listDetailStyle = await linkStyles(listDetail);
     // 主色文字：两边**同一个色值**
@@ -874,7 +890,7 @@ test.describe('甘特操作列（issue #417）', () => {
     const listHover = await listDetail.evaluate(
       (element) => window.getComputedStyle(element).backgroundColor,
     );
-    expect(hoverBackground).toBe(listHover);
+    expect(rgbChannels(hoverBackground)).toBe(rgbChannels(listHover));
   });
 
   test('删除的二次确认：标题 / 内容 / 危险按钮「删除」+「取消」', async ({

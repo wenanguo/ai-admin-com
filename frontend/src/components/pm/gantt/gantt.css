@@ -132,7 +132,7 @@
      ⇒ 连 Playwright 的点击命中检查都过不了。
 */
 .pm-gantt-root .pm-gantt-action + .pm-gantt-action {
-  margin-left: 4px;
+  margin-left: 2px;
 }
 
 .pm-gantt-root .pm-gantt-action:hover {
