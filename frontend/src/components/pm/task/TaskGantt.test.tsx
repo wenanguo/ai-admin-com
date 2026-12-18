@@ -32,6 +32,13 @@ const mocks = vi.hoisted(() => ({
   ganttTasks: [] as Record<string, unknown>[],
   /** 画进甘特的任务条数(0 ⇒ 图表根本不挂载) */
   ganttTaskCount: 0,
+  /**
+   * `useGanttTasks` 收到的**参数**（issue #418：甘特把共享的那份过滤传下去）
+   * ⇒ 用例断言「传下去的 filter 是个函数」。
+   */
+  ganttOptions: undefined as
+    | { projectId?: number; filter?: (tasks: unknown[]) => unknown[] }
+    | undefined,
 }));
 
 vi.mock('@umijs/max', () => ({
@@ -40,24 +47,32 @@ vi.mock('@umijs/max', () => ({
 
 /** 甘特的取数与映射：这里只关心「外壳」⇒ 换成固定数据 */
 vi.mock('./useGanttTasks', () => ({
-  useGanttTasks: () => ({
-    mapping: {
-      data: [],
-      taskCount: mocks.ganttTaskCount,
-      excludedCount: 0,
-      excludedTitles: [],
-    },
-    loading: false,
-    total: 0,
-    truncated: false,
-    applyDateChange: vi.fn(async () => true),
-    reload: vi.fn(),
-    tasks: mocks.ganttTasks,
-    projectOptions: [],
-    optionsLoading: false,
-    projectNames: new Map(),
-    milestoneNames: new Map(),
-  }),
+  useGanttTasks: (options?: {
+    projectId?: number;
+    filter?: (tasks: unknown[]) => unknown[];
+  }) => {
+    mocks.ganttOptions = options;
+    return {
+      mapping: {
+        data: [],
+        taskCount: mocks.ganttTaskCount,
+        excludedCount: 0,
+        excludedTitles: [],
+      },
+      loading: false,
+      total: 0,
+      truncated: false,
+      /** 本次取回的条数（取数口径 ⇒ 不受筛选影响） */
+      fetched: 0,
+      applyDateChange: vi.fn(async () => true),
+      reload: vi.fn(),
+      tasks: mocks.ganttTasks,
+      projectOptions: [],
+      optionsLoading: false,
+      projectNames: new Map(),
+      milestoneNames: new Map(),
+    };
+  },
   // 页面也要用它把行 id 反查成任务 id（这里原样透传）
   rowIdToTaskId: (rowId: string) => Number(rowId.replace(/\D/g, '')) || null,
 }));
@@ -484,5 +499,71 @@ describe('任务甘特视图 · 操作列的「详情」按钮（issue #417）',
       '.ant-modal-confirm-btns .ant-btn:not(.ant-btn-primary)',
     );
     expect((cancel?.textContent ?? '').replace(/\s/g, '')).toBe('取消');
+  });
+});
+
+/**
+ * **搜索与筛选跨视图共享**（issue #418）—— 甘特接入**同款**工具栏。
+ *
+ * 钉死三件事：
+ * 1. 甘特工具栏上有**与列表同一个**的搜索框 + 筛选面板
+ *    （同一个 `TaskToolbar` 组件 ⇒ 同样的 testid）；
+ * 2. 甘特**没有**残留的「按项目筛选」下拉
+ *    ⇒ 那个能力并进了筛选面板的「所属项目」（不许两处都留）；
+ * 3. 甘特把**共享的那一份**过滤交给数据 hook
+ *    ⇒ 画出来的条形集合 == 列表里看到的行集合。
+ */
+describe('任务甘特视图 · 跨视图共享的搜索与筛选（issue #418）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  it('工具栏上有同款搜索框 + 筛选面板（与列表同一个组件）', async () => {
+    const { container } = await renderGantt();
+
+    expect(
+      container.querySelector('[data-testid="task-search-input"]'),
+      '甘特工具栏上没有搜索框 ⇒ 甘特里搜不了',
+    ).toBeTruthy();
+    expect(
+      container.querySelector('[data-testid="task-search-button"]'),
+      '甘特工具栏上没有搜索按钮',
+    ).toBeTruthy();
+    expect(
+      container.querySelector('[data-testid="task-filter-button"]'),
+      '甘特工具栏上没有筛选面板 ⇒ 甘特里筛不了',
+    ).toBeTruthy();
+  });
+
+  it('**没有**「按项目筛选」下拉（那个能力并进筛选面板的「所属项目」）', async () => {
+    const { container } = await renderGantt();
+
+    const placeholders = Array.from(
+      container.querySelectorAll('input[placeholder]'),
+    ).map((input) => input.getAttribute('placeholder'));
+    expect(
+      placeholders,
+      '甘特里还留着「按项目筛选」下拉 ⇒ 两处都能按项目筛（验收标准第 5 条）',
+    ).not.toContain('按项目筛选');
+  });
+
+  it('把共享的那份过滤交给数据 hook（过滤只有一处）', async () => {
+    // ⚠️ `useGanttTasks` 被 mock 了 ⇒ 断言「传下去的 filter 是个函数」
+    //    （真过滤的结果由 e2e 的「行集合 == 条形集合」那条钉住）
+    mocks.ganttOptions = undefined;
+    await renderGantt();
+
+    const options = mocks.ganttOptions as
+      | { filter?: (tasks: unknown[]) => unknown[] }
+      | undefined;
+    expect(
+      typeof options?.filter,
+      '甘特没有把共享的过滤交给 useGanttTasks ⇒ 甘特与列表各筛一遍',
+    ).toBe('function');
   });
 });

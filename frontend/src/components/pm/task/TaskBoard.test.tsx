@@ -21,6 +21,13 @@ import { cleanup, render } from 'vitest-browser-react';
 
 const mocks = vi.hoisted(() => ({
   hasPermission: vi.fn<(code: string) => boolean>(),
+  /**
+   * `useBoardColumns` 收到的**参数**（issue #418：看板把共享的那份过滤传下去）
+   * ⇒ 用例断言「传下去的 filter 是个函数」。
+   */
+  boardOptions: undefined as
+    | { projectId?: number; filter?: (tasks: unknown[]) => unknown[] }
+    | undefined,
 }));
 
 vi.mock('@umijs/max', () => ({
@@ -29,31 +36,37 @@ vi.mock('@umijs/max', () => ({
 
 /** 看板的取数与分列：这里只关心「外壳」⇒ 换成固定数据 */
 vi.mock('./useBoardColumns', () => ({
-  useBoardColumns: () => ({
-    columns: [
-      {
-        status: 'todo',
-        title: '待办',
-        tasks: [
-          {
-            id: 31,
-            title: '梳理需求清单',
-            status_code: 'todo',
-            priority_code: 'P1',
-            estimate_hours: 3,
-            due_date: '2026-12-31',
-            assignee_by: { id: 1, name: '张三' },
-          },
-        ],
-      },
-    ],
-    loading: false,
-    total: 1,
-    truncated: false,
-    moveTask: vi.fn(),
-    /** 任务 id → 标题（详情抽屉里显示父任务标题用 · issue #370） */
-    taskTitles: new Map([[31, '梳理需求清单']]),
-  }),
+  useBoardColumns: (options?: {
+    projectId?: number;
+    filter?: (tasks: unknown[]) => unknown[];
+  }) => {
+    mocks.boardOptions = options;
+    return {
+      columns: [
+        {
+          status: 'todo',
+          title: '待办',
+          tasks: [
+            {
+              id: 31,
+              title: '梳理需求清单',
+              status_code: 'todo',
+              priority_code: 'P1',
+              estimate_hours: 3,
+              due_date: '2026-12-31',
+              assignee_by: { id: 1, name: '张三' },
+            },
+          ],
+        },
+      ],
+      loading: false,
+      total: 1,
+      truncated: false,
+      moveTask: vi.fn(),
+      /** 任务 id → 标题（详情抽屉里显示父任务标题用 · issue #370） */
+      taskTitles: new Map([[31, '梳理需求清单']]),
+    };
+  },
 }));
 
 /** 字典（卡片上的优先级标签用）：空壳，不发请求 */
@@ -69,6 +82,8 @@ vi.mock('@/components/pm/useProjectNames', () => ({
   useProjectNames: () => ({
     projectNames: new Map(),
     milestoneNames: new Map(),
+    // 筛选面板的「所属项目」候选（issue #418）
+    projectOptions: [],
   }),
 }));
 
@@ -395,5 +410,51 @@ describe('看板卡片的详情入口（issue #370）', () => {
       detailDrawer(),
       '没权限却弹了抽屉 ⇒ 详情入口没按权限门控',
     ).toBeFalsy();
+  });
+});
+
+/**
+ * **搜索与筛选跨视图共享**（issue #418）—— 看板接上**同款**工具栏。
+ *
+ * 钉死两件事：
+ * 1. 看板工具栏上有**与列表同一个**的搜索框 + 筛选面板；
+ * 2. 看板把**共享的那一份**过滤交给数据 hook
+ *    ⇒ 看板上的卡片集合 == 列表里看到的行集合。
+ */
+describe('任务看板视图 · 跨视图共享的搜索与筛选（issue #418）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+    mocks.boardOptions = undefined;
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  it('工具栏上有同款搜索框 + 筛选面板（与列表同一个组件）', async () => {
+    const { container } = await renderBoard();
+
+    expect(
+      container.querySelector('[data-testid="task-search-input"]'),
+      '看板上没有搜索框 ⇒ 看板里搜不了',
+    ).toBeTruthy();
+    expect(
+      container.querySelector('[data-testid="task-search-button"]'),
+      '看板上没有搜索按钮',
+    ).toBeTruthy();
+    expect(
+      container.querySelector('[data-testid="task-filter-button"]'),
+      '看板上没有筛选面板 ⇒ 看板里筛不了',
+    ).toBeTruthy();
+  });
+
+  it('把共享的那份过滤交给数据 hook（过滤只有一处）', async () => {
+    await renderBoard();
+
+    expect(
+      typeof mocks.boardOptions?.filter,
+      '看板没有把共享的过滤交给 useBoardColumns ⇒ 看板与列表各筛一遍',
+    ).toBe('function');
   });
 });

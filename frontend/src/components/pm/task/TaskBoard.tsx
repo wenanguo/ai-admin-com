@@ -5,13 +5,17 @@ import dayjs from 'dayjs';
 import type React from 'react';
 import { useCallback, useRef, useState } from 'react';
 import { DictTag } from '@/components/pm/DictTag';
+import { useDictOptions } from '@/components/pm/useDictOptions';
 import { useProjectNames } from '@/components/pm/useProjectNames';
 import type { TaskOut } from '@/services/api/pm/task';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
+import { TaskToolbar } from './TaskToolbar';
 import type { TaskView } from './TaskViewSwitcher';
 import { TaskViewSwitcher } from './TaskViewSwitcher';
 import { type BoardStatus, useBoardColumns } from './useBoardColumns';
 import { useContentHeight } from './useContentHeight';
+import { useSharedTaskFilters } from './useSharedTaskFilters';
+import { useTaskToolbarProps } from './useTaskToolbarProps';
 
 /**
  * 任务看板 —— **视图**（不是页面了）。
@@ -242,9 +246,19 @@ export function TaskBoard({
   embedded,
 }: TaskBoardProps): React.ReactElement {
   const access = useAccess();
+
+  /*
+    **共享的筛选状态**（issue #418）。
+
+    ⚠️ 与列表 / 甘特**共用同一份**条件 ⇒ 切视图条件不丢
+    ⇒ 看板上的卡片集合 == 列表里看到的行集合。
+  */
+  const { filters, filterTasks } = useSharedTaskFilters();
+
   const { columns, loading, total, truncated, moveTask, taskTitles } =
     useBoardColumns({
       projectId,
+      filter: filterTasks,
     });
 
   /**
@@ -253,7 +267,25 @@ export function TaskBoard({
    * ⚠️ 与列表视图**同一口径**（那边也是 `useProjectNames`）
    *    ⇒ 同一个抽屉在两个视图里显示的东西**一致**。
    */
-  const { projectNames, milestoneNames } = useProjectNames();
+  const { projectNames, milestoneNames, projectOptions } = useProjectNames();
+
+  /**
+   * **同款工具栏**（issue #418）：搜索框 + 筛选面板 ——
+   * 与列表**同一个** `TaskToolbar` 组件 + **同一份**筛选状态。
+   *
+   * ⚠️ 看板以前**没有**搜索与筛选 ⇒ 现在接上（issue 说「接了更好」），
+   *    三视图观感一致、筛选口径一致。
+   */
+  const { options: statusOptions } = useDictOptions('module_pm_task_status');
+  const { options: priorityOptions } = useDictOptions('module_pm_priority');
+  const { options: typeOptions } = useDictOptions('module_pm_task_type');
+  const toolbarProps = useTaskToolbarProps({
+    filters,
+    statusOptions,
+    priorityOptions,
+    typeOptions,
+    projectOptions,
+  });
 
   /**
    * 看板高度 = 内容区的可用高度（与列表/甘特同一口径）。
@@ -345,6 +377,16 @@ export function TaskBoard({
           description="已取消(cancelled)的任务不进看板 —— 看板上的卡片会比拉到的条数更少。"
         />
       ) : null}
+      {/*
+        ⚠️ **同款搜索 + 筛选面板**（issue #418）——
+        与列表**同一个** `TaskToolbar` 组件、**同一份**筛选状态
+        ⇒ 看板上的卡片集合 == 列表里看到的行集合。
+
+        ⚠️ 放在**载入指示外面** ⇒ 载入期间也能搜（不能“等数据到了才能用搜索”）。
+      */}
+      <div className="flex flex-wrap items-center gap-3">
+        <TaskToolbar {...toolbarProps} />
+      </div>
       {loading ? (
         <div className="flex justify-center py-10">
           <Spin />

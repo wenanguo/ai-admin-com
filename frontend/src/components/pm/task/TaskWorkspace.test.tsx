@@ -28,24 +28,44 @@ vi.mock('@umijs/max', () => ({
 }));
 
 /** 三个视图的壳：把收到的 props 摊在 DOM 上（好断言） */
-vi.mock('./TaskListView', () => ({
-  TaskListView: (props: {
-    view: string;
-    onViewChange: (next: string) => void;
-    embedded?: boolean;
-  }) => {
-    mocks.onViewChange = props.onViewChange;
-    return (
-      <div
-        data-testid="view-list"
-        data-view={props.view}
-        data-embedded={String(props.embedded)}
-      >
-        列表
-      </div>
-    );
-  },
-}));
+vi.mock('./TaskListView', async () => {
+  // ⚠️ **真实取共享筛选状态**（issue #418）——
+  //    这个壳能点「应用条件」⇒ 用例能验「已生效条件变化 ⇒ 写回 URL」。
+  const { useSharedTaskFilters } = await import('./useSharedTaskFilters');
+  return {
+    TaskListView: (props: {
+      view: string;
+      onViewChange: (next: string) => void;
+      embedded?: boolean;
+    }) => {
+      mocks.onViewChange = props.onViewChange;
+      const { filters } = useSharedTaskFilters();
+      return (
+        <div
+          data-testid="view-list"
+          data-view={props.view}
+          data-embedded={String(props.embedded)}
+        >
+          列表
+          <button
+            type="button"
+            data-testid="draft-shared-filter"
+            onClick={() => filters.setDraft({ status_code: 'in_progress' })}
+          >
+            改草稿
+          </button>
+          <button
+            type="button"
+            data-testid="apply-shared-filter"
+            onClick={() => filters.apply()}
+          >
+            应用条件
+          </button>
+        </div>
+      );
+    },
+  };
+});
 
 vi.mock('./TaskBoard', () => ({
   TaskBoard: (props: {
@@ -163,5 +183,53 @@ describe('TaskWorkspace 把「嵌在页签里」传给视图', () => {
     expect(
       getByTestId('view-list').element().getAttribute('data-embedded'),
     ).toBe('undefined');
+  });
+});
+
+/**
+ * **筛选条件落在 URL 上**（issue #418）—— 工作台这一层负责。
+ *
+ * 钉死三件事：
+ * 1. URL 上的筛选参数被解析成**初始条件**（刷新后条件还在）；
+ * 2. **已生效**条件变化 ⇒ 写回 URL；
+ * 3. ⚠️ **写回时保留 `view`**（否则切视图就把筛选条件弄丢了）。
+ */
+describe('TaskWorkspace 把筛选条件落在 URL 上（issue #418）', () => {
+  it('已生效条件变化 ⇒ 写回 URL，且**保留 view 参数**', async () => {
+    const { getByTestId } = await render(<TaskWorkspace />);
+    await expect.element(getByTestId('view-list')).toBeVisible();
+
+    // 点视图壳上的「改草稿」→「应用条件」⇒ 已生效条件变了
+    await getByTestId('draft-shared-filter').click();
+    await getByTestId('apply-shared-filter').click();
+
+    await vi.waitFor(() => {
+      expect(mocks.setSearchParams).toHaveBeenCalled();
+    });
+    const [params, options] = mocks.setSearchParams.mock.calls.at(-1) ?? [];
+    // ⚠️ **view 还在**（验收口径：写回筛选条件不许把视图参数抹掉）
+    expect(params?.get('view')).toBe('list');
+    expect(params?.get('status_code')).toBe('in_progress');
+    // `replace` ⇒ 不往浏览器历史里塞垃圾
+    expect(options).toEqual({ replace: true });
+  });
+
+  it('URL 上的筛选参数被解析成初始条件（刷新后条件还在）', async () => {
+    mocks.searchParams = new URLSearchParams(
+      'view=list&title=需求&status_code=in_progress',
+    );
+
+    const { getByTestId } = await render(<TaskWorkspace />);
+    await expect.element(getByTestId('view-list')).toBeVisible();
+
+    // 点「改草稿」→「应用条件」⇒ 写回的 URL 里**带着**从 URL 解析出来的那个条件
+    // ⇒ 说明初始条件真的进了共享状态（而不是被重置成空）
+    await getByTestId('draft-shared-filter').click();
+    await getByTestId('apply-shared-filter').click();
+    await vi.waitFor(() => {
+      expect(mocks.setSearchParams).toHaveBeenCalled();
+    });
+    const [params] = mocks.setSearchParams.mock.calls.at(-1) ?? [];
+    expect(params?.get('title')).toBe('需求');
   });
 });

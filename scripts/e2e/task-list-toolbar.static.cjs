@@ -166,8 +166,13 @@ console.log('① 任务列表不再用 ProTable 自带的查询表单');
   );
   check(
     'TaskListView：本地切片仍走 filterTasks（筛选语义只有这一份）',
-    /filterTasks\(/.test(list),
-    'requestLocal 里没有 filterTasks(',
+    /filterTasks/.test(list),
+    'requestLocal 里没有 filterTasks',
+  );
+  check(
+    'TaskListView：走的是**共享的那一份** filterTasks（issue #418）',
+    /filterTasksRef\.current\(/.test(list),
+    '没有用共享的 filterTasks ⇒ 列表与甘特各筛一遍',
   );
 }
 
