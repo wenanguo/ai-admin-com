@@ -9,6 +9,7 @@ import {
   useCrudTable,
   useDeleteHandler,
 } from './index';
+import { deleteConfirmContent } from './deleteConfirmText';
 
 /**
  * 共享 CRUD 脚手架的单测。
@@ -100,6 +101,25 @@ const DetailWithoutPermColumn: React.FC<{ record: DemoRecord }> = ({
     deletePerm: DELETE_PERM,
     entityName: '岗位',
     onDetail: () => {},
+  });
+  return <div>{renderColumn(columns[0], record)}</div>;
+};
+
+/**
+ * **带删除内容**的操作列（issue #417）
+ * —— 标题 / 内容 / 按钮语义都来自**共用**的 `deleteConfirmText.ts`
+ * ⇒ 列表（Popconfirm）与甘特（modal.confirm）**逐字一致**。
+ */
+const DeleteContentOptionColumn: React.FC<{ record: DemoRecord }> = ({
+  record,
+}) => {
+  const columns = useCrudColumns<DemoRecord>({
+    onEdit: () => {},
+    onDelete: () => {},
+    editPerm: EDIT_PERM,
+    deletePerm: DELETE_PERM,
+    entityName: '岗位',
+    deleteContent: (row) => deleteConfirmContent(row.name ?? '该岗位'),
   });
   return <div>{renderColumn(columns[0], record)}</div>;
 };
@@ -267,6 +287,38 @@ describe('CrudTable 共享脚手架', () => {
     await expect
       .element(getByRole('button', { name: '详情' }))
       .not.toBeInTheDocument();
+  });
+
+  /**
+   * **删除二次确认的文案与按钮语义**（issue #417 · 丙）
+   * ⇒ 与甘特的 `modal.confirm` **逐字一致**（共用 `deleteConfirmText.ts`）。
+   */
+  it('删除二次确认：标题 / 内容 / 危险按钮「删除」+「取消」', async () => {
+    const { getByRole } = await render(
+      <DeleteContentOptionColumn record={{ id: 1, name: '后端工程师' }} />,
+    );
+
+    await getByRole('button', { name: '删除' }).click();
+
+    await vi.waitFor(() => {
+      const popconfirm = document.querySelector('.ant-popconfirm');
+      expect(popconfirm, '点「删除」没有弹出二次确认').toBeTruthy();
+      // 标题：与列表的老文案逐字一致
+      expect(popconfirm?.textContent).toContain('确认删除该岗位?');
+      // 内容：带这一行的名字
+      expect(popconfirm?.textContent).toContain('后端工程师');
+    });
+
+    // 按钮语义：**危险**的「删除」+「取消」
+    const ok = document.querySelector(
+      '.ant-popconfirm-buttons .ant-btn-primary',
+    );
+    expect((ok?.textContent ?? '').replace(/\s/g, '')).toBe('删除');
+    expect(ok?.className).toContain('ant-btn-dangerous');
+    const cancel = document.querySelector(
+      '.ant-popconfirm-buttons .ant-btn:not(.ant-btn-primary)',
+    );
+    expect((cancel?.textContent ?? '').replace(/\s/g, '')).toBe('取消');
   });
 
   it('onEdit 与 editPerm 必须成对出现(类型层断言,tsc 把关)', () => {    // 真正把关的是 tsc --noEmit:只给一个 ⇒ 编译报错;

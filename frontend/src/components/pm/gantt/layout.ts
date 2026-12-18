@@ -30,8 +30,13 @@ export const COLUMN_SPECS = {
   priority: { width: 72, min: 56, max: 140 },
   /** 起止日期(合并成一列) */
   dates: { width: 112, min: 104, max: 220 },
-  /** 操作列(编辑 / 删除) */
-  actions: { width: 124, min: 116, max: 160 },
+  /**
+   * 操作列(详情 / 编辑 / 删除)
+   *
+   * ⚠️ 三个按钮(issue #417)⇒ 宽度要装得下 ⇒ 比以前宽一点
+   *    (以前只有「编辑 / 删除」两个)。
+   */
+  actions: { width: 148, min: 132, max: 180 },
 } as const;
 
 /** 列名 */
