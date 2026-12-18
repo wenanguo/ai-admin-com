@@ -100,25 +100,45 @@
 }
 
 /* ------------------------------------------------------------------
- * 操作列的按钮(编辑 / 删除)
+ * 操作列的按钮(详情 / 编辑 / 删除)
  *
  * dhtmlx 的列模板只能给 HTML 字符串 ⇒ 按钮是原生 button,
- * 样式在这里用 token 变量补齐,观感与 antd 的 link 按钮一致。
+ * 样式在这里用 token 变量补齐,观感与 antd 的 link 按钮一致
+ * (issue #417:与**列表操作列**同一个口径 ⇒ e2e 用 computed style 钉住)。
+ *
+ * ⚠️ **颜色不写死**:全部来自 antd token(组件注入的 `--pm-gantt-*` 变量)
+ *    ⇒ 亮/暗主题自动跟上。
  * ------------------------------------------------------------------ */
 .pm-gantt-root .pm-gantt-action {
-  padding: 0 6px;
-  margin-right: 4px;
+  padding: 0 4px;
+  /* ⚠️ **无边框**(antd 的 link 按钮也没有可见边框) */
   border: none;
   border-radius: var(--pm-gantt-radius);
   background: transparent;
-  color: var(--pm-gantt-primary);
-  font-size: 12px;
-  line-height: 20px;
+  /* ⚠️ **主色文字**(`colorLink`)—— 与列表操作列同一个色 */
+  color: var(--pm-gantt-link);
+  font-size: 14px;
+  line-height: 22px;
   cursor: pointer;
 }
 
+/*
+  ⚠️ **间距只加在按钮之间**（`+` 相邻兄弟）——
+  最后一个按钮**不许**带右间距：
+  ⇒ 三个按钮的总宽正好落在单元格里
+  ⇒ 单元格（`.gantt_tree_content` 是 `overflow: hidden` + `text-overflow: ellipsis`）
+     **不会**把最后一个按钮裁掉
+  ⇒ 裁掉的按钮在 Chromium 的 `elementsFromPoint` 里**整个消失**
+     ⇒ 连 Playwright 的点击命中检查都过不了。
+*/
+.pm-gantt-root .pm-gantt-action + .pm-gantt-action {
+  margin-left: 2px;
+}
+
 .pm-gantt-root .pm-gantt-action:hover {
-  background: var(--pm-gantt-primary-bg);
+  color: var(--pm-gantt-link-hover);
+  /* ⚠️ **hover 有浅色底**（主色浅底 token）—— 与列表操作列同一个值 */
+  background: var(--pm-gantt-link-hover-bg);
 }
 
 .pm-gantt-root .pm-gantt-action--danger {
@@ -126,6 +146,7 @@
 }
 
 .pm-gantt-root .pm-gantt-action--danger:hover {
+  color: var(--pm-gantt-error-hover);
   background: var(--pm-gantt-error-bg);
 }
 

@@ -216,12 +216,19 @@ async function setupGanttPage(
   page: Page,
   options?: {
     canUpdate?: boolean;
+    canDelete?: boolean;
     taskList?: ReturnType<typeof listEnvelope>;
     ready?: Locator;
   },
 ): Promise<void> {
   const canUpdate = options?.canUpdate ?? true;
-  const buttons = canUpdate ? ganttMenu.buttons : [];
+  const buttons = canUpdate ? [...ganttMenu.buttons] : [];
+  if (options?.canDelete) {
+    buttons.push({
+      title: '删除任务',
+      permission: 'module_pm_project:pm_task:delete',
+    });
+  }
 
   await setupModulePage(page, {
     menus: [{ ...ganttMenu, buttons }],
@@ -724,5 +731,192 @@ test.describe('甘特拖拽写回', () => {
       );
     });
     expect(chartInsideCard).toBe(true);
+  });
+});
+
+/**
+ * **甘特左表格的操作列**（issue #417）—— 与**列表视图**统一。
+ *
+ * 钉死四条：
+ * 1. **详情入口**：任务行上有「详情」按钮（与列表同名同序：详情 / 编辑 / 删除）
+ *    ⇒ 点它打开**同一个** `TaskDetailDrawer`；
+ * 2. **点条形仍能开详情**（issue #375 的行为不许退化）；
+ * 3. **按钮观感与列表操作列一致**（主色文字 / 无边框 / hover 浅色底 /
+ *    危险项错误色）⇒ **用 computed style 跟列表的按钮逐项比**
+ *    （不许只靠肉眼说"像"）；
+ * 4. **删除二次确认**的文案与按钮语义与列表一致。
+ */
+test.describe('甘特操作列（issue #417）', () => {
+  /** 甘特左表格里某个任务行的操作按钮 */
+  function actionButtons(page: Page, title: string): Locator {
+    return page
+      .locator('.gantt_row')
+      .filter({ hasText: title })
+      .locator('.pm-gantt-action');
+  }
+
+  /** 取一个链接按钮的关键 computed style（观感就是这些） */
+  async function linkStyles(
+    button: Locator,
+  ): Promise<{
+    color: string;
+    borderWidth: string;
+    borderStyle: string;
+    background: string;
+  }> {
+    return button.evaluate((element) => {
+      const style = window.getComputedStyle(element);
+      return {
+        color: style.color,
+        borderWidth: style.borderTopWidth,
+        borderStyle: style.borderTopStyle,
+        background: style.backgroundColor,
+      };
+    });
+  }
+
+  /**
+   * 把 `rgb(...)` / `rgba(...)` 归一化成「r,g,b」三个通道。
+   *
+   * ⚠️ **为什么要归一化**：同一个 token（`colorPrimaryBg`）在两边的
+   *    computed style 里可能一边带 alpha 一边不带
+   *    （甘特那边是 CSS 变量直出，列表那边被 antd 展平过）
+   *    ⇒ 比 RGB 通道才是「同一个颜色」的准确口径。
+   */
+  function rgbChannels(color: string): string {
+    const nums = (color.match(/[\d.]+/g) ?? []).map(Number);
+    return nums.slice(0, 3).join(',');
+  }
+
+  test('操作列有「详情 / 编辑 / 删除」三个按钮（顺序与列表一致）', async ({
+    page,
+  }) => {
+    await setupGanttPage(page, { canDelete: true });
+
+    const buttons = actionButtons(page, '梳理需求清单');
+    await expect(buttons).toHaveCount(3);
+    // ⚠️ **同名同序**：详情 / 编辑 / 删除（列表操作列就是这个顺序）
+    await expect(buttons).toHaveText(['详情', '编辑', '删除']);
+  });
+
+  test('点「详情」⇒ 打开**同一个**详情抽屉（与列表同一个组件）', async ({
+    page,
+  }) => {
+    await setupGanttPage(page);
+
+    await actionButtons(page, '梳理需求清单')
+      .filter({ hasText: '详情' })
+      .click();
+
+    const drawer = page.getByTestId('task-detail-drawer');
+    await expect(drawer).toBeVisible();
+    // 抽屉标题与内容：与列表视图打开的是**同一个**抽屉
+    // ⚠️ 用 class 定位标题（正文里也有「任务详情接口」这几个字 ⇒ 文案定位会歧义）
+    await expect(page.locator('.ant-drawer-title')).toHaveText('任务详情');
+    await expect(drawer).toContainText('梳理需求清单');
+  });
+
+  test('点条形仍然能开详情（issue #375 的行为不许退化）', async ({ page }) => {
+    await setupGanttPage(page);
+
+    await ganttBar(page, 31).click();
+
+    const drawer = page.getByTestId('task-detail-drawer');
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText('梳理需求清单');
+  });
+
+  test('按钮观感与列表操作列一致（computed style 逐项比）', async ({
+    page,
+  }) => {
+    await setupGanttPage(page, { canDelete: true });
+
+    const ganttDetail = actionButtons(page, '梳理需求清单').filter({
+      hasText: '详情',
+    });
+    const ganttEdit = actionButtons(page, '梳理需求清单').filter({
+      hasText: '编辑',
+    });
+    const ganttDelete = actionButtons(page, '梳理需求清单').filter({
+      hasText: '删除',
+    });
+
+    // ① **主色文字** + **无边框**
+    const detailStyle = await linkStyles(ganttDetail);
+    expect(detailStyle.borderWidth).toBe('0px');
+    expect(detailStyle.borderStyle).toBe('none');
+    expect(detailStyle.background).toBe('rgba(0, 0, 0, 0)');
+
+    // ② **hover 有浅色底**（不是透明）
+    await ganttDetail.hover();
+    await page.waitForTimeout(150);
+    const hoverBackground = await ganttDetail.evaluate(
+      (element) => window.getComputedStyle(element).backgroundColor,
+    );
+    expect(hoverBackground).not.toBe('rgba(0, 0, 0, 0)');
+    expect(hoverBackground).not.toBe('transparent');
+
+    // ③ **危险项用错误色**（与「详情 / 编辑」不同色）
+    const deleteStyle = await linkStyles(ganttDelete);
+    const editStyle = await linkStyles(ganttEdit);
+    expect(deleteStyle.color).not.toBe(editStyle.color);
+    // 「详情」与「编辑」是同一个主色
+    expect(detailStyle.color).toBe(editStyle.color);
+
+    // ④ **与列表操作列逐项一致**：颜色 / 边框 / hover 底色
+    //    ⇒ 切到列表视图量一遍同样几个按钮
+    await page.goto('/pm/task');
+    await expect(page.locator('.ant-table-tbody').first()).toBeVisible();
+
+    const listDetail = page
+      .locator('.ant-table-tbody')
+      .first()
+      .getByRole('button', { name: '详情' })
+      .first();
+    const listDelete = page
+      .locator('.ant-table-tbody')
+      .first()
+      .getByRole('button', { name: '删除' })
+      .first();
+
+    const listDetailStyle = await linkStyles(listDetail);
+    // 主色文字：两边**同一个色值**
+    expect(detailStyle.color).toBe(listDetailStyle.color);
+    // 危险项：两边**同一个色值**
+    expect(deleteStyle.color).toBe((await linkStyles(listDelete)).color);
+    // hover 底色：两边**同一个色值**
+    await listDetail.hover();
+    await page.waitForTimeout(150);
+    const listHover = await listDetail.evaluate(
+      (element) => window.getComputedStyle(element).backgroundColor,
+    );
+    expect(rgbChannels(hoverBackground)).toBe(rgbChannels(listHover));
+  });
+
+  test('删除的二次确认：标题 / 内容 / 危险按钮「删除」+「取消」', async ({
+    page,
+  }) => {
+    await setupGanttPage(page, { canDelete: true });
+
+    await actionButtons(page, '梳理需求清单')
+      .filter({ hasText: '删除' })
+      .click();
+
+    const modal = page.locator('.ant-modal-confirm');
+    await expect(modal).toBeVisible();
+    // 标题：与列表的 Popconfirm **逐字一致**
+    await expect(modal).toContainText('确认删除该任务?');
+    // 内容：带任务名
+    await expect(modal).toContainText('梳理需求清单');
+
+    // 按钮语义：危险的「删除」+「取消」
+    // ⚠️ antd 会在**两个汉字**中间插一个空格（排版用）⇒ 用正则宽松匹配
+    const ok = modal.locator('.ant-modal-confirm-btns .ant-btn-primary');
+    await expect(ok).toHaveText(/删\s*除/);
+    await expect(ok).toHaveClass(/ant-btn-dangerous/);
+    const cancel = modal.locator(
+      '.ant-modal-confirm-btns .ant-btn:not(.ant-btn-primary)',
+    );
+    await expect(cancel).toHaveText(/取\s*消/);
   });
 });

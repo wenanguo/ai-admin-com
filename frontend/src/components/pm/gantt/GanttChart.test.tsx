@@ -711,18 +711,22 @@ describe('GanttChart 条形 tooltip', () => {
 /* ------------------------------------------------------------------ */
 
 describe('GanttChart 操作列', () => {
-  it('任务行有「编辑」「删除」按钮,分组行没有', async () => {
+  it('任务行有「详情」「编辑」「删除」按钮,分组行没有', async () => {
     const { container } = await render(
-      <GanttChart data={ROWS} canEdit canDelete />,
+      <GanttChart data={ROWS} canDetail canEdit canDelete />,
     );
 
-    // 两个任务行 ⇒ 两个编辑 + 两个删除
+    // 两个任务行 ⇒ 两个详情 + 两个编辑 + 两个删除
+    const details = container.querySelectorAll(
+      '.pm-gantt-action[data-pm-action="detail"]',
+    );
     const edits = container.querySelectorAll(
       '.pm-gantt-action[data-pm-action="edit"]',
     );
     const deletes = container.querySelectorAll(
       '.pm-gantt-action[data-pm-action="delete"]',
     );
+    expect(details.length).toBe(2);
     expect(edits.length).toBe(2);
     expect(deletes.length).toBe(2);
 
@@ -734,16 +738,64 @@ describe('GanttChart 操作列', () => {
     expect(groupRow.querySelector('.pm-gantt-action')).toBeNull();
   });
 
+  /**
+   * **顺序与列表操作列一致**(issue #417):**详情 / 编辑 / 删除**。
+   *
+   * ⚠️ 「详情」是**只读**入口 ⇒ 放在写操作**前面**(与 `useCrudColumns` 同一口径)。
+   */
+  it('操作按钮的顺序是「详情 / 编辑 / 删除」(与列表操作列同名同序)', async () => {
+    const { container } = await render(
+      <GanttChart data={ROWS} canDetail canEdit canDelete />,
+    );
+
+    const row = [...container.querySelectorAll('.gantt_row')].find((r) =>
+      r.textContent?.includes('任务甲'),
+    ) as HTMLElement;
+    expect(row).toBeTruthy();
+
+    const labels = [...row.querySelectorAll('.pm-gantt-action')].map(
+      (button) => button.textContent,
+    );
+    expect(labels).toEqual(['详情', '编辑', '删除']);
+  });
+
   it('没有权限就不渲染对应按钮', async () => {
     const { container } = await render(
-      <GanttChart data={ROWS} canEdit={false} canDelete={false} />,
+      <GanttChart
+        data={ROWS}
+        canDetail={false}
+        canEdit={false}
+        canDelete={false}
+      />,
     );
+    expect(
+      container.querySelector('.pm-gantt-action[data-pm-action="detail"]'),
+    ).toBeNull();
     expect(
       container.querySelector('.pm-gantt-action[data-pm-action="edit"]'),
     ).toBeNull();
     expect(
       container.querySelector('.pm-gantt-action[data-pm-action="delete"]'),
     ).toBeNull();
+  });
+
+  it('点「详情」⇒ onRowAction 收到 detail 与行 id', async () => {
+    const onRowAction = vi.fn();
+    const { container } = await render(
+      <GanttChart data={ROWS} canDetail canEdit canDelete onRowAction={onRowAction} />,
+    );
+
+    const detail = container.querySelector(
+      '.pm-gantt-action[data-pm-action="detail"]',
+    ) as HTMLElement;
+    expect(detail).toBeTruthy();
+    // dhtmlx 会吞掉冒泡阶段的事件 ⇒ 这里必须真的派发到按钮上
+    detail.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    detail.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    await vi.waitFor(() => {
+      expect(onRowAction).toHaveBeenCalledWith('detail', 't-10');
+    });
   });
 
   it('点「编辑」⇒ onRowAction 收到 edit 与行 id', async () => {
@@ -780,6 +832,23 @@ describe('GanttChart 操作列', () => {
     await vi.waitFor(() => {
       expect(onRowAction).toHaveBeenCalledWith('delete', 't-10');
     });
+  });
+
+  /**
+   * **按钮观感与列表操作列一致**(issue #417)⇒ 颜色**来自 token 变量**,
+   * 不是写死的色值(写死 ⇒ 暗色主题下瞎掉)。
+   */
+  it('操作按钮的样式用 token 变量(主色 / 浅色底 / 错误色)', () => {
+    // 主色文字(colorLink)
+    expect(ganttCss).toContain('color: var(--pm-gantt-link)');
+    // hover 浅色底
+    expect(ganttCss).toContain('background: var(--pm-gantt-link-hover-bg)');
+    // 危险项用错误色
+    expect(ganttCss).toContain('color: var(--pm-gantt-error)');
+    // 无边框
+    expect(ganttCss).toMatch(/\.pm-gantt-action\s*\{[^}]*border:\s*none/);
+    // ⚠️ css 里**不许出现色值**(颜色只来自 token 变量)
+    expect(ganttCss).not.toMatch(/\.pm-gantt-action[^{]*\{[^}]*#[0-9a-fA-F]{3,8}/);
   });
 });
 

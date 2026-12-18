@@ -1,8 +1,13 @@
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { Button, Popconfirm } from 'antd';
+import { Button, Popconfirm, theme } from 'antd';
 import type React from 'react';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  DELETE_CONFIRM_CANCEL_TEXT,
+  DELETE_CONFIRM_OK_TEXT,
+  deleteConfirmTitle,
+} from './deleteConfirmText';
 
 /**
  * 共享 CRUD 脚手架。
@@ -215,6 +220,14 @@ export interface CrudColumnCommon<T> {
    *    (如 `module_pm_project:pm_task:query`)。
    */
   detailPerm?: string;
+  /**
+   * 删除二次确认的**内容**（可选 · issue #417）。
+   *
+   * ⚠️ **不给就没有内容**（只有标题）—— 老页面维持原样。
+   *    给了就调 `deleteConfirmContent` 拿到**逐字一致**的那句
+   *    ⇒ 列表与甘特（`modal.confirm`）说的是同一句话。
+   */
+  deleteContent?: (record: T) => string;
 }
 
 /** 有编辑入口的形态:`onEdit` 与 `editPerm` **必须成对**出现 */
@@ -282,7 +295,40 @@ export function useCrudColumns<T>(
   // (Rules of Hooks 的命名约定,biome 的 useHookAtTopLevel 规则也是这么判的)
   const access = useAccess();
   const { onEdit, onDelete, editPerm, deletePerm, entityName } = options;
-  const { onDetail, detailPerm } = options;
+  const { onDetail, detailPerm, deleteContent } = options;
+
+  /**
+   * **链接按钮的 hover 底色**（issue #417）。
+   *
+   * ⚠️ antd v6 的链接按钮 hover **默认没有底色**（`linkHoverBg` 默认
+   *    `transparent`）⇒ 甘特的操作按钮若照抄,两边 hover 时观感一致,
+   *    但**都不满足「hover 有浅色底」** ⇒ 这里给两者**同一个**浅色底
+   *    ⇒ 甘特与列表**逐项一致**（e2e 用 computed style 钉住）。
+   *
+   * ⚠️ 改的是 antd 按钮自己的 CSS 变量（`--ant-btn-bg-color-hover`）
+   *    ⇒ 不碰 antd 的内部类名与优先级 ⇒ 亮/暗主题都跟着 token 走。
+   *
+   * ⚠️ **不用 `colorFillTertiary`** —— 那是「表单控件灰底」那个 token
+   *    （issue #322）⇒ `scripts/e2e/form-control-variant.static.cjs` 守着它。
+   */
+  const { token } = theme.useToken();
+  const linkHoverStyle = useMemo(
+    () =>
+      ({
+        '--ant-btn-bg-color-hover': token.colorPrimaryBg,
+      }) as React.CSSProperties,
+    [token.colorPrimaryBg],
+  );
+  /**
+   * **危险按钮**的 hover 底色（浅红底）—— 与甘特的删除按钮同一个值。
+   */
+  const dangerLinkHoverStyle = useMemo(
+    () =>
+      ({
+        '--ant-btn-bg-color-hover': token.colorErrorBg,
+      }) as React.CSSProperties,
+    [token.colorErrorBg],
+  );
 
   /*
     「详情」按钮(只读入口,issue #359)。
@@ -317,6 +363,7 @@ export function useCrudColumns<T>(
                 key="detail"
                 type="link"
                 size="small"
+                style={linkHoverStyle}
                 onClick={() => detailHandler(record)}
               >
                 详情
@@ -331,6 +378,7 @@ export function useCrudColumns<T>(
                 key="edit"
                 type="link"
                 size="small"
+                style={linkHoverStyle}
                 disabled={!access.hasPermission(editPerm)}
                 onClick={() => onEdit(record)}
               >
@@ -338,9 +386,17 @@ export function useCrudColumns<T>(
               </Button>,
             ]
           : []),
+        /*
+          删除二次确认：**文案与按钮语义**由 `deleteConfirmText.ts` 统一
+          （issue #417）⇒ 列表（Popconfirm）与甘特（modal.confirm）逐字一致。
+        */
         <Popconfirm
           key="delete"
-          title={`确认删除该${entityName}?`}
+          title={deleteConfirmTitle(entityName)}
+          description={deleteContent?.(record)}
+          okText={DELETE_CONFIRM_OK_TEXT}
+          okButtonProps={{ danger: true }}
+          cancelText={DELETE_CONFIRM_CANCEL_TEXT}
           onConfirm={() => onDelete(record)}
           disabled={!access.hasPermission(deletePerm)}
         >
@@ -348,6 +404,7 @@ export function useCrudColumns<T>(
             type="link"
             size="small"
             danger
+            style={dangerLinkHoverStyle}
             disabled={!access.hasPermission(deletePerm)}
           >
             删除

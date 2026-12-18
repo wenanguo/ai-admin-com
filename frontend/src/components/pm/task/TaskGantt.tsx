@@ -15,6 +15,12 @@ import {
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCrudTable } from '@/components/CrudTable';
+import {
+  DELETE_CONFIRM_CANCEL_TEXT,
+  DELETE_CONFIRM_OK_TEXT,
+  deleteConfirmContent,
+  deleteConfirmTitle,
+} from '@/components/CrudTable/deleteConfirmText';
 import type {
   GanttChartHandle,
   GanttRowAction,
@@ -300,48 +306,6 @@ export function TaskGantt({
   });
 
   /**
-   * 行操作(操作列的「编辑」/「删除」按钮点一下)。
-   *
-   * ⚠️ **编辑要用原始任务行**:后端更新是**整对象 PUT**(缺必填字段就 422)
-   * ⇒ 表单必须拿齐类型/优先级/标签等全部字段。甘特行(GanttRow)只有展示
-   * 用的那几个 ⇒ 这里用行 id 反查原始行。
-   *
-   * ⚠️ 删除要有二次确认:列表页用的是 Popconfirm(在表格单元格里),
-   * 甘特的按钮在 dhtmlx 的网格里 ⇒ 用 antd 的确认弹窗。
-   */
-  const handleRowAction = useCallback(
-    (action: GanttRowAction, rowId: string) => {
-      const taskId = rowIdToTaskId(rowId);
-      if (taskId == null) return;
-      const task = tasks.find((item) => item.id === taskId);
-      if (!task) return;
-
-      if (action === 'edit') {
-        crud.openEdit(task);
-        return;
-      }
-
-      modal.confirm({
-        title: '确认删除该任务?',
-        content: `「${task.title ?? '该任务'}」删除后不可恢复。`,
-        okText: '删除',
-        okButtonProps: { danger: true },
-        cancelText: '取消',
-        onOk: async () => {
-          // 失败提示由请求层统一弹;handleDelete 内部已经吞掉异常
-          await crud.handleDelete(task);
-        },
-      });
-    },
-    [crud, modal, tasks],
-  );
-
-  /** 本次取回的任务条数(画进甘特的 + 因缺日期被排除的) */
-  const fetched = mapping.taskCount + mapping.excludedCount;
-  /** 有没有可排期的任务(画进甘特的任务条数 > 0) */
-  const hasChart = mapping.taskCount > 0;
-
-  /**
    * **详情抽屉的状态**(issue #375)。
    *
    * ⚠️ **只存任务行**(`TaskOut`)⇒ 抽屉**打开时不请求** detail 接口
@@ -356,22 +320,87 @@ export function TaskGantt({
   }, []);
 
   /**
+   * 行 id → **原始任务行**。
+   *
+   * ⚠️ 抽屉与编辑表单都要**完整的** `TaskOut`(甘特行 `GanttRow` 只有展示用的
+   *    那几个字段)⇒ 用行 id 反查共享数据集中的那一行。
+   * ⚠️ **数据现成** ⇒ 不发请求 ⇒ 打开抽屉零延迟。
+   */
+  const findTaskByRowId = useCallback(
+    (rowId: string): TaskOut | undefined => {
+      const taskId = rowIdToTaskId(rowId);
+      if (taskId == null) return undefined;
+      return tasks.find((item) => item.id === taskId);
+    },
+    [tasks],
+  );
+
+  /**
+   * 行操作(操作列的「详情」/「编辑」/「删除」按钮点一下)。
+   *
+   * ⚠️ **编辑要用原始任务行**:后端更新是**整对象 PUT**(缺必填字段就 422)
+   * ⇒ 表单必须拿齐类型/优先级/标签等全部字段。甘特行(GanttRow)只有展示
+   * 用的那几个 ⇒ 这里用行 id 反查原始行。
+   *
+   * ⚠️ 删除要有二次确认:列表页用的是 Popconfirm(在表格单元格里),
+   * 甘特的按钮在 dhtmlx 的网格里 ⇒ 用 antd 的确认弹窗。
+   * ⇒ **文案与按钮语义与列表逐字一致**(issue #417)⇒ 共用同一份常量
+   *    (`@/components/CrudTable/deleteConfirmText`)。
+   */
+  const handleRowAction = useCallback(
+    (action: GanttRowAction, rowId: string) => {
+      const task = findTaskByRowId(rowId);
+      if (!task) return;
+
+      if (action === 'detail') {
+        // ⚠️ **与「点条形」走同一条开抽屉的路径**(issue #417)
+        //    ⇒ 点「详情」按钮与点条形打开的是**同一个**抽屉
+        setDetailRecord(task);
+        return;
+      }
+
+      if (action === 'edit') {
+        crud.openEdit(task);
+        return;
+      }
+
+      modal.confirm({
+        title: deleteConfirmTitle('任务'),
+        content: deleteConfirmContent(task.title ?? '该任务'),
+        okText: DELETE_CONFIRM_OK_TEXT,
+        okButtonProps: { danger: true },
+        cancelText: DELETE_CONFIRM_CANCEL_TEXT,
+        onOk: async () => {
+          // 失败提示由请求层统一弹;handleDelete 内部已经吞掉异常
+          await crud.handleDelete(task);
+        },
+      });
+    },
+    [crud, findTaskByRowId, modal],
+  );
+
+  /** 本次取回的任务条数(画进甘特的 + 因缺日期被排除的) */
+  const fetched = mapping.taskCount + mapping.excludedCount;
+  /** 有没有可排期的任务(画进甘特的任务条数 > 0) */
+  const hasChart = mapping.taskCount > 0;
+
+  /**
    * **单击条形 ⇒ 打开详情抽屉**(issue #375)。
    *
    * ⚠️ **行 id → 任务 id → 原始任务行**:抽屉要的是完整的 `TaskOut`
    *    (甘特行 `GanttRow` 只有展示用的那几个字段)⇒ 用 `rowIdToTaskId` 反查。
    * ⚠️ **数据现成**:甘特的任务来自共享数据集(`useGanttTasks` 的 `tasks`)
    *    ⇒ **不发请求** ⇒ 打开抽屉零延迟。
+   * ⚠️ **不许退化**(issue #417):「点条形」与「点『详情』按钮」
+   *    ⇒ **同一个抽屉、同一份数据**。
    */
   const handleBarClick = useCallback(
     (rowId: string) => {
-      const taskId = rowIdToTaskId(rowId);
-      if (taskId == null) return;
-      const task = tasks.find((item) => item.id === taskId);
+      const task = findTaskByRowId(rowId);
       if (!task) return;
       setDetailRecord(task);
     },
-    [tasks],
+    [findTaskByRowId],
   );
 
   /**
@@ -530,6 +559,9 @@ export function TaskGantt({
             height={chartHeight}
             canEdit={canUpdate}
             canDelete={canDelete}
+            // ⚠️ **详情入口**(issue #417)—— 权限码与列表/看板同一口径
+            //    (`…:query`)⇒ **不新造权限码**
+            canDetail={canOpenDetail}
             onRowAction={handleRowAction}
             // ⚠️ **没权限就不给回调** ⇒ 点条形什么也不会发生(issue #375)
             onTaskBarClick={canOpenDetail ? handleBarClick : undefined}

@@ -114,11 +114,18 @@ const ZOOM_LEVELS: ZoomLevel[] = [
   },
 ];
 
-/** 行操作:编辑 / 删除 */
-export type GanttRowAction = 'edit' | 'delete';
+/** 行操作:详情 / 编辑 / 删除（issue #417：与列表操作列同名同序） */
+export type GanttRowAction = 'detail' | 'edit' | 'delete';
 
-/** 操作列的权限(能不能渲染编辑 / 删除按钮) */
+/** 操作列的权限(能不能渲染详情 / 编辑 / 删除按钮) */
 export interface GanttActionPermissions {
+  /**
+   * 能不能看详情（**只读**入口）。
+   *
+   * ⚠️ 沿用**已有的** `module_pm_project:pm_task:query`
+   *    （与列表 / 看板同一口径）⇒ **不新造权限码**。
+   */
+  canDetail: boolean;
   /** 能不能编辑 */
   canEdit: boolean;
   /** 能不能删除 */
@@ -195,6 +202,11 @@ export interface GanttChartProps {
   canEdit?: boolean;
   /** 能不能删除(不能就不渲染「删除」按钮) */
   canDelete?: boolean;
+  /**
+   * **能不能看详情**（issue #417）—— 不能就不渲染「详情」按钮
+   * （与列表口径一致：**没权限就不给入口**，不是 disabled）。
+   */
+  canDetail?: boolean;
   /**
    * **单击条形** ⇒ 报出那一行的 id(issue #375)。
    *
@@ -376,6 +388,7 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
       onRowAction,
       canEdit = false,
       canDelete = false,
+      canDetail = false,
       onTaskBarClick,
     },
     ref,
@@ -389,6 +402,7 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
     const labelsRef = useRef<GanttChartLabels | undefined>(labels);
     /** 操作列的权限(模板拿不到 React 闭包 ⇒ 存 ref) */
     const actionPermsRef = useRef<GanttActionPermissions>({
+      canDetail,
       canEdit,
       canDelete,
     });
@@ -475,7 +489,7 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
       onDragEndRef.current = onTaskDragEnd;
       onRowActionRef.current = onRowAction;
       onBarClickRef.current = onTaskBarClick;
-      actionPermsRef.current = { canEdit, canDelete };
+      actionPermsRef.current = { canDetail, canEdit, canDelete };
     });
 
     // 挂载:建实例 → 设全部 config → 建缩放扩展 → init → 挂事件
@@ -982,6 +996,7 @@ function useMemoCssVars(token: ReturnType<typeof theme.useToken>['token']) {
         '--pm-gantt-error': token.colorError,
         '--pm-gantt-error-bg': token.colorErrorBg,
         '--pm-gantt-error-border': token.colorErrorBorder,
+        '--pm-gantt-error-hover': token.colorErrorHover,
         '--pm-gantt-warning': token.colorWarning,
         '--pm-gantt-warning-bg': token.colorWarningBg,
         '--pm-gantt-warning-border': token.colorWarningBorder,
@@ -992,6 +1007,13 @@ function useMemoCssVars(token: ReturnType<typeof theme.useToken>['token']) {
         '--pm-gantt-muted': token.colorTextSecondary,
         '--pm-gantt-muted-bg': token.colorFillQuaternary,
         '--pm-gantt-muted-border': token.colorFillSecondary,
+        // 操作列的**链接按钮**(issue #417):与列表操作列同一套 antd token
+        //   —— 主色文字(colorLink)、hover 文字色(colorLinkHover)、
+        //      hover 浅色底(colorPrimaryBg,与列表那边同一个值)
+        //   ⚠️ **不写死颜色** ⇒ 亮/暗主题都跟着 token 走
+        '--pm-gantt-link': token.colorLink,
+        '--pm-gantt-link-hover': token.colorLinkHover,
+        '--pm-gantt-link-hover-bg': token.colorPrimaryBg,
         // 网格行的悬浮底色(与 antd 表格一致)
         '--pm-gantt-row-hover': token.colorFillQuaternary,
         '--pm-gantt-today': token.colorError,
@@ -1116,11 +1138,19 @@ function buildColumns(
  *
  * 分组行(项目/里程碑)**没有操作**:它们不是任务对象,后端也没有对应的
  * 增删改接口 ⇒ 渲染一个点了必然 404 的按钮是骗人。
+ *
+ * ⚠️ **顺序与列表操作列一致**(issue #417):**详情 / 编辑 / 删除**
+ *    （只读入口在前,写操作在后 —— 与 `useCrudColumns` 同一个口径）。
  */
 function actionsHtml(task: Task, permissions: GanttActionPermissions): string {
   const rowId = String(task.id ?? '');
   if (!isTaskRowId(rowId)) return '';
   const buttons: string[] = [];
+  if (permissions.canDetail) {
+    buttons.push(
+      `<button type="button" class="pm-gantt-action" data-pm-action="detail" data-pm-row="${escapeHtml(rowId)}">详情</button>`,
+    );
+  }
   if (permissions.canEdit) {
     buttons.push(
       `<button type="button" class="pm-gantt-action" data-pm-action="edit" data-pm-row="${escapeHtml(rowId)}">编辑</button>`,

@@ -19,6 +19,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
+import { App } from 'antd';
 
 const mocks = vi.hoisted(() => ({
   hasPermission: vi.fn<(code: string) => boolean>(),
@@ -66,16 +67,45 @@ vi.mock('./useGanttTasks', () => ({
  *
  * ⚠️ **issue #375**：空壳上挂一个按钮 ⇒ 点了就调 `onTaskBarClick`
  *    （真实组件里那是「单击条形」）。
+ *
+ * ⚠️ **issue #417**：空壳上还挂了**操作列的三个按钮**（详情 / 编辑 / 删除）
+ *    ⇒ 页面**有没有把「详情」权限传下来**、**点了会不会开抽屉**
+ *    都能在这儿验（真实按钮的渲染由 `GanttChart.test.tsx` 把守）。
  */
 vi.mock('@/components/pm/gantt/GanttChart', () => ({
-  GanttChart: (props: { onTaskBarClick?: (rowId: string) => void }) => (
-    <button
-      type="button"
-      data-testid="gantt-chart-stub"
-      onClick={() => props.onTaskBarClick?.('t-10')}
-    >
-      条形
-    </button>
+  GanttChart: (props: {
+    onTaskBarClick?: (rowId: string) => void;
+    onRowAction?: (action: string, rowId: string) => void;
+    canDetail?: boolean;
+    canDelete?: boolean;
+  }) => (
+    <div>
+      <button
+        type="button"
+        data-testid="gantt-chart-stub"
+        onClick={() => props.onTaskBarClick?.('t-10')}
+      >
+        条形
+      </button>
+      {props.canDetail ? (
+        <button
+          type="button"
+          data-testid="gantt-action-detail"
+          onClick={() => props.onRowAction?.('detail', 't-10')}
+        >
+          详情
+        </button>
+      ) : null}
+      {props.canDelete ? (
+        <button
+          type="button"
+          data-testid="gantt-action-delete"
+          onClick={() => props.onRowAction?.('delete', 't-10')}
+        >
+          删除
+        </button>
+      ) : null}
+    </div>
   ),
 }));
 
@@ -334,5 +364,125 @@ describe('任务甘特视图 · 点条形打开详情（issue #375）', () => {
       setTimeout(resolve, 120);
     });
     expect(drawer(), '没权限却弹出了抽屉').toBeNull();
+  });
+});
+
+/**
+ * **操作列的「详情」按钮**（issue #417）。
+ *
+ * ⭐ **入口与交互形态跟列表视图统一**：甘特左表格的任务行上有「详情」按钮
+ *    （与列表同名同序：详情 / 编辑 / 删除）⇒ 点它打开**同一个**
+ *    `TaskDetailDrawer`。
+ * ⭐ **点条形开详情不许退化**（issue #375 的行为）。
+ */
+describe('任务甘特视图 · 操作列的「详情」按钮（issue #417）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+    mocks.ganttTaskCount = 1;
+    mocks.ganttTasks = [
+      { id: 10, title: '任务甲', project_id: 1, status_code: 'doing' },
+    ];
+  });
+
+  afterEach(async () => {
+    await cleanup();
+    // ⚠️ 复位 ⇒ 别的 describe 里「甘特里没有任务」这件事一个字没变
+    mocks.ganttTaskCount = 0;
+    mocks.ganttTasks = [];
+  });
+
+  /** 抽屉（portal 渲染 ⇒ 从 document 里找） */
+  function drawer(): HTMLElement | null {
+    return document.querySelector<HTMLElement>(
+      '[data-testid="task-detail-drawer"]',
+    );
+  }
+
+  it('操作列有「详情」按钮（有 query 权限就给入口）', async () => {
+    const { container } = await renderGantt();
+
+    const detail = container.querySelector(
+      '[data-testid="gantt-action-detail"]',
+    );
+    expect(detail, '甘特左表格的操作列没有「详情」入口').toBeTruthy();
+  });
+
+  it('点「详情」按钮 ⇒ 打开**同一个**详情抽屉（内容是那一条任务）', async () => {
+    const { container } = await renderGantt();
+
+    const detail = container.querySelector(
+      '[data-testid="gantt-action-detail"]',
+    ) as HTMLElement;
+    detail.click();
+
+    await vi.waitFor(() => {
+      expect(drawer()?.textContent).toContain('任务甲');
+    });
+  });
+
+  it('没 query 权限 ⇒ **不渲染**「详情」按钮（与列表口径一致）', async () => {
+    mocks.hasPermission.mockImplementation(
+      (code) => code !== 'module_pm_project:pm_task:query',
+    );
+    const { container } = await renderGantt();
+
+    expect(
+      container.querySelector('[data-testid="gantt-action-detail"]'),
+      '没权限却给了「详情」入口',
+    ).toBeNull();
+  });
+
+  it('**点条形仍然能开详情**（issue #375 的行为不许退化）', async () => {
+    const { container } = await renderGantt();
+
+    const stub = container.querySelector(
+      '[data-testid="gantt-chart-stub"]',
+    ) as HTMLElement;
+    stub.click();
+
+    await vi.waitFor(() => {
+      expect(drawer()?.textContent).toContain('任务甲');
+    });
+  });
+
+  /**
+   * **删除二次确认的文案与按钮语义**（issue #417 · 丙）
+   * ⇒ 与列表的 `Popconfirm` **逐字一致**（共用 `deleteConfirmText.ts`）。
+   */
+  it('点「删除」⇒ 二次确认弹窗的文案与按钮语义与列表一致', async () => {
+    // ⚠️ 删除的确认弹窗走 antd 的 `App` 实例（主题才跟着）
+    //    ⇒ 这里要套一层 `<App>`
+    const { container } = await render(
+      <App>
+        <TaskGantt view="gantt" onViewChange={vi.fn()} />
+      </App>,
+    );
+
+    const del = container.querySelector(
+      '[data-testid="gantt-action-delete"]',
+    ) as HTMLElement;
+    del.click();
+
+    await vi.waitFor(() => {
+      const dialog = document.querySelector('.ant-modal-confirm');
+      expect(dialog, '删除没有二次确认').toBeTruthy();
+      // 标题：与列表的 Popconfirm 逐字一致
+      expect(dialog?.textContent).toContain('确认删除该任务?');
+      // 内容：带任务名
+      expect(dialog?.textContent).toContain('任务甲');
+    });
+
+    // 按钮语义：危险的「删除」+「取消」
+    // ⚠️ antd 会在**两个汉字**中间插一个空格（排版用）⇒ 先去掉空白再比
+    const ok = document.querySelector(
+      '.ant-modal-confirm-btns .ant-btn-primary',
+    );
+    expect((ok?.textContent ?? '').replace(/\s/g, '')).toBe('删除');
+    expect(ok?.className).toContain('ant-btn-dangerous');
+    const cancel = document.querySelector(
+      '.ant-modal-confirm-btns .ant-btn:not(.ant-btn-primary)',
+    );
+    expect((cancel?.textContent ?? '').replace(/\s/g, '')).toBe('取消');
   });
 });

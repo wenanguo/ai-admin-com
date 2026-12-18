@@ -37,6 +37,7 @@ import {
   useCrudColumns,
   useCrudTable,
 } from '@/components/CrudTable';
+import { deleteConfirmContent } from '@/components/CrudTable/deleteConfirmText';
 import { taskColumns } from '@/components/pm/columns/task';
 import { toValueEnum } from '@/components/pm/toValueEnum';
 import { useDictOptions } from '@/components/pm/useDictOptions';
@@ -308,6 +309,12 @@ export function TaskListView({
     */
     onDetail: openDetail,
     detailPerm: 'module_pm_project:pm_task:query',
+    /*
+      删除二次确认的**内容**（issue #417）—— 带任务名 ⇒ 用户知道删的是哪一条。
+      ⚠️ 文案与甘特的 `modal.confirm` **共用同一份常量**
+        （`deleteConfirmText.ts`）⇒ 两个视图逐字一致。
+    */
+    deleteContent: (record) => deleteConfirmContent(record.title ?? '该任务'),
   });
 
   /*
