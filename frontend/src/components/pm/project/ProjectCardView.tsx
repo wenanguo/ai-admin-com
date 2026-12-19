@@ -42,7 +42,7 @@ import {
   Spin,
 } from 'antd';
 import type React from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useCrudTable } from '@/components/CrudTable';
 import { DictTag } from '@/components/pm/DictTag';
 import { useDictOptions } from '@/components/pm/useDictOptions';
@@ -56,7 +56,8 @@ import {
   updateProject,
 } from '@/services/api/pm/project';
 import ProjectModalForm from './ProjectModalForm';
-import ProjectTransitionModal, {
+import ProjectTransitionEntry from './ProjectTransitionEntry';
+import {
   PROJECT_TRANSITION_PERMISSION,
 } from './ProjectTransitionModal';
 import { ProjectTruncationNotice } from './ProjectTruncationNotice';
@@ -130,26 +131,6 @@ export function ProjectCardView(): React.ReactElement {
     ⚠️ 没有这个码 ⇒ **整个按钮不渲染**（不是 disabled）⇒ 与列表视图同一口径。
   */
   const canTransition = access.hasPermission(PROJECT_TRANSITION_PERMISSION);
-
-  /*
-    **推进状态弹窗的状态**（issue #436）——
-    ⚠️ 弹窗自己按 `record.status_code` 置灰「当前状态」那一个选项。
-  */
-  const [transitionRecord, setTransitionRecord] = useState<
-    ProjectOut | undefined
-  >(undefined);
-  const [transitionOpen, setTransitionOpen] = useState(false);
-
-  /** 打开推进弹窗（记下是哪一张卡） */
-  const openTransition = useCallback((record: ProjectOut) => {
-    setTransitionRecord(record);
-    setTransitionOpen(true);
-  }, []);
-  /** 弹窗关掉 ⇒ 顺手清掉记录 */
-  const closeTransition = useCallback((open: boolean) => {
-    setTransitionOpen(open);
-    if (!open) setTransitionRecord(undefined);
-  }, []);
 
   return (
     <div className="flex flex-col gap-4">
@@ -303,17 +284,18 @@ export function ProjectCardView(): React.ReactElement {
                     {/*
                       **「推进状态」**（issue #436）——
                       ⚠️ 没有 transition 权限 ⇒ **整个按钮不渲染**（不是 disabled）。
+                      ⚠️ 弹窗的状态收在 `ProjectTransitionEntry` 里
+                        ⇒ **卡片视图自己一个 `useState` 都没有**
+                        （守卫：卡片视图不许自己持有状态 ⇒ 两个视图共用一份筛选）。
                     */}
                     {canTransition ? (
-                      <Button
-                        type="text"
-                        size="small"
-                        onClick={() => {
-                          openTransition(project);
+                      <ProjectTransitionEntry
+                        record={project}
+                        buttonType="text"
+                        onSuccess={() => {
+                          dataset.reload();
                         }}
-                      >
-                        推进状态
-                      </Button>
+                      />
                     ) : null}
                     <Button
                       type="text"
@@ -354,19 +336,6 @@ export function ProjectCardView(): React.ReactElement {
         record={crud.editing}
         onOpenChange={crud.closeModal}
         onSubmit={crud.handleSubmit}
-      />
-      {/*
-        **推进状态弹窗**（issue #436）。
-        ⚠️ 失败提示由**弹窗自己**弹 ⇒ 这里不再弹一次。
-        ✅ 成功 ⇒ `dataset.reload()`（列表与卡片**共用同一份数据** ⇒ 两个视图同时刷新）。
-      */}
-      <ProjectTransitionModal
-        open={transitionOpen}
-        record={transitionRecord}
-        onOpenChange={closeTransition}
-        onSuccess={() => {
-          dataset.reload();
-        }}
       />
     </div>
   );

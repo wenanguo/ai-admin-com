@@ -26,6 +26,7 @@
 
 | 文件 | 改了什么 |
 | ---- | -------- |
+| `frontend/src/components/pm/project/ProjectTransitionEntry.tsx` | **新增**：按钮 + 弹窗的**一对**（`useState` 收在这里）⇒ 卡片视图自己那份源码里**一个 `useState` 都没有**（守卫 `pm-domain-details-filters.static.cjs` 钉着这条） |
 | `frontend/src/components/pm/project/ProjectListView.tsx` | 操作列追加「推进状态」按钮（`canTransition` 门控 ⇒ **没码整个不渲染**）· 成功 ⇒ `dataset.reload()` |
 | `frontend/src/components/pm/project/ProjectCardView.tsx` | 卡片操作区加「推进状态」入口（同一套门控）· 成功 ⇒ `dataset.reload()`（两个视图共用 `useProjectDataset()` ⇒ 同时刷新）· **没动**共享筛选逻辑 |
 | `frontend/src/pages/module_pm/project/detail.tsx` | `Card` 的 `extra` 区（状态 / 优先级 `DictTag` 同一区域）加「推进状态」按钮 · 成功 ⇒ 重拉 `getProjectDetail(id)` · **没动** #336/#346 的间距值 |
@@ -78,6 +79,10 @@ node scripts/e2e/directory-structure.static.cjs
 
 ## 坑与提醒
 
+- ⚠️ **卡片视图不许自己持有 `useState`** —— 守卫 `scripts/e2e/pm-domain-details-filters.static.cjs`
+  钉着「卡片视图：没有自己的筛选 `useState`」（#433：两个视图共用一份筛选）⇒
+  推进弹窗的状态**必须**收在 `ProjectTransitionEntry` 里 ⇒ 直接在 `ProjectCardView.tsx` 里写
+  `useState` ⇒ **这条守卫会红**（本次踩到 ⇒ 改成独立组件，没改守卫）。
 - ⚠️ **编辑弹窗提交前会多打一次 `GET .../detail/{id}`**（决策 ②）⇒ **凡是走编辑弹窗的 e2e 夹具都得拦详情端点**，
   否则读失败 ⇒ 不提交 ⇒ 那条用例**必红**（本次踩到：`pm-project.spec.ts` 的「编辑提交 owner_id」与
   `project-workspace.spec.ts` 的「写操作之后切视图」两条 ⇒ 都在夹具里补了详情端点）。

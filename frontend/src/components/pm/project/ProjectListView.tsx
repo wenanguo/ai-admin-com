@@ -64,7 +64,8 @@ import { listUsers } from '@/services/api/system/user';
 import { narrowByKeyword } from './narrowByKeyword';
 import { toProjectExportParams } from './projectExportParams';
 import ProjectModalForm from './ProjectModalForm';
-import ProjectTransitionModal, {
+import ProjectTransitionEntry from './ProjectTransitionEntry';
+import {
   PROJECT_TRANSITION_PERMISSION,
 } from './ProjectTransitionModal';
 import { ProjectToolbar } from './ProjectToolbar';
@@ -306,13 +307,9 @@ export function ProjectListView(): React.ReactElement {
   );
 
   /*
-    **推进状态弹窗的状态**（issue #436）。
-    ⚠️ 弹窗自己按 `record.status_code` 置灰「当前状态」那一个选项。
+    **推进状态弹窗的状态**（issue #436）——
+    ⚠️ 收在 `ProjectTransitionEntry` 里（按钮 + 弹窗是一对）⇒ 这里不持有。
   */
-  const [transitionRecord, setTransitionRecord] = useState<
-    ProjectOut | undefined
-  >(undefined);
-  const [transitionOpen, setTransitionOpen] = useState(false);
   const openDetail = useCallback((record: ProjectOut) => {
     setDetailRecord(record);
   }, []);
@@ -347,17 +344,6 @@ export function ProjectListView(): React.ReactElement {
   */
   const canTransition = access.hasPermission(PROJECT_TRANSITION_PERMISSION);
 
-  /** 打开推进弹窗（记下是哪一行） */
-  const openTransition = useCallback((record: ProjectOut) => {
-    setTransitionRecord(record);
-    setTransitionOpen(true);
-  }, []);
-  /** 弹窗关掉 ⇒ 顺手清掉记录（下次打开是干净的） */
-  const closeTransition = useCallback((open: boolean) => {
-    setTransitionOpen(open);
-    if (!open) setTransitionRecord(undefined);
-  }, []);
-
   /*
     把「推进状态」**追加**到脚手架那组按钮之后（角色页的「授权」同款做法）：
     按钮与权限门控仍然来自脚手架，页面只多出自己的那一个入口。
@@ -374,14 +360,14 @@ export function ProjectListView(): React.ReactElement {
           ...toNodeArray(rendered),
           ...(canTransition
             ? [
-                <Button
+                <ProjectTransitionEntry
                   key="transition"
-                  type="link"
-                  size="small"
-                  onClick={() => openTransition(record)}
-                >
-                  推进状态
-                </Button>,
+                  record={record}
+                  buttonType="link"
+                  onSuccess={() => {
+                    dataset.reload();
+                  }}
+                />,
               ]
             : []),
         ];
@@ -497,19 +483,6 @@ export function ProjectListView(): React.ReactElement {
         open={detailRecord != null}
         record={detailRecord}
         onClose={closeDetail}
-      />
-      {/*
-        **推进状态弹窗**（issue #436）。
-        ⚠️ 失败提示由**弹窗自己**弹（`skipErrorHandler: true`）⇒ 这里不再弹一次。
-        ✅ 成功 ⇒ 重新取全量数据集（列表与卡片**共用同一份** ⇒ 两个视图同时刷新）。
-      */}
-      <ProjectTransitionModal
-        open={transitionOpen}
-        record={transitionRecord}
-        onOpenChange={closeTransition}
-        onSuccess={() => {
-          dataset.reload();
-        }}
       />
     </>
   );
