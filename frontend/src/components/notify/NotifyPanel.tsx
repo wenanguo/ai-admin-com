@@ -129,7 +129,7 @@ export function NotifyPanel({
                 >
                   <Tag
                     bordered={false}
-                    style={{ marginInlineEnd: 6, fontSize: 11, lineHeight: '16px' }}
+                    style={{ marginInlineEnd: 6, fontSize: 12, lineHeight: '16px' }}
                   >
                     {NOTIFY_TYPE_LABELS[item.type] ?? item.type}
                   </Tag>
