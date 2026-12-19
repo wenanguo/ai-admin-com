@@ -4,23 +4,23 @@
 
 ## 目标
 
-- **关联**：issue #436 · PR （本单）
+- **关联**：issue #436 · PR #450
 - **一句话**：项目状态的变更不再在**普通编辑表单**里随手改 ⇒ 改走**专门的推进入口**
   （选目标状态 + 填变更原因 ⇒ `POST /pm_project/pm_project/transition/{id}`），
   三个入口（列表视图 / 卡片视图 / 项目详情页）都接上，权限门控用**独立权限码**。
 
 ## 状态
 
-**待合并（PR 已开，等合并）**。
+**已合并**（2026-12-20 合并进 `main`，squash 提交 `49ab933`；PR #450 · issue #436 已关闭）。
 
-<!-- 合并后由协调者补：已合并 + 提交号 = ______ -->
+> 合并前：代码 + 单测 + e2e 全绿，CI 全绿无 review 意见，由协调者合并。
 
 ## 已完成
 
 | 提交 | 做了什么 |
 | ---- | -------- |
 | `dd8e0ee`（Phase 1） | service 的 `transitionProject` + `ProjectTransitionModal` + 编辑弹窗改造（编辑态不渲染状态、提交前重读当前 `status_code`）+ 三组单测 |
-| （本单 · Phase 2） | 三处入口（`ProjectListView` / `ProjectCardView` / `pages/module_pm/project/detail.tsx`）+ e2e 三条用例 + 夹具补权限节点 + 交接文档 + `INDEX.md` |
+| `49ab933`（Phase 2 · 已合进 main） | 三处入口（`ProjectListView` / `ProjectCardView` / `pages/module_pm/project/detail.tsx`）+ e2e 三条用例 + 夹具补权限节点 + 交接文档 + `INDEX.md` |
 
 **Phase 2 逐文件**：
 
