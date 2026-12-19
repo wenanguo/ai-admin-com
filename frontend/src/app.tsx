@@ -190,11 +190,34 @@ export const layout: RunTimeLayoutConfig = ({
     },
     /**
      * 菜单由后端下发:后端决定「显示哪些」,前端路由表决定「能点开什么」。
-     * menuData 是 ProLayout 从 config/routes.ts 派生的菜单,用它做前端路由存在性校验,
-     * 顺便取前端路由表的图标(后端的 icon 是 Remix Icon 名,ProLayout 渲染不出来)。
+     *
+     * ⚠️ **「前端注册过哪些路径」取自 `config/routes.ts`（路由表本身）**,
+     *    **不是**从 ProLayout 给的 menuData 里反推(见下面那段注释 · issue #441)。
+     *    menuData 只用来取**图标**(那里面是 ReactNode;路由表里只是图标名字)。
      */
     menuDataRender: (menuData) => {
-      const knownPaths = collectPaths(menuData);
+      /*
+       * ⚠️ **「前端注册过哪些路径」取自本仓自己的路由表**（`config/routes.ts`），
+       *    **不是**从 ProLayout 给的 `menuData` 里反推。
+       *
+       * ## 为什么（issue #441 把 pro-components 抬到 3.1.15-9 带出来的）
+       *
+       * 新版 pro-components 的 `transformRoute` 会把**带 redirect 的路由**
+       * 从传给 `menuDataRender` 的 `menuData` 里剔掉
+       * ⇒ 本仓那几条「插件源码路径」（`/module_pm_project/pm_project` 等，
+       * 在路由表里就是 redirect 条目）**不在 menuData 里了**
+       * ⇒ 从 menuData 反推 ⇒ 它们被判成「前端没注册」
+       * ⇒ **侧边栏里整块 PM 菜单消失**（既有 e2e `pm-menu.spec.ts` 抓到了）。
+       *
+       * ⇒ 「前端注册过」这件事的**真相来源是路由表** ⇒ 与 pro-components 的
+       *    menuData 形状**解耦**（新版旧版都对）。
+       *
+       * ⚠️ **图标仍然取 menuData**：那里面是 ReactNode，
+       *    而 `config/routes.ts` 里只是图标**名字**（`'project'` 这种字符串）。
+       */
+      const knownPaths = collectPaths(
+        routes as unknown as Parameters<typeof collectPaths>[0],
+      );
       const routeIcons = collectRouteIcons(menuData);
       const redirects = collectRedirects(
         routes as unknown as Parameters<typeof collectRedirects>[0],
