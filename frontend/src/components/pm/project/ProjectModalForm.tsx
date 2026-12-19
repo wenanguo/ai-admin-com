@@ -16,7 +16,9 @@ import type {
   ProjectCreateParams,
   ProjectOut,
 } from '@/services/api/pm/project';
+import { getProjectDetail } from '@/services/api/pm/project';
 import { listUsers } from '@/services/api/system/user';
+import { getMessage } from '@/utils/appMessage';
 
 export type ProjectModalProps = {
   open: boolean;
@@ -55,6 +57,15 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
   onOpenChange,
   onSubmit,
 }) => {
+  /**
+   * 是不是「编辑」态（有 id 就是编辑）。
+   *
+   * ⚠️ **状态字段只在新增时渲染**（issue #436）：状态变更走**专门的推进入口**
+   *    （`ProjectTransitionModal` ⇒ 后端 `transition` 端点 ⇒ 写 audit 日志），
+   *    不许在普通编辑表单里随手把状态改掉。
+   */
+  const editing = record?.id != null;
+
   return (
     <ModalForm<ProjectCreateParams>
       title={record?.id ? '编辑项目' : '新增项目'}
@@ -86,6 +97,41 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
       wrapperCol={MODAL_FORM_WRAPPER_COL}
       onOpenChange={onOpenChange}
       onFinish={async (values) => {
+        /*
+          ⚠️ **编辑态：提交前重新读一次当前状态**（issue #436）。
+
+          后端 update 是**整对象 PUT**（`ModulePmProjectUpdateSchema` 继承
+          `CreateSchema` ⇒ `status_code` **必填**）⇒ 提交体里必须带它；
+          但状态**不在这个表单里改了**（推进入口负责）⇒ 这里带的是
+          **当前真实的状态**。
+
+          ⛔ **不许**直接用弹窗打开时的旧值（`record.status_code`）：
+          整对象 PUT 会把**别人刚推进的状态覆盖回去**（整对象 PUT 的固有竞态）。
+          ✅ **提交前重新读一次**（`getProjectDetail`）⇒ 取回**当前** `status_code`
+          原样带回去 —— 这条是**防覆盖**，**不是**迁移校验
+          （读回来的值原样带，不做任何「能不能改」的判断）。
+
+          读失败 ⇒ **不提交**（宁可让人重试，也不要拿旧值去覆盖）。
+        */
+        if (editing && record?.id != null) {
+          let currentStatus: string | undefined;
+          try {
+            const detail = await getProjectDetail(record.id, {
+              // 失败由本表单自己提示 ⇒ 不走全局 errorHandler（避免弹两次）
+              skipErrorHandler: true,
+            });
+            currentStatus = detail?.data?.status_code ?? undefined;
+          } catch {
+            getMessage().error('读取项目状态失败，请重试');
+            return false;
+          }
+          if (!currentStatus) {
+            getMessage().error('读取项目状态失败，请重试');
+            return false;
+          }
+          // 成功提示由请求层统一弹(后端信封里的 msg),这里返回 true/false 决定是否关闭弹窗
+          return onSubmit({ ...values, status_code: currentStatus });
+        }
         // 成功提示由请求层统一弹(后端信封里的 msg),这里返回 true/false 决定是否关闭弹窗
         return onSubmit(values);
       }}
@@ -168,13 +214,19 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         ⚠️ 用 `ProFormSelect` + `toProSelectRequest`，**不用 `ProForm.Item`**：
         `ProForm.Item` 不是 `ProFormField`，它不会渲染栅格的 `Col`
         ⇒ 直接躺在 `Row` 里会被压成一条窄缝。
+
+        ⚠️ **「状态」只在新增时渲染**（issue #436）：
+        状态变更走**推进入口**（`ProjectTransitionModal`）⇒
+        编辑态**不渲染可编辑的状态控件**（初始值仍留着 —— 新增时它是必填项）。
       */}
-      <ProFormSelect
-        name="status_code"
-        label="状态"
-        request={toProSelectRequest('module_pm_project_status')}
-        rules={[{ required: true, message: '请选择状态' }]}
-      />
+      {editing ? null : (
+        <ProFormSelect
+          name="status_code"
+          label="状态"
+          request={toProSelectRequest('module_pm_project_status')}
+          rules={[{ required: true, message: '请选择状态' }]}
+        />
+      )}
       <ProFormSelect
         name="priority_code"
         label="优先级"
