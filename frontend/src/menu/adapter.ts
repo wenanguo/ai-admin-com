@@ -126,14 +126,52 @@ export function collectPermissions(
   return [...set];
 }
 
-/** 从前端路由派生的菜单中收集全部 path */
+/**
+ * 把路由路径按 **umi 的口径**拼成绝对路径（相对路径拼父路径）。
+ *
+ * ⚠️ `config/routes.ts` 里允许写相对路径（`path: 'user'` 挂在 `/system` 下）
+ *    ⇒ 收集时要拼父路径，否则收出来的是 `'user'`（不是 `'/system/user'`）。
+ *
+ * @param path 路由自己的 path
+ * @param parentPath 父路由的绝对路径
+ */
+function mergeRoutePath(path: string, parentPath: string): string {
+  if (!path) return path;
+  if (path.startsWith('/')) return path;
+  if (!parentPath) return path;
+  return `${parentPath.replace(/\/$/, '')}/${path}`;
+}
+
+/**
+ * 收集**前端注册过的全部 path**。
+ *
+ * ## 喂什么进来
+ *
+ * ⛔ **别再从 ProLayout 的 `menuData` 反推**（issue #441）：
+ *    新版 `@ant-design/pro-components`（≥ 3.1.15-9）的 `transformRoute`
+ *    会把**带 redirect 的路由**从 menuData 里剔掉
+ *    ⇒ 本仓那几条「插件源码路径」（`/module_pm_project/pm_project` 等，
+ *    在 `config/routes.ts` 里就是 redirect 条目）**不在 menuData 里**
+ *    ⇒ 反推出来的「已注册路径」少了一批 ⇒ 后端下发的菜单被判成
+ *    「前端没有这条路由」⇒ **整块菜单从侧边栏消失**。
+ *
+ * ⇒ 真相来源是**本仓自己的路由注册**（`config/routes.ts`）⇒ 与 pro-components
+ *    的 menuData 形状**解耦**（新版旧版都对）。
+ *
+ * ⚠️ `children`（ProLayout menuData 的写法）与 `routes`（umi 配置的写法）
+ *    **两个都得认** —— 本仓的 `config/routes.ts` 用的是 `routes`。
+ *
+ * @param items 路由表（`config/routes.ts` 的形状）
+ */
 export function collectPaths(items: RouteLike[]): Set<string> {
   const paths = new Set<string>();
 
-  const walk = (list: RouteLike[]) => {
+  const walk = (list: RouteLike[] | undefined, parentPath = ''): void => {
     for (const item of list ?? []) {
-      if (item.path) paths.add(item.path);
-      if (item.children?.length) walk(item.children);
+      const path = item.path ? mergeRoutePath(item.path, parentPath) : '';
+      if (path) paths.add(path);
+      walk(item.children, path);
+      walk(item.routes, path);
     }
   };
 
@@ -307,11 +345,29 @@ export function buildMenuItems(
         ? path
         : resolveMenuLink(path, redirects, knownPaths);
 
+      const redirectTarget = redirects?.get(path);
+      const icon =
+        routeIcons?.get(path) ??
+        routeIcons?.get(link) ??
+        (redirectTarget ? routeIcons?.get(redirectTarget) : undefined);
+
       result.push({
         path: link,
         name: item.title || item.name || item.route_name || path,
-        // 图标先按后端那条路径找，找不到再按最终地址找
-        icon: routeIcons?.get(path) ?? routeIcons?.get(link),
+        /*
+         * 图标：先按后端那条路径找 → 找不到再按最终地址找 → 还找不到就按
+         * **重定向目标**找。
+         *
+         * ⚠️ 为什么要有第三步（issue #441 升级 pro-components 带出来的）：
+         *    本仓那几条「插件源码路径」（`/module_pm_project/pm_project` 等）
+         *    在路由表里就是**重定向条目** ⇒ 新版 pro-components 的 transformRoute
+         *    会把带 redirect 的路由从 menuData 里剔掉 ⇒ 它们**不在** ProLayout
+         *    给的 menuData 里 ⇒ 按路径/最终地址都取不到图标
+         *    ⇒ 侧边栏里那个目录就没图标了（升级前是有的）。
+         *    ⇒ 而它们的**重定向目标**（`/pm/project` 等）是正经命名过的路由
+         *    ⇒ 图标在那儿（且与升级前一致：`project` / `checkSquare` / `flag` / `alert`）。
+         */
+        icon,
         locale: false,
         ...(children.length > 0 ? { children } : {}),
       });
