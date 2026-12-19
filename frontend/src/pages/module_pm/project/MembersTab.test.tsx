@@ -148,8 +148,18 @@ function userCombobox() {
 /** 在「用户」下拉里按姓名远程搜索并选中一个候选。 */
 async function pickUser(keyword: string, optionText: string): Promise<void> {
   const item = formItem('用户');
-  const input = item?.querySelector<HTMLInputElement>('input[role="combobox"]');
-  expect(input, '「用户」里要有下拉输入框').toBeTruthy();
+  // ⚠️ **等下拉输入框出现**（不是放宽断言）：#441 升 pro-components 到 3.1.15-9 后，
+  //    `ProFormSelect` 要等 `request`（字典）回来才把 Select 连同输入框渲染出来
+  //    ⇒ 弹窗刚挂上时这一项里**还没有** input ⇒ 立刻断言会随机红。
+  await vi.waitFor(
+    () => {
+      expect(
+        item?.querySelector<HTMLInputElement>('input[role="combobox"]'),
+        '「用户」里要有下拉输入框',
+      ).toBeTruthy();
+    },
+    { timeout: 10_000 },
+  );
 
   // ⚠️ 定位用 label（不依赖 uuid id）⇒ 见 userCombobox() 的说明。
   const combobox = userCombobox();
@@ -478,8 +488,16 @@ describe('成员页签：添加成员（issue #383）', () => {
       await waitForModal();
 
       const item = formItem('用户');
-      const input = item?.querySelector<HTMLInputElement>('input[role="combobox"]');
-      expect(input, '「用户」里要有下拉输入框').toBeTruthy();
+      // ⚠️ **等下拉输入框出现**（不是放宽断言）⇒ 见 pickUser() 里的说明。
+      await vi.waitFor(
+        () => {
+          expect(
+            item?.querySelector<HTMLInputElement>('input[role="combobox"]'),
+            '「用户」里要有下拉输入框',
+          ).toBeTruthy();
+        },
+        { timeout: 10_000 },
+      );
       // ⚠️ 定位用 label（不依赖 uuid id）⇒ 见文件里 userCombobox() 的说明。
       await userCombobox().click({ timeout: 20_000 });
 
