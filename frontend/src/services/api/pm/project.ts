@@ -114,12 +114,27 @@ export async function listProjects(
   );
 }
 
+/** 拉项目详情时的可选项 */
+export type GetProjectDetailOptions = {
+  /**
+   * 不走全局错误处理(失败由调用方自己处理)。
+   *
+   * 请求层的 errorHandler 会给**每一次**失败弹一次全局 toast ⇒
+   * 调用方自己要提示时,打开这个开关,避免**弹两次**。
+   * 与 `getDeptTree` 同一个口径(见 `@/services/api/system/dept`)。
+   */
+  skipErrorHandler?: boolean;
+};
+
 /** 项目详情 */
 export async function getProjectDetail(
   id: number,
+  options?: GetProjectDetailOptions,
 ): Promise<ApiResponse<ProjectOut>> {
   return request<ApiResponse<ProjectOut>>(`${PM_PROJECT_PREFIX}/detail/${id}`, {
     method: 'GET',
+    // 默认不传这个键,调用方不关心时请求参数保持原样
+    ...(options?.skipErrorHandler ? { skipErrorHandler: true } : {}),
   });
 }
 
@@ -235,6 +250,42 @@ export async function updateProject(
     method: 'PUT',
     data: params,
   });
+}
+
+/**
+ * 状态推进 —— 后端 `POST /pm_project/pm_project/transition/{id}`。
+ *
+ * 后端 `ProjectTransitionSchema`:
+ * - `status_code`:必填,目标状态码(字典 `module_pm_project_status`)
+ * - `reason`:选填,变更原因(≤256 字)
+ *
+ * ⚠️ **不走全局错误处理**(`skipErrorHandler: true`):失败提示由**推进弹窗**
+ *   自己弹一次(「状态未变化」要与别的错误分开说)⇒ 不带这个开关会**弹两次**
+ *   (全局红 + 弹窗红/黄)。
+ *
+ * ⚠️ 后端的失败信封里的 `code` 是 `RET.EXCEPTION.code`(**不是业务码**)
+ *   ⇒ 前端**不许按 code 分支**,只看 `msg` 文案。
+ */
+export type ProjectTransitionParams = {
+  /** 目标状态码(字典 module_pm_project_status) */
+  status_code: string;
+  /** 变更原因(选填,≤256 字) */
+  reason?: string | null;
+};
+
+/** 推进项目状态(写 audit 日志;**不校验合法迁移**) */
+export async function transitionProject(
+  id: number,
+  params: ProjectTransitionParams,
+): Promise<ApiResponse<ProjectOut>> {
+  return request<ApiResponse<ProjectOut>>(
+    `${PM_PROJECT_PREFIX}/transition/${id}`,
+    {
+      method: 'POST',
+      data: params,
+      skipErrorHandler: true,
+    },
+  );
 }
 
 /** 删除项目(后端请求体是裸数组,不是 { ids }) */

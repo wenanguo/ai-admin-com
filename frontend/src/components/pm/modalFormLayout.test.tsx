@@ -61,6 +61,9 @@ vi.mock('@/services/api/system/user', () => ({
 
 vi.mock('@/services/api/pm/project', () => ({
   listProjects: vi.fn(async () => ({ data: { items: [] } })),
+  // 项目弹窗在**编辑态**提交前会重新读一次 detail（issue #436）
+  // ⇒ 这个模块被整体替换了 ⇒ 得把它也补上，否则 import 就炸
+  getProjectDetail: vi.fn(async () => ({ data: {} })),
 }));
 
 vi.mock('@/services/api/pm/milestone', () => ({
