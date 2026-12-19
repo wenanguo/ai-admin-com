@@ -22,6 +22,34 @@ import { getMessage } from '@/utils/appMessage';
 /** 重放标记:防止刷新后仍然 401 时无限递归 */
 const RETRIED_FLAG = '__aiadminRetried';
 
+/**
+ * **按请求**的开关:这个请求的失败**不许**影响登录态,也**不弹**全局提示。
+ *
+ * ## 为什么需要它
+ * 顶栏的通知铃铛（`GET /pm_project/pm/notify/feed`）与页面上的「我的统计」
+ * （`GET /pm_project/pm/me/stats`）是**后台取数**:它们 401 的时候,
+ * 页面上的其它东西多半也该 401 了 —— 但**由这两个请求把用户踢出登录**是错的
+ * （一个角标取不到数,不该把人踢出工作台）。
+ *
+ * ⚠️ `skipErrorHandler` **挡不住**这条：`errorHandler` 里未授权的分支
+ *    是**先于** `skipErrorHandler` 判的（登录态失效是全局问题）
+ *    ⇒ 需要一个**单独的**开关。
+ *
+ * ## 语义
+ * - 401 / 未授权信封 ⇒ **不刷新 token、不清登录态、不跳登录页**，错误原样抛给调用方；
+ * - 其它错误 ⇒ 不弹全局 toast（调用方自己在组件里落空态）。
+ *
+ * 默认**不传** ⇒ 行为与以前完全一样。
+ */
+const SKIP_UNAUTHORIZED = 'skipUnauthorized';
+
+/** 这个请求是不是「不许影响登录态」的那一个 */
+function skipsUnauthorized(config: unknown): boolean {
+  return Boolean(
+    (config as Record<string, unknown> | undefined | null)?.[SKIP_UNAUTHORIZED],
+  );
+}
+
 function redirectToLogin() {
   const { pathname, search, hash } = window.location;
 
@@ -75,6 +103,14 @@ export const errorConfig: RequestConfig = {
       //    而 AI 服务的请求也设了 `skipErrorHandler: true`（不想在每个页面上
       //    弹一次全局提示）—— 若连这条也跳过，token 过期后用户就**卡在
       //    一个登不进去也退不出来的界面**里。
+      //
+      // ⚠️ 但 `skipUnauthorized`（按请求的开关）是**另一回事**：
+      //    调用方明确说了「这个请求的失败不许影响登录态」
+      //    （顶栏铃铛 / 我的统计这种后台取数）⇒ 静默失败，错误抛给调用方。
+      if (opts?.skipUnauthorized) {
+        return;
+      }
+
       if (error?.name === 'UnauthorizedError') {
         clearAuth();
         redirectToLogin();
@@ -152,6 +188,11 @@ export const errorConfig: RequestConfig = {
 
         if (isApiResponse(body) && !isSuccess(body)) {
           if (isUnauthorized(body)) {
+            // ⚠️ 「不许影响登录态」的请求 ⇒ 不刷新 token、不登出，
+            //    只把错误抛给调用方（它自己落空态）
+            if (skipsUnauthorized(response.config)) {
+              throw createUnauthorizedError();
+            }
             return handleUnauthorized(response.config);
           }
           throw createBizError(body);
@@ -179,6 +220,11 @@ export const errorConfig: RequestConfig = {
           error?.response?.status === 401 ||
           isUnauthorized(error?.response?.data)
         ) {
+          // ⚠️ 「不许影响登录态」的请求 ⇒ 不刷新 token、不登出，
+          //    只把错误抛给调用方（它自己落空态）
+          if (skipsUnauthorized(error.config)) {
+            throw createUnauthorizedError();
+          }
           return handleUnauthorized(error.config);
         }
 

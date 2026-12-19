@@ -28,6 +28,15 @@ vi.mock('@umijs/max', () => ({
       ({ defaultMessage }: { defaultMessage: string }) => defaultMessage,
     ),
   })),
+  // 顶栏的通知铃铛会取数（issue #435）⇒ 这里补上 request
+  // （不打桩的话 ESM 命名导入会直接报错，整个测试文件都加载不了）
+  request: vi.fn(async () => ({
+    code: 0,
+    msg: 'ok',
+    data: null,
+    status_code: 200,
+    success: true,
+  })),
 }));
 
 vi.mock('@/auth/session', () => ({
@@ -58,6 +67,8 @@ vi.mock('@ant-design/icons', () => ({
   // 顶栏的「设置」按钮（布局与主题）。
   SettingOutlined: () => null,
   CloseOutlined: () => null,
+  // 顶栏的通知铃铛（issue #435）。
+  BellOutlined: () => null,
 }));
 
 vi.mock('./requestErrorConfig', () => ({
@@ -407,5 +418,30 @@ describe('app rootContainer', () => {
     const { API_BASE_URL } = await import('@/services/http');
 
     expect(request.baseURL).toBe(API_BASE_URL);
+  });
+});
+
+/**
+ * **顶栏的动作区**（issue #435）。
+ *
+ * 钉的是「通知铃铛**真的挂在顶栏**」——
+ * 本仓顶栏此前**没有**铃铛（那是本单新加的元素）⇒ 有人把它删了这条要红。
+ */
+describe('app layout actionsRender', () => {
+  it('顶栏有通知铃铛', async () => {
+    const { layout } = await import('./app');
+
+    const config = layout({
+      initialState: { currentUser: backendUser },
+      setInitialState: vi.fn(),
+    } as any);
+
+    // ⚠️ `actionsRender` 在 ProLayout 的类型里是个联合类型（含 `false`）
+    //   ⇒ 这里窄化成本仓自己的那个「无参函数」
+    const actions = (config.actionsRender as unknown as () => React.ReactNode)();
+
+    const { container } = await render(<div>{actions as any}</div>);
+
+    expect(container.querySelector('[data-testid="notify-bell"]')).toBeTruthy();
   });
 });

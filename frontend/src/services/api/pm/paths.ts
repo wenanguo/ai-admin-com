@@ -31,3 +31,20 @@ export const PM_TASK_PREFIX = '/pm_project/pm_task';
 
 /** 风险:`/pm_risk/pm_risk` */
 export const PM_RISK_PREFIX = '/pm_risk/pm_risk';
+
+/**
+ * 通知中心:`/pm_project/pm/notify`（issue #435）
+ *
+ * ⚠️ 注意**第三段是 `pm` 而不是 `pm_notify`**：
+ * 后端 controller 自己的 prefix 是 `/pm/notify`（不是 `/pm_notify`）
+ * ⇒ 加上容器前缀 `/pm_project` 就是三段。
+ * 端点:`GET /feed`（聚合动态）· `POST /read-all`（v1 只回时间戳）。
+ */
+export const PM_NOTIFY_PREFIX = '/pm_project/pm/notify';
+
+/**
+ * 个人统计:`/pm_project/pm/me`（issue #435）
+ *
+ * ⚠️ 同上：后端 controller 的 prefix 是 `/pm/me` ⇒ 端点是 `GET /stats`。
+ */
+export const PM_ME_PREFIX = '/pm_project/pm/me';

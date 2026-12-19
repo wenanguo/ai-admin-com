@@ -439,3 +439,50 @@ describe('TaskListView 的「详情」入口（issue #359）', () => {
     expect(buttons).toContain('编辑');
   });
 });
+
+/**
+ * **通知跳转的落点**（issue #435）。
+ *
+ * 通知面板点一条「任务」类通知 ⇒ 跳到 `/pm/task?task_id=<id>`
+ * ⇒ 列表视图要**自动打开那条任务的详情抽屉**（否则「点得进去」只是换了个页面）。
+ */
+describe('TaskListView 的 focusTaskId（issue #435）', () => {
+  async function renderWithFocus(focusTaskId: number | null) {
+    setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    return render(
+      <QueryClientProvider client={queryClient}>
+        <TaskListView
+          view="list"
+          onViewChange={vi.fn()}
+          focusTaskId={focusTaskId}
+        />
+      </QueryClientProvider>,
+    );
+  }
+
+  it('focusTaskId 命中数据集 ⇒ 自动打开那条任务的详情抽屉', async () => {
+    await renderWithFocus(2);
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('.ant-drawer')).toBeTruthy();
+    });
+    expect(document.querySelector('.ant-drawer')?.textContent).toContain(
+      '写文档',
+    );
+  });
+
+  it('focusTaskId 不在数据集里 ⇒ 不开抽屉（不报错）', async () => {
+    await renderWithFocus(999);
+
+    // 等表格把数据渲染出来（说明组件确实跑起来了）
+    await vi.waitFor(() => {
+      expect(document.querySelectorAll('.ant-table-tbody tr').length).toBeGreaterThan(
+        0,
+      );
+    });
+    expect(document.querySelector('.ant-drawer')).toBeFalsy();
+  });
+});

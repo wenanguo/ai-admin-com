@@ -418,6 +418,20 @@ describe('requestErrorConfig', () => {
       expect(message.error).toHaveBeenCalledWith('网络连接异常，请稍后重试');
     });
 
+    it('does not clear the session for a request that opted out (skipUnauthorized)', () => {
+      // ⚠️ 顶栏的通知铃铛 / 页面上的「我的统计」就是这种请求：
+      //    它们 401 **不许**把用户踢出登录（一个角标取不到数，不该把人踢出工作台）。
+      const error: any = new Error('登录状态已失效，请重新登录');
+      error.name = 'UnauthorizedError';
+
+      errorHandler(error, { skipUnauthorized: true });
+
+      expect(clearAuth).not.toHaveBeenCalled();
+      expect(mockHistoryReplace).not.toHaveBeenCalled();
+      // 也不弹全局提示（调用方自己在组件里落空态）
+      expect(message.error).not.toHaveBeenCalled();
+    });
+
     it('clears the session and redirects to login for an unauthorized error', () => {
       const error: any = new Error('登录状态已失效，请重新登录');
       error.name = 'UnauthorizedError';
@@ -640,6 +654,19 @@ describe('401 silent refresh and replay', () => {
     await Promise.all([onRejected(unauthorized), onRejected(unauthorized)]);
 
     expect(refreshCalls()).toHaveLength(1);
+  });
+
+  it('does not refresh the token for a request that opted out (skipUnauthorized)', async () => {
+    // ⚠️ 「不许影响登录态」的请求 ⇒ 401 **不刷新 token**（刷新失败会清登录态 + 跳登录页）
+    const onRejected = getResponseInterceptors()[1];
+
+    const error = await onRejected({
+      response: { status: 401 },
+      config: { url: '/pm_project/pm/notify/feed', skipUnauthorized: true },
+    }).catch((e: unknown) => e);
+
+    expect(error).toMatchObject({ name: 'UnauthorizedError' });
+    expect(refreshCalls()).toHaveLength(0);
   });
 
   it('does not replay twice when the retried request is still unauthorized', async () => {
