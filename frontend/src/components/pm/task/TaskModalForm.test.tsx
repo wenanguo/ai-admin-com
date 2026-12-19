@@ -133,7 +133,21 @@ async function waitForModal(): Promise<void> {
   );
 }
 
-/** 在弹窗的下拉里选一个候选（选项在 portal 里）。 */
+/**
+ * 在弹窗的下拉里选一个候选（选项在 portal 里）。
+ *
+ * ⚠️ **为什么不用「按 DOM id」定位（#441 留下的坑，别改回去）**：
+ *
+ * - `#441` 把 `@ant-design/pro-components` 升到 3.1.15-9 ⇒ pro-components 的
+ *   `BaseForm` 会拿 `nanoid()`（形如 `5557484c-aef7-40af-83c9-9e1ca7a6aa8c`）
+ *   当作 antd `<Form name={...}>` ⇒ antd 用它拼字段 id
+ *   ⇒ DOM id 变成 `<uuid>_xxx` ⇒ **以数字开头，不是合法 CSS 选择器**。
+ * - vitest-browser 的 `page.elementLocator(元素)` / `userEvent.type(元素, 文本)`
+ *   内部会按 `#id` 拼 CSS 路径 ⇒ `querySelectorAll` 抛
+ *   `SyntaxError: '...' is not a valid selector`（uuid 首字符是数字的概率 ~5/8 ⇒ 必红）。
+ * - ⇒ 这里一律用**不依赖 id** 的定位：输入框按 label（`internal:label=`），
+ *   候选项用 DOM 层的 click（打的是**当场断言过的那一个可见候选**）。
+ */
 async function pickOption(
   label: string,
   optionText: string,
@@ -142,7 +156,8 @@ async function pickOption(
   expect(item, `要能找到表单项「${label}」`).toBeTruthy();
   const input = item?.querySelector<HTMLInputElement>('input[role="combobox"]');
   expect(input, `表单项「${label}」里要有下拉输入框`).toBeTruthy();
-  await page.elementLocator(input as HTMLInputElement).click({ timeout: 20_000 });
+  // ⚠️ 按 label 定位（不依赖 uuid id）⇒ 见上面的历史说明。
+  await page.getByLabelText(label).click({ timeout: 20_000 });
 
   await vi.waitFor(() => {
     const options = Array.from(
@@ -161,7 +176,11 @@ async function pickOption(
       '.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option',
     ),
   ).find((it) => it.textContent?.trim() === optionText) as HTMLElement;
-  await page.elementLocator(option).click({ timeout: 20_000 });
+  expect(option, `下拉「${label}」里要有「${optionText}」这个候选`).toBeTruthy();
+  // ⚠️ **DOM 层的 click**（不用 locator）：选项在 portal 里，
+  //    按角色定位会同时命中**别的下拉里同名但已隐藏**的候选 ⇒ 点不到。
+  //    DOM 层的 click 打的正是上面断言过的那一个可见候选 ⇒ 与 DOM id 无关。
+  (option as HTMLElement).click();
 }
 
 /**
