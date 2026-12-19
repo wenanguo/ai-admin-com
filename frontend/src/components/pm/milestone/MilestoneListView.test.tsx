@@ -38,6 +38,10 @@ vi.mock('@/services/api/pm/milestone', () => ({
   createMilestone: vi.fn(),
   updateMilestone: vi.fn(),
   deleteMilestones: vi.fn(),
+  /** 导入导出（issue #434）—— 这些用例不碰它们 */
+  exportMilestones: vi.fn(),
+  importMilestones: vi.fn(),
+  downloadMilestoneTemplate: vi.fn(),
 }));
 
 vi.mock('@/services/api/pm/project', () => ({

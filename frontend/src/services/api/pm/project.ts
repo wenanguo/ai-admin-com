@@ -1,5 +1,11 @@
 import { request } from '@umijs/max';
+import type { DownloadedFile } from '@/services/download';
 import type { ApiResponse, PageQuery, PageResult } from '@/services/types';
+import {
+  downloadTemplateModule,
+  exportModule,
+  importModule,
+} from './exportImport';
 import { PM_PROJECT_PREFIX } from './paths';
 
 /**
@@ -245,4 +251,40 @@ export async function deleteProjects(
     method: 'DELETE',
     data: ids,
   });
+}
+
+/* -------------------------------------------------------------------------- */
+/* 导入导出（issue #434）                                                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 导出项目：**POST** + **query 参数** ⇒ 拿到后端给的 xlsx 流。
+ *
+ * ⚠️ **关键词要改名**：前端的筛选关键词叫 `keyword`（匹配名称或编码），
+ *    后端导出参数里没有 `keyword`，只有 `name` 与 `code`
+ *    ⇒ 导出时把 `keyword` 映射成 `name`（见 `components/pm/project/projectExportParams.ts`）。
+ * ⚠️ 后端 export 走 `list_service`（不分页）⇒ 导出的行 = 当前筛选条件下的**全部**行。
+ *
+ * @param params 当前的筛选条件（`name` / `code` / `status_code` / `owner_id` …）
+ */
+export async function exportProjects(
+  params: ProjectListParams,
+): Promise<DownloadedFile> {
+  return exportModule(
+    PM_PROJECT_PREFIX,
+    params as Record<string, unknown>,
+    'module_pm_project.xlsx',
+  );
+}
+
+/** 导入项目（multipart/form-data 的 `.xlsx`）⇒ 返回**后端给的**导入结果 */
+export async function importProjects(
+  file: File,
+): Promise<ApiResponse<string>> {
+  return importModule(PM_PROJECT_PREFIX, file);
+}
+
+/** 下载项目导入模板（**后端给的**模板文件） */
+export async function downloadProjectTemplate(): Promise<DownloadedFile> {
+  return downloadTemplateModule(PM_PROJECT_PREFIX, '项目管理导入模板.xlsx');
 }

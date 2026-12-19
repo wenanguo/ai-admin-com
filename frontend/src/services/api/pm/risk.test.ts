@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createRisk,
   deleteRisks,
+  downloadRiskTemplate,
+  exportRisks,
   getRiskDetail,
+  importRisks,
   listRisks,
   updateRisk,
 } from './risk';
@@ -136,6 +139,48 @@ describe('pm risk service', () => {
       id: 1,
       name: '张三',
       username: 'zhangsan',
+    });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 导入导出（issue #434）                                               */
+  /* ------------------------------------------------------------------ */
+
+  it('导出风险：POST + query 参数（筛选条件）+ blob 响应', async () => {
+    await exportRisks({ title: '交付', category_code: 'technical' });
+
+    expect(request).toHaveBeenCalledWith('/pm_risk/pm_risk/export', {
+      method: 'POST',
+      params: { title: '交付', category_code: 'technical' },
+      responseType: 'blob',
+      getResponse: true,
+    });
+  });
+
+  it('导入风险：multipart/form-data，且不手设 Content-Type', async () => {
+    const file = new File(['xlsx'], 'risks.xlsx');
+
+    await importRisks(file);
+
+    const [url, options] = vi.mocked(request).mock.calls[0] as unknown as [
+      string,
+      { method: string; data: FormData; headers?: unknown },
+    ];
+    expect(url).toBe('/pm_risk/pm_risk/import');
+    expect(options.method).toBe('POST');
+    expect((options as Record<string, unknown>).headers).toBeUndefined();
+    const form = (options as { data: FormData }).data;
+    expect(form).toBeInstanceOf(FormData);
+    expect(form.get('file')).toBeInstanceOf(File);
+  });
+
+  it('下载风险导入模板：POST + blob 响应', async () => {
+    await downloadRiskTemplate();
+
+    expect(request).toHaveBeenCalledWith('/pm_risk/pm_risk/download/template', {
+      method: 'POST',
+      responseType: 'blob',
+      getResponse: true,
     });
   });
 });

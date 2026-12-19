@@ -40,6 +40,10 @@ vi.mock('@/services/api/pm/risk', () => ({
   createRisk: vi.fn(),
   updateRisk: vi.fn(),
   deleteRisks: vi.fn(),
+  /** 导入导出（issue #434）—— 这些用例不碰它们 */
+  exportRisks: vi.fn(),
+  importRisks: vi.fn(),
+  downloadRiskTemplate: vi.fn(),
 }));
 
 vi.mock('@/services/api/pm/project', () => ({

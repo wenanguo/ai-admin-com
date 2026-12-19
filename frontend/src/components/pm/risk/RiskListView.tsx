@@ -10,6 +10,7 @@ import {
   useCrudTable,
 } from '@/components/CrudTable';
 import { riskColumns } from '@/components/pm/columns/risk';
+import { ImportExportButtons } from '@/components/pm/ImportExportButtons';
 import {
   RISK_DETAIL_PERMISSION,
   RiskDetailDrawer,
@@ -19,13 +20,21 @@ import { RiskToolbar } from '@/components/pm/risk/RiskToolbar';
 import { toValueEnum } from '@/components/pm/toValueEnum';
 import { useDictOptions } from '@/components/pm/useDictOptions';
 import { listProjects } from '@/services/api/pm/project';
-import type { RiskCreateParams, RiskOut } from '@/services/api/pm/risk';
+import type {
+  RiskCreateParams,
+  RiskListParams,
+  RiskOut,
+} from '@/services/api/pm/risk';
 import {
   createRisk,
   deleteRisks,
+  downloadRiskTemplate,
+  exportRisks,
+  importRisks,
   listRisks,
   updateRisk,
 } from '@/services/api/pm/risk';
+import { triggerDownload } from '@/services/download';
 import { toProTableRequest } from '@/services/paginate';
 import RiskHeatmap, { type RiskCell } from './RiskHeatmap';
 import type { RiskFilterInitial, RiskFilterValues } from './useRiskFilters';
@@ -228,6 +237,38 @@ export function RiskListView({
     [statusOptions],
   );
 
+  /*
+    **导出 / 导入 / 下载模板**（issue #434）。
+
+    ⚠️ **导出带上的是「当前的筛选条件」**（`filters.params` + 页签限定的
+    `project_id`）⇒ 导出的行 = 后端在**同一组条件**下的**全部**行
+    （后端 export 走 `list_service`，不分页 ⇒ 不受前端分页影响）。
+  */
+  const exportParams = useMemo(
+    () =>
+      ({
+        ...(filters.params as RiskListParams),
+        ...(projectId ? { project_id: projectId } : {}),
+      }) as RiskListParams,
+    [filters.params, projectId],
+  );
+
+  /** 导出：后端给的 xlsx ⇒ 交给浏览器下载 */
+  const handleExport = useCallback(async () => {
+    triggerDownload(await exportRisks(exportParams));
+  }, [exportParams]);
+
+  /** 导入：上传文件 ⇒ 展示**后端给的**结果 */
+  const handleImport = useCallback(async (file: File) => {
+    const response = await importRisks(file);
+    return response?.data ?? response?.msg ?? '导入完成';
+  }, []);
+
+  /** 下载模板：后端给的模板文件 */
+  const handleDownloadTemplate = useCallback(async () => {
+    triggerDownload(await downloadRiskTemplate());
+  }, []);
+
   /**
    * 热力图要统计**全部**风险(不是当前页),所以单独拉一次。
    *
@@ -400,6 +441,22 @@ export function RiskListView({
             projectOptions={projectOptions}
             categoryValueEnum={categoryValueEnum}
             statusValueEnum={statusValueEnum}
+          />,
+          /*
+            「导出 Excel」与「导入」在**搜索/筛选的右边**、「新增」的左边
+            ⇒ 四个模块**同一位置**（issue #434）。
+            ⛔ 没有权限 ⇒ **整个按钮不渲染**（不是 disabled）。
+          */
+          <ImportExportButtons
+            key="import-export"
+            entityName="风险"
+            exportPerm="module_pm_risk:pm_risk:export"
+            importPerm="module_pm_risk:pm_risk:import"
+            downloadPerm="module_pm_risk:pm_risk:download"
+            onExport={handleExport}
+            onImport={handleImport}
+            onDownloadTemplate={handleDownloadTemplate}
+            testIdPrefix="risk"
           />,
           <Button
             key="create"

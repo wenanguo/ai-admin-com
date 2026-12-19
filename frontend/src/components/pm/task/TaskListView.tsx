@@ -39,15 +39,25 @@ import {
 } from '@/components/CrudTable';
 import { deleteConfirmContent } from '@/components/CrudTable/deleteConfirmText';
 import { taskColumns } from '@/components/pm/columns/task';
+import { ImportExportButtons } from '@/components/pm/ImportExportButtons';
 import { toValueEnum } from '@/components/pm/toValueEnum';
 import { useDictOptions } from '@/components/pm/useDictOptions';
 import { useProjectNames } from '@/components/pm/useProjectNames';
 import type {
   TaskCreateParams,
+  TaskListParams,
   TaskOut,
   TaskUpdateParams,
 } from '@/services/api/pm/task';
-import { createTask, deleteTasks, updateTask } from '@/services/api/pm/task';
+import {
+  createTask,
+  deleteTasks,
+  downloadTaskTemplate,
+  exportTasks,
+  importTasks,
+  updateTask,
+} from '@/services/api/pm/task';
+import { triggerDownload } from '@/services/download';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import TaskModalForm from './TaskModalForm';
 import { TaskToolbar } from './TaskToolbar';
@@ -267,6 +277,38 @@ export function TaskListView({
     typeOptions,
     projectOptions,
   });
+
+  /*
+    **导出 / 导入 / 下载模板**（issue #434）。
+
+    ⚠️ **导出带上的是「当前的筛选条件」**（`filters.params` + 页签限定的
+    `project_id`）⇒ 导出的行 = 后端在**同一组条件**下的**全部**行
+    （后端 export 走 `list_service`，不分页 ⇒ 不受前端分页影响）。
+  */
+  const exportParams = useMemo(
+    () =>
+      ({
+        ...(filters.params as TaskListParams),
+        ...(projectId ? { project_id: projectId } : {}),
+      }) as TaskListParams,
+    [filters.params, projectId],
+  );
+
+  /** 导出：后端给的 xlsx ⇒ 交给浏览器下载 */
+  const handleExport = useCallback(async () => {
+    triggerDownload(await exportTasks(exportParams));
+  }, [exportParams]);
+
+  /** 导入：上传文件 ⇒ 展示**后端给的**结果 */
+  const handleImport = useCallback(async (file: File) => {
+    const response = await importTasks(file);
+    return response?.data ?? response?.msg ?? '导入完成';
+  }, []);
+
+  /** 下载模板：后端给的模板文件 */
+  const handleDownloadTemplate = useCallback(async () => {
+    triggerDownload(await downloadTaskTemplate());
+  }, []);
 
   /**
    * 列表的取数：**在本地做**（过滤 + 分页）。
@@ -490,6 +532,22 @@ export function TaskListView({
             搜索框 + 「查询」+ 「筛选」都收在这里（见 ./TaskToolbar）。
           */
           <TaskToolbar key="toolbar" {...toolbarProps} />,
+          /*
+            「导出 Excel」与「导入」在**搜索/筛选的右边**、「新增」的左边
+            ⇒ 四个模块**同一位置**（issue #434）。
+            ⛔ 没有权限 ⇒ **整个按钮不渲染**（不是 disabled）。
+          */
+          <ImportExportButtons
+            key="import-export"
+            entityName="任务"
+            exportPerm="module_pm_project:pm_task:export"
+            importPerm="module_pm_project:pm_task:import"
+            downloadPerm="module_pm_project:pm_task:download"
+            onExport={handleExport}
+            onImport={handleImport}
+            onDownloadTemplate={handleDownloadTemplate}
+            testIdPrefix="task"
+          />,
           <Button
             key="create"
             type="primary"

@@ -1,5 +1,11 @@
 import { request } from '@umijs/max';
+import type { DownloadedFile } from '@/services/download';
 import type { ApiResponse, PageQuery, PageResult } from '@/services/types';
+import {
+  downloadTemplateModule,
+  exportModule,
+  importModule,
+} from './exportImport';
 import { PM_TASK_PREFIX } from './paths';
 
 /**
@@ -208,4 +214,42 @@ export async function deleteTasks(ids: number[]): Promise<ApiResponse<null>> {
     method: 'DELETE',
     data: ids,
   });
+}
+
+/* -------------------------------------------------------------------------- */
+/* 导入导出（issue #434）                                                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 导出任务：**POST** + **query 参数** ⇒ 拿到后端给的 xlsx 流。
+ *
+ * ⚠️ **导出是 POST 不是 GET** ⇒ 筛选条件只能走 query 参数
+ *    （后端 `ModulePmTaskQueryParam` 的 25 个字段与 `TaskListParams` 一一对应）。
+ * ⚠️ 后端 export 走的是 `list_service`（不是分页的 `page_service`）
+ *    ⇒ 导出的行 = **当前筛选条件下的全部行**，不受前端分页影响。
+ *
+ * @param params 当前的筛选条件（`title` / `status_code` / `project_id` …）
+ */
+export async function exportTasks(
+  params: TaskListParams,
+): Promise<DownloadedFile> {
+  return exportModule(
+    PM_TASK_PREFIX,
+    params as Record<string, unknown>,
+    'module_pm_task.xlsx',
+  );
+}
+
+/**
+ * 导入任务：**multipart/form-data** 的 `.xlsx` ⇒ 返回**后端给的**导入结果。
+ *
+ * ⚠️ 字段映射由**后端**定 ⇒ 前端只管上传 + 展示返回结果，不做字段校验/预检。
+ */
+export async function importTasks(file: File): Promise<ApiResponse<string>> {
+  return importModule(PM_TASK_PREFIX, file);
+}
+
+/** 下载任务导入模板（**后端给的**模板文件，前端不拼） */
+export async function downloadTaskTemplate(): Promise<DownloadedFile> {
+  return downloadTemplateModule(PM_TASK_PREFIX, '任务导入模板.xlsx');
 }

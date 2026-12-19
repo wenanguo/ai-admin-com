@@ -40,6 +40,10 @@ vi.mock('@/services/api/pm/project', () => ({
   createProject: vi.fn(),
   updateProject: vi.fn(),
   deleteProjects: vi.fn(),
+  /** 导入导出（issue #434）—— 这些用例不碰它们 */
+  exportProjects: vi.fn(),
+  importProjects: vi.fn(),
+  downloadProjectTemplate: vi.fn(),
 }));
 
 vi.mock('@/services/api/system/dict', () => ({

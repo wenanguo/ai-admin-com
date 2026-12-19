@@ -35,6 +35,7 @@ import {
   useCrudTable,
 } from '@/components/CrudTable';
 import { milestoneColumns } from '@/components/pm/columns/milestone';
+import { ImportExportButtons } from '@/components/pm/ImportExportButtons';
 import {
   MILESTONE_DETAIL_PERMISSION,
   MilestoneDetailDrawer,
@@ -45,15 +46,20 @@ import { toValueEnum } from '@/components/pm/toValueEnum';
 import { useDictOptions } from '@/components/pm/useDictOptions';
 import type {
   MilestoneCreateParams,
+  MilestoneListParams,
   MilestoneOut,
   MilestoneUpdateParams,
 } from '@/services/api/pm/milestone';
 import {
   createMilestone,
   deleteMilestones,
+  downloadMilestoneTemplate,
+  exportMilestones,
+  importMilestones,
   listMilestones,
   updateMilestone,
 } from '@/services/api/pm/milestone';
+import { triggerDownload } from '@/services/download';
 import { toProTableRequest } from '@/services/paginate';
 import type {
   MilestoneFilterInitial,
@@ -192,6 +198,38 @@ export function MilestoneListView({
     detailPerm: MILESTONE_DETAIL_PERMISSION,
   });
 
+  /*
+    **导出 / 导入 / 下载模板**（issue #434）。
+
+    ⚠️ **导出带上的是「当前的筛选条件」**（`filters.params` + 页签限定的
+    `project_id`）⇒ 导出的行 = 后端在**同一组条件**下的**全部**行
+    （后端 export 走 `list_service`，不分页 ⇒ 不受前端分页影响）。
+  */
+  const exportParams = useMemo(
+    () =>
+      ({
+        ...(filters.params as MilestoneListParams),
+        ...(projectId ? { project_id: projectId } : {}),
+      }) as MilestoneListParams,
+    [filters.params, projectId],
+  );
+
+  /** 导出：后端给的 xlsx ⇒ 交给浏览器下载 */
+  const handleExport = useCallback(async () => {
+    triggerDownload(await exportMilestones(exportParams));
+  }, [exportParams]);
+
+  /** 导入：上传文件 ⇒ 展示**后端给的**结果 */
+  const handleImport = useCallback(async (file: File) => {
+    const response = await importMilestones(file);
+    return response?.data ?? response?.msg ?? '导入完成';
+  }, []);
+
+  /** 下载模板：后端给的模板文件 */
+  const handleDownloadTemplate = useCallback(async () => {
+    triggerDownload(await downloadMilestoneTemplate());
+  }, []);
+
   return (
     <>
       <ProTable<MilestoneOut>
@@ -253,6 +291,22 @@ export function MilestoneListView({
             onApplyFilters={filters.apply}
             onResetFilters={filters.reset}
             statusValueEnum={statusValueEnum}
+          />,
+          /*
+            「导出 Excel」与「导入」在**搜索/筛选的右边**、「新增」的左边
+            ⇒ 四个模块**同一位置**（issue #434）。
+            ⛔ 没有权限 ⇒ **整个按钮不渲染**（不是 disabled）。
+          */
+          <ImportExportButtons
+            key="import-export"
+            entityName="里程碑"
+            exportPerm="module_pm_project:pm_milestone:export"
+            importPerm="module_pm_project:pm_milestone:import"
+            downloadPerm="module_pm_project:pm_milestone:download"
+            onExport={handleExport}
+            onImport={handleImport}
+            onDownloadTemplate={handleDownloadTemplate}
+            testIdPrefix="milestone"
           />,
           <Button
             key="create"

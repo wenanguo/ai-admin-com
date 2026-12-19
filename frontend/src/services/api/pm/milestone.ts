@@ -1,5 +1,11 @@
 import { request } from '@umijs/max';
+import type { DownloadedFile } from '@/services/download';
 import type { ApiResponse, PageQuery, PageResult } from '@/services/types';
+import {
+  downloadTemplateModule,
+  exportModule,
+  importModule,
+} from './exportImport';
 import { PM_MILESTONE_PREFIX } from './paths';
 
 /**
@@ -159,4 +165,37 @@ export async function deleteMilestones(
     method: 'DELETE',
     data: ids,
   });
+}
+
+/* -------------------------------------------------------------------------- */
+/* 导入导出（issue #434）                                                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 导出里程碑：**POST** + **query 参数** ⇒ 拿到后端给的 xlsx 流。
+ *
+ * ⚠️ 后端 export 走 `list_service`（不分页）⇒ 导出的行 = 当前筛选条件下的**全部**行。
+ *
+ * @param params 当前的筛选条件（`name`（关键词）/ `status_code` / `project_id` …）
+ */
+export async function exportMilestones(
+  params: MilestoneListParams,
+): Promise<DownloadedFile> {
+  return exportModule(
+    PM_MILESTONE_PREFIX,
+    params as Record<string, unknown>,
+    'module_pm_milestone.xlsx',
+  );
+}
+
+/** 导入里程碑（multipart/form-data 的 `.xlsx`）⇒ 返回**后端给的**导入结果 */
+export async function importMilestones(
+  file: File,
+): Promise<ApiResponse<string>> {
+  return importModule(PM_MILESTONE_PREFIX, file);
+}
+
+/** 下载里程碑导入模板（**后端给的**模板文件） */
+export async function downloadMilestoneTemplate(): Promise<DownloadedFile> {
+  return downloadTemplateModule(PM_MILESTONE_PREFIX, '里程碑导入模板.xlsx');
 }
