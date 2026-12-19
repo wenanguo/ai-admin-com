@@ -32,6 +32,7 @@ import { Link, useAccess } from '@umijs/max';
 import { Button } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo, useState } from 'react';
+import { toNodeArray } from '@/components/AntdOperationColumn';
 import {
   CRUD_PAGINATION,
   useCrudColumns,
@@ -63,6 +64,9 @@ import { listUsers } from '@/services/api/system/user';
 import { narrowByKeyword } from './narrowByKeyword';
 import { toProjectExportParams } from './projectExportParams';
 import ProjectModalForm from './ProjectModalForm';
+import ProjectTransitionModal, {
+  PROJECT_TRANSITION_PERMISSION,
+} from './ProjectTransitionModal';
 import { ProjectToolbar } from './ProjectToolbar';
 import { ProjectTruncationNotice } from '@/components/pm/project/ProjectTruncationNotice';
 import { useProjectDataset } from './useProjectDataset';
@@ -300,6 +304,15 @@ export function ProjectListView(): React.ReactElement {
   const [detailRecord, setDetailRecord] = useState<ProjectOut | undefined>(
     undefined,
   );
+
+  /*
+    **推进状态弹窗的状态**（issue #436）。
+    ⚠️ 弹窗自己按 `record.status_code` 置灰「当前状态」那一个选项。
+  */
+  const [transitionRecord, setTransitionRecord] = useState<
+    ProjectOut | undefined
+  >(undefined);
+  const [transitionOpen, setTransitionOpen] = useState(false);
   const openDetail = useCallback((record: ProjectOut) => {
     setDetailRecord(record);
   }, []);
@@ -323,6 +336,59 @@ export function ProjectListView(): React.ReactElement {
     detailPerm: PROJECT_DETAIL_PERMISSION,
   });
 
+  /*
+    **「推进状态」入口**（issue #436）。
+
+    ⚠️ **权限码与 `update` 是两个码**
+      （`module_pm_project:pm_project:transition`）⇒ 「能编辑项目」
+      **不等于**「能推进状态」⇒ 两个门控**分开**。
+    ⚠️ **没有这个码 ⇒ 整个按钮不渲染**（不是 disabled）
+      ⇒ 跟「详情」同一个口径（`useCrudColumns` 里 detail 的做法）。
+  */
+  const canTransition = access.hasPermission(PROJECT_TRANSITION_PERMISSION);
+
+  /** 打开推进弹窗（记下是哪一行） */
+  const openTransition = useCallback((record: ProjectOut) => {
+    setTransitionRecord(record);
+    setTransitionOpen(true);
+  }, []);
+  /** 弹窗关掉 ⇒ 顺手清掉记录（下次打开是干净的） */
+  const closeTransition = useCallback((open: boolean) => {
+    setTransitionOpen(open);
+    if (!open) setTransitionRecord(undefined);
+  }, []);
+
+  /*
+    把「推进状态」**追加**到脚手架那组按钮之后（角色页的「授权」同款做法）：
+    按钮与权限门控仍然来自脚手架，页面只多出自己的那一个入口。
+    ⚠️ 没有 transition 权限 ⇒ **这个按钮整个不渲染**。
+  */
+  const columnsWithTransition = operationColumns.map<ProColumns<ProjectOut>>(
+    (column) => ({
+      ...column,
+      // 四个按钮（详情 / 编辑 / 删除 / 推进状态）⇒ 宽度要留够
+      width: 280,
+      render: (dom, record, index, action, schema) => {
+        const rendered = column.render?.(dom, record, index, action, schema);
+        return [
+          ...toNodeArray(rendered),
+          ...(canTransition
+            ? [
+                <Button
+                  key="transition"
+                  type="link"
+                  size="small"
+                  onClick={() => openTransition(record)}
+                >
+                  推进状态
+                </Button>,
+              ]
+            : []),
+        ];
+      },
+    }),
+  );
+
   return (
     <>
       {/*
@@ -345,7 +411,7 @@ export function ProjectListView(): React.ReactElement {
         //    ⇒ 这里再写一遍就是同一个标题出现两次
         rowKey="id"
         actionRef={crud.actionRef}
-        columns={[...columns, ...operationColumns]}
+        columns={[...columns, ...columnsWithTransition]}
         request={requestLocal}
         /*
           `__v` 是**数据集的版本号**（react-query 的 dataUpdatedAt）：
@@ -431,6 +497,19 @@ export function ProjectListView(): React.ReactElement {
         open={detailRecord != null}
         record={detailRecord}
         onClose={closeDetail}
+      />
+      {/*
+        **推进状态弹窗**（issue #436）。
+        ⚠️ 失败提示由**弹窗自己**弹（`skipErrorHandler: true`）⇒ 这里不再弹一次。
+        ✅ 成功 ⇒ 重新取全量数据集（列表与卡片**共用同一份** ⇒ 两个视图同时刷新）。
+      */}
+      <ProjectTransitionModal
+        open={transitionOpen}
+        record={transitionRecord}
+        onOpenChange={closeTransition}
+        onSuccess={() => {
+          dataset.reload();
+        }}
       />
     </>
   );

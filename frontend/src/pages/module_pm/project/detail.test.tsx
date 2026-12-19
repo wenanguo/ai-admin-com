@@ -1,17 +1,23 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
-const mocks = vi.hoisted(() => ({ getProjectDetail: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  getProjectDetail: vi.fn(),
+  /** 权限判断（可控 ⇒ 能验「没权限时那个按钮**不出现**」） */
+  hasPermission: vi.fn<(code: string) => boolean>(),
+}));
 
 vi.mock('@umijs/max', () => ({
   useParams: () => ({ id: '1' }),
-  useAccess: () => ({ hasPermission: () => true }),
+  useAccess: () => ({ hasPermission: mocks.hasPermission }),
   useModel: () => ({ initialState: {}, setInitialState: vi.fn() }),
 }));
 
 vi.mock('@/services/api/pm/project', () => ({
   getProjectDetail: mocks.getProjectDetail,
+  // 推进状态弹窗（issue #436）—— 本用例不提交那个弹窗
+  transitionProject: vi.fn(),
 }));
 
 // 「我的统计」数据卡区（issue #435）—— 本页顶部就有它
@@ -52,6 +58,55 @@ vi.mock('./MembersTab', () => ({
 }));
 
 import ProjectDetail from './detail';
+
+/**
+ * **「推进状态」入口**（issue #436）。
+ *
+ * 钉死两件事：
+ * 1. 有 `module_pm_project:pm_project:transition` 权限 ⇒ 详情页顶部
+ *    （状态/优先级标签**同一区域**）有「推进状态」按钮；
+ * 2. **没权限 ⇒ 整个按钮不渲染**（不是 disabled）——
+ *    ⚠️ 这个权限码与 `update` **是两个码**。
+ */
+describe('项目详情页 · 「推进状态」入口（issue #436）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // ⚠️ 默认**全部有权限**（下面的「没权限」用例自己改）
+    mocks.hasPermission.mockReturnValue(true);
+    mocks.getProjectDetail.mockResolvedValue({
+      data: { id: 1, name: '项目一', code: 'P-001', status_code: 'planning' },
+    });
+  });
+
+  /** 页面上的「推进状态」按钮 */
+  function transitionButtons(container: HTMLElement): HTMLElement[] {
+    return Array.from(container.querySelectorAll('button')).filter(
+      (button) => button.textContent?.trim() === '推进状态',
+    );
+  }
+
+  it('有 transition 权限 ⇒ 顶部有「推进状态」按钮', async () => {
+    const { container } = await render(<ProjectDetail />);
+
+    expect(
+      transitionButtons(container).length,
+      '详情页顶部没有「推进状态」按钮',
+    ).toBeGreaterThan(0);
+  });
+
+  it('没有 transition 权限 ⇒ 整个按钮**不渲染**（不是 disabled）', async () => {
+    mocks.hasPermission.mockImplementation(
+      (code) => code !== 'module_pm_project:pm_project:transition',
+    );
+
+    const { container } = await render(<ProjectDetail />);
+
+    expect(
+      transitionButtons(container).length,
+      '没 transition 权限却出现了「推进状态」按钮',
+    ).toBe(0);
+  });
+});
 
 /**
  * 项目详情页的**间距**。

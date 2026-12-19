@@ -40,6 +40,8 @@ vi.mock('@/services/api/pm/project', () => ({
   createProject: vi.fn(),
   updateProject: vi.fn(),
   deleteProjects: vi.fn(),
+  // 推进状态弹窗（issue #436）—— 这些用例不提交那个弹窗
+  transitionProject: vi.fn(),
   /** 导入导出（issue #434）—— 这些用例不碰它们 */
   exportProjects: vi.fn(),
   importProjects: vi.fn(),
@@ -242,6 +244,62 @@ describe('ProjectListView 的工具栏', () => {
  *    把关键词同时塞给 `name` 与 `code` 会变成「名称**与**编码都要命中」
  *    ⇒ 「搜名字搜不到」。
  */
+/**
+ * **「推进状态」按钮**（issue #436）。
+ *
+ * 钉死两件事：
+ * 1. 有 `module_pm_project:pm_project:transition` 权限 ⇒ 操作列有「推进状态」按钮；
+ * 2. **没权限 ⇒ 整个按钮不渲染**（不是 disabled）——
+ *    ⚠️ 这个权限码与 `update` **是两个码** ⇒ 「能编辑」≠「能推进」。
+ */
+describe('ProjectListView 的「推进状态」按钮（issue #436）', () => {
+  /** 操作列里的「推进状态」按钮 */
+  function transitionButtons(container: HTMLElement): HTMLElement[] {
+    return Array.from(container.querySelectorAll('button')).filter(
+      (button) => button.textContent?.trim() === '推进状态',
+    );
+  }
+
+  it('有 `…:transition` 权限 ⇒ 操作列有「推进状态」按钮', async () => {
+    setup();
+    const { container } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(3);
+    });
+
+    expect(
+      transitionButtons(container).length,
+      '操作列里没有「推进状态」按钮',
+    ).toBeGreaterThan(0);
+  });
+
+  it('没有 `…:transition` 权限 ⇒ 整个按钮**不渲染**（不是 disabled）', async () => {
+    setup();
+    // ⚠️ **有 update、没 transition** ⇒ 典型的「能编辑但不能推进」那种角色
+    mocks.hasPermission.mockImplementation(
+      (code) => code !== 'module_pm_project:pm_project:transition',
+    );
+
+    const { container } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(3);
+    });
+
+    expect(
+      transitionButtons(container).length,
+      '没 `…:transition` 权限却出现了「推进状态」按钮 ⇒ 点了就报错',
+    ).toBe(0);
+    // ⚠️ 「编辑」还在（**两个码是分开的**）
+    expect(
+      Array.from(container.querySelectorAll('button')).filter(
+        (button) => button.textContent?.trim() === '编辑',
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+});
+
 describe('narrowByKeyword（关键词命中名称或编码）', () => {
   it('名称命中 ⇒ 命中（编码里没有也算）', () => {
     const scoped = narrowByKeyword(PROJECTS, '部署');
