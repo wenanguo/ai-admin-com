@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createMilestone,
   deleteMilestones,
+  downloadMilestoneTemplate,
+  exportMilestones,
   getMilestoneDetail,
+  importMilestones,
   listMilestones,
   updateMilestone,
 } from './milestone';
@@ -94,5 +97,46 @@ describe('pm milestone service', () => {
       method: 'DELETE',
       data: [1, 2],
     });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 导入导出（issue #434）                                               */
+  /* ------------------------------------------------------------------ */
+
+  it('导出里程碑：POST + query 参数（筛选条件）+ blob 响应', async () => {
+    await exportMilestones({ name: '需求', status_code: 'not_started' });
+
+    expect(request).toHaveBeenCalledWith('/pm_project/pm_milestone/export', {
+      method: 'POST',
+      params: { name: '需求', status_code: 'not_started' },
+      responseType: 'blob',
+      getResponse: true,
+    });
+  });
+
+  it('导入里程碑：multipart/form-data，且不手设 Content-Type', async () => {
+    const file = new File(['xlsx'], 'milestones.xlsx');
+
+    await importMilestones(file);
+
+    const [url, options] = vi.mocked(request).mock.calls[0] as unknown as [
+      string,
+      { method: string; data: FormData; headers?: unknown },
+    ];
+    expect(url).toBe('/pm_project/pm_milestone/import');
+    expect(options.method).toBe('POST');
+    expect((options as Record<string, unknown>).headers).toBeUndefined();
+    const form = (options as { data: FormData }).data;
+    expect(form).toBeInstanceOf(FormData);
+    expect(form.get('file')).toBeInstanceOf(File);
+  });
+
+  it('下载里程碑导入模板：POST + blob 响应', async () => {
+    await downloadMilestoneTemplate();
+
+    expect(request).toHaveBeenCalledWith(
+      '/pm_project/pm_milestone/download/template',
+      { method: 'POST', responseType: 'blob', getResponse: true },
+    );
   });
 });

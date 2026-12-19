@@ -38,6 +38,7 @@ import {
   useCrudTable,
 } from '@/components/CrudTable';
 import { DictTag } from '@/components/pm/DictTag';
+import { ImportExportButtons } from '@/components/pm/ImportExportButtons';
 import { renderJsonTags } from '@/components/pm/JsonTags';
 import { toValueEnum } from '@/components/pm/toValueEnum';
 import { useDictOptions } from '@/components/pm/useDictOptions';
@@ -52,10 +53,15 @@ import type {
 import {
   createProject,
   deleteProjects,
+  downloadProjectTemplate,
+  exportProjects,
+  importProjects,
   updateProject,
 } from '@/services/api/pm/project';
+import { triggerDownload } from '@/services/download';
 import { listUsers } from '@/services/api/system/user';
 import { narrowByKeyword } from './narrowByKeyword';
+import { toProjectExportParams } from './projectExportParams';
 import ProjectModalForm from './ProjectModalForm';
 import { ProjectToolbar } from './ProjectToolbar';
 import { ProjectTruncationNotice } from '@/components/pm/project/ProjectTruncationNotice';
@@ -125,6 +131,35 @@ export function ProjectListView(): React.ReactElement {
     () => toValueEnum(priorityOptions),
     [priorityOptions],
   );
+
+  /*
+    **导出 / 导入 / 下载模板**（issue #434）。
+
+    ⚠️ **导出带上的是「当前的筛选条件」**（`filters.params`）
+    ⇒ 导出的行 = 后端在**同一组条件**下的**全部**行
+    （后端 export 走 `list_service`，不分页 ⇒ 不受前端分页影响）。
+    ⚠️ 关键词要改名（`keyword` ⇒ `name`）⇒ 见 ./projectExportParams。
+  */
+  const exportParams = useMemo(
+    () => toProjectExportParams(filters.params),
+    [filters.params],
+  );
+
+  /** 导出：后端给的 xlsx ⇒ 交给浏览器下载 */
+  const handleExport = useCallback(async () => {
+    triggerDownload(await exportProjects(exportParams));
+  }, [exportParams]);
+
+  /** 导入：上传文件 ⇒ 展示**后端给的**结果 */
+  const handleImport = useCallback(async (file: File) => {
+    const response = await importProjects(file);
+    return response?.data ?? response?.msg ?? '导入完成';
+  }, []);
+
+  /** 下载模板：后端给的模板文件 */
+  const handleDownloadTemplate = useCallback(async () => {
+    triggerDownload(await downloadProjectTemplate());
+  }, []);
 
   /**
    * 列表的取数：**在本地做**（过滤 + 分页）。
@@ -353,6 +388,22 @@ export function ProjectListView(): React.ReactElement {
             onResetFilters={filters.reset}
             statusValueEnum={statusValueEnum}
             priorityValueEnum={priorityValueEnum}
+          />,
+          /*
+            「导出 Excel」与「导入」在**搜索/筛选的右边**、「新增」的左边
+            ⇒ 四个模块**同一位置**（issue #434）。
+            ⛔ 没有权限 ⇒ **整个按钮不渲染**（不是 disabled）。
+          */
+          <ImportExportButtons
+            key="import-export"
+            entityName="项目"
+            exportPerm="module_pm_project:pm_project:export"
+            importPerm="module_pm_project:pm_project:import"
+            downloadPerm="module_pm_project:pm_project:download"
+            onExport={handleExport}
+            onImport={handleImport}
+            onDownloadTemplate={handleDownloadTemplate}
+            testIdPrefix="project"
           />,
           <Button
             key="create"

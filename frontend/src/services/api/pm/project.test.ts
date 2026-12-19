@@ -4,8 +4,11 @@ import {
   addProjectMember,
   createProject,
   deleteProjects,
+  downloadProjectTemplate,
+  exportProjects,
   getProjectDetail,
   getProjectMembers,
+  importProjects,
   listProjects,
   removeProjectMember,
   updateProject,
@@ -164,5 +167,46 @@ describe('pm project service', () => {
       method: 'DELETE',
       data: [1, 2],
     });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 导入导出（issue #434）                                               */
+  /* ------------------------------------------------------------------ */
+
+  it('导出项目：POST + query 参数（筛选条件）+ blob 响应', async () => {
+    await exportProjects({ name: 'AIPM', status_code: 'active' });
+
+    expect(request).toHaveBeenCalledWith('/pm_project/pm_project/export', {
+      method: 'POST',
+      params: { name: 'AIPM', status_code: 'active' },
+      responseType: 'blob',
+      getResponse: true,
+    });
+  });
+
+  it('导入项目：multipart/form-data，且不手设 Content-Type', async () => {
+    const file = new File(['xlsx'], 'projects.xlsx');
+
+    await importProjects(file);
+
+    const [url, options] = vi.mocked(request).mock.calls[0] as unknown as [
+      string,
+      { method: string; data: FormData; headers?: unknown },
+    ];
+    expect(url).toBe('/pm_project/pm_project/import');
+    expect(options.method).toBe('POST');
+    expect((options as Record<string, unknown>).headers).toBeUndefined();
+    const form = (options as { data: FormData }).data;
+    expect(form).toBeInstanceOf(FormData);
+    expect(form.get('file')).toBeInstanceOf(File);
+  });
+
+  it('下载项目导入模板：POST + blob 响应', async () => {
+    await downloadProjectTemplate();
+
+    expect(request).toHaveBeenCalledWith(
+      '/pm_project/pm_project/download/template',
+      { method: 'POST', responseType: 'blob', getResponse: true },
+    );
   });
 });

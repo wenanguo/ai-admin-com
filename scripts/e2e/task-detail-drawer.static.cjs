@@ -59,8 +59,22 @@ const FILES = {
  *    并且代码生成器（`module_generator/gencode/service.py`）给每个模块都建了
  *    一条 `…:detail` 的按钮菜单 ⇒ 这个码**存在且可授予**。
  *    ⇒ 「刷新」按钮按它门控 ⇒ **没码 ⇒ 按钮不出现**（降级安全）。
+ * ⚠️ `export / import / download` 也是**后端已有的**（issue #434 查证）：
+ *    AiAdmin 后端 `app/plugin/module_pm_project/pm_task/controller.py` 里
+ *    `POST /export` 挂 `AuthPermission(["module_pm_project:pm_task:export"])`、
+ *    `POST /import` 挂 `…:import`、`POST /download/template` 挂 `…:download`
+ *    ⇒ 三个码**存在且可授予** ⇒ 导入导出那一行的三个按钮按它们门控。
  */
-const ALLOWED_TASK_PERMS = ['query', 'create', 'update', 'delete', 'detail'];
+const ALLOWED_TASK_PERMS = [
+  'query',
+  'create',
+  'update',
+  'delete',
+  'detail',
+  'export',
+  'import',
+  'download',
+];
 
 /**
  * 抽屉里**不许出现**的可编辑控件（issue #359：它不是第二个编辑弹窗）。
