@@ -86,7 +86,6 @@ const OTHER_WORKFLOWS = [
 	'docker-web.yml',
 	'dsh-profile-real-pnpm.yml',
 	'e2e.yml',
-	'emoji-helper.yml',
 	'flaky-frontend.yml',
 	'issue-labeled.yml',
 	'pr-body-check.yml',
