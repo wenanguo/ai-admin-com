@@ -3542,3 +3542,70 @@
 
 - **三个远端僵尸分支**：`orca/feat396`（空）· `agent/pm-v228-closeout`（内容已由 #428 合入）· `agent/task-list-filter`（6 个 commit，功能已被 #246 等覆盖）
 - **roadmap 里 M1/M2/M3 的 C6–C15 候选随 AI 线删除已实质作废**，还留在文档里会误导接班的 PM
+
+### 2026-12-19 · **v2.30 开单**（人 2026-12-19 问「看看整体产品线路还有哪些需求」⇒ PM 全量盘点 ⇒ 人批乙组）
+
+- **起因**：与同日「v2.29 开单」同一次盘点 ⇒ 盘点出**三组候选**（甲组仓库卫生 / **乙组六条产品级缺口** / 丙组纯清理）⇒ ⇒ 人先批甲组（v2.29 · #429 #430）⇒ ⇒ **同批乙组**（本单）
+- ⭐ **本单四条全部有后端已就绪的能力** ⇒ ⇒ **纯前端补齐，不用改后端**
+  （对着线上 `openapi.json` + 后端仓 `D:/project/AiAdmin/backend/app/plugin/` 逐条核过）
+
+| # | 需求 | 规模 | 风险 | 状态 |
+| -- | ---- | ---- | ---- | ---- |
+| **#433** | **详情与筛选口径四域拉齐**（里程碑/风险/项目加**只读详情抽屉** · 项目**列表↔卡片**共享筛选 · 三域**筛选落 URL**） | 中 | 低 | 🟢 **ready** |
+| **#434** | **导入导出**：任务/里程碑/项目/风险四模块接后端 `export` / `import` / `download/template` | 中 | 低 | 🟢 **ready** |
+| **#435** | **通知中心 + 我的统计**：前端接入后端已有的 `notify/feed` + `me/stats` | 中 | 低 | 🟢 **ready** |
+| **#436** | **项目状态推进**：状态变更走 `transition/{id}`（带 `reason` 与**独立权限码**）· 不再在编辑表单里随手改 | 中 | 低 | 🟢 **ready** |
+
+- milestone **#50** `v2.30 · PM 四域能力补齐`（due 2026-12-29）
+- **草稿**：`docs/pm/drafts/2026-12-19-PM四域能力补齐.md`（四条 issue 的正文原文 + 后端实查附录）
+
+#### ⭐ 乙组六条 → 落成四条 issue 的对照
+
+| 盘点时的缺口 | 落在哪条 | 怎么落的 |
+| ------------ | -------- | -------- |
+| ① 里程碑/风险/项目**没有详情抽屉**（只有任务有） | **#433** | 复用 `TaskDetailDrawer` 的口径（只读 · `detail` 权限门控 · 「刷新」只更新抽屉）· 后端权限码：`pm_milestone:detail` / `pm_risk:detail` / `pm_project:detail` |
+| ② 项目**列表↔卡片**两视图筛选各管各的 | **#433** | 卡片视图不再自己持有 `useState` ⇒ 与列表视图共用同一份 |
+| ③ 里程碑/风险/项目的**筛选不落 URL** | **#433** | 照 `useSharedTaskFilters` + `taskFilterParams` 的成对写法（**参数名 = 筛选字段名** · 只写已生效的 · 写回保留别的参数） |
+| ④ **导入导出 / 批量操作** | **#434** | ⚠️ **只做导入导出 + 模板下载** ⇒ **批量改状态不做**（后端端点是坏的，见下） |
+| ⑤ **通知中心 + 我的统计** | **#435** | 顶栏铃铛 + 未读红点 + 通知面板 + 三张数据卡 |
+| ⑥ **项目状态没有流转约束** | **#436** | 状态改走 `transition` 端点（留痕 + 独立权限码）⇒ 编辑表单里去掉状态字段 |
+
+#### ⚠️ **后端真 bug**（实查发现 · 本仓不动手 · 只报告）
+
+- **`pm_*/status/batch` 写了一个不存在的列**：
+  - `pm_task/service.py:246` ⇒ `ModulePmTaskCRUD(auth).set(ids=data.ids, status=data.status)`（写 `status` 列）
+  - 而表里**只有 `status_code`**（`sql/mysql/pm_v2_schema_v1.sql:187`；整个 sql 文件 grep `` `status` `` ⇒ **0 命中**）
+  - ⇒ ⇒ **该端点会因列不存在而失败**（任务 / 里程碑 / 项目 / 风险四个模块是同一份实现）
+- **控制器 docstring 与 schema 自相矛盾**：docstring 说「把一批任务的状态改成同一个值（如 todo→doing）· `status_code` 取字典值」，
+  而 schema 是 `BatchSetAvailable{ids: list[int], status: int 0/1}`（描述「**是否可用**」）
+  ⇒ ⇒ 这套 schema 是从**系统模块**（`system/dept/status/batch` 等 · 那些表**确实有** `status` 列）**照抄**来的
+  ⇒ ⇒ PM 模块**照抄了 schema 却没照抄语义** ⇒ 这是一处**真 bug**（不是风格问题）
+- ⇒ ⇒ **处置**：本仓（前端）**不接**这个端点（已写进 #434 的「不做」栏）⇒ ⇒ 要修得**在 `AiAdmin` 那个仓提 PR** ⇒ ⇒ **不在本仓排期**（它不在 `wenanguo/ai-admin-com` 仓 ⇒ 按仓库规矩不该开在本仓 milestone 里）
+
+#### ⭐ 三条写进 issue 的口径更正（都与旧记录冲突）
+
+| 旧记录 | 更正 |
+| ------ | ---- |
+| 2026-12-16 取消「导出当前筛选结果（CSV）」，理由「**后端无导出接口**，只能导已加载 / 当前页」 | ❌ **前提不成立** —— 后端有 `export` 端点（**POST** + **25 个筛选参数**）· 且导的是**全量筛选结果**（后端走 `list_service` 不分页 ⇒ 不受前端分页影响）⇒ ⇒ #434 把它补上 |
+| 「导出 CSV」 | ⚠️ **导出的是 xlsx 不是 CSV**（后端返回 xlsx 流）⇒ ⇒ UI 上写明「导出 Excel」⇒ ⇒ 若要真 CSV 那是**后端**的事（另一个仓） |
+| 「批量改状态后端已就绪」 | ❌ **那个端点是坏的**（写不存在的列）⇒ ⇒ **不做** |
+
+#### ⭐ #435 的两个「会为空」的坑（已写进验收标准）
+
+- **通知的 `mention` 类在本仓会是空的** —— 本仓**没有评论功能**（后端读 `pm_comment.mentions`）⇒ ⇒ **别把「mention 能出来」写进验收标准**
+- **`ai_used` 恒为 0** —— 后端 `me_stats/service.py` 里硬编码 `ai_used = 0`（TODO：AI chat 模块 schema 未定）⇒ ⇒ 前端照常显示这张卡，**不许自己算一个数糊上去**
+
+#### ⭐ 后端实查附录（PM 记在草稿里，开发侧照着抄）
+
+- **权限码全表**（`AiAdmin/backend/app/plugin/` 实查）：
+  | 模块 | detail | export | import | download | transition |
+  | ---- | ------ | ------ | ------ | -------- | ---------- |
+  | 任务 | `module_pm_project:pm_task:detail` | `…:pm_task:export` | `…:pm_task:import` | `…:pm_task:download` | —— |
+  | 里程碑 | `module_pm_project:pm_milestone:detail` | `…:export` | `…:import` | `…:download` | —— |
+  | 项目 | `module_pm_project:pm_project:detail` | `…:export` | `…:import` | `…:download` | **`module_pm_project:pm_project:transition`** |
+  | 风险 | `module_pm_risk:pm_risk:detail` | `…:export` | `…:import` | `…:download` | —— |
+- **通知条目结构**（`notify/schema.py`）：`id` / `type`（`mention`\|`assignment`\|`status`\|`milestone`\|`risk`）/ `title` / `desc` / `target_id` / `target_type` / `created_by` / `time` / `unread`
+- **通知取数窗口**（`notify/service.py`）：`assignment`+`status` = 最近 **7 天**变动过且我是 assignee 或 reporter 的任务（≤50）· `mention` = 评论 @ 我（≤50）· `risk` = 最近 7 天新建（≤20）· `milestone` = `actual_end_date` 在最近 7 天（≤20）
+- **已读状态 v1 口径**：后端 `read_ids` 收前端传来的已读 id 列表（JSON 字符串）· `read-all` **只返回时间戳** ⇒ **前端存本地**
+- **「我的统计」口径**（`me_stats/service.py`）：`active_tasks` = 我是 assignee 且 `status_code NOT IN ('done','cancelled')` · `week_done` = 我是 assignee 且 `status_code=='done'` 且 `actual_end_date >= 本周一` · `ai_used` = **0（硬编码）**
+- **后端已有测试可作 mock 形状的参照**：`AiAdmin/backend/tests/plugin/module_pm_project/{notify/test_feed.py, notify/test_read_all.py, me_stats/test_stats.py}`
