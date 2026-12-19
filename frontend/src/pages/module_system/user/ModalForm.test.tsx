@@ -62,6 +62,28 @@ function deptTreeSelectInput(label: { element: () => Element }) {
   return input;
 }
 
+/**
+ * 部门树选择器（**按角色定位**，不碰 DOM id）。
+ *
+ * ⚠️ **为什么不能按 DOM id 定位（#441 留下的坑，别改回去）**：
+ *
+ * - `#441` 把 `@ant-design/pro-components` 升到 3.1.15-9 ⇒ pro-components 的
+ *   `BaseForm` 会拿 `nanoid()`（形如 `5557484c-aef7-40af-83c9-9e1ca7a6aa8c`）
+ *   当作 antd `<Form name={...}>` ⇒ antd 用它拼字段 id
+ *   ⇒ DOM id 变成 `<uuid>_dept_id` ⇒ **以数字开头，不是合法 CSS 选择器**。
+ * - vitest-browser 里凡是「按 DOM id 拼 CSS 路径」的定位（`#id`）
+ *   都会在 `querySelectorAll` 时抛
+ *   `SyntaxError: '...' is not a valid selector`（uuid 首字符是数字的概率 ~5/8 ⇒ 必红）。
+ * - ⇒ 这里用 `page.getByRole('combobox')`（解析成 `internal:role=combobox`）⇒ 与 uuid 无关。
+ *
+ * ⚠️ **为什么不能用 label 定位**：部门这一项是**自定义组件**（`DeptTreeSelect`）
+ * ⇒ 它没接 antd `Form.Item` 注入的 id ⇒ `<label for>` 指向的 id 与输入框对不上
+ * ⇒ `getByLabelText('部门')` 找不到东西。
+ */
+function deptTreeSelect() {
+  return page.getByRole('combobox');
+}
+
 describe('用户表单的部门字段', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -94,10 +116,15 @@ describe('用户表单的部门字段', () => {
     });
 
     // 部门字段是**树选择器**(占位符是「请选择部门」,不是数字框)
-    const deptSelect = page.elementLocator(
-      deptTreeSelectInput(getByText('部门')),
+    // ⚠️ 定位用角色（不依赖 uuid id）⇒ 见 deptTreeSelect() 的历史说明。
+    const deptInput = deptTreeSelectInput(getByText('部门'));
+    const comboboxes = deptTreeSelect();
+    // 弹窗里有三个 combobox（部门树 / 角色 / 状态）⇒ 取第一个
+    // ⇒ **当场断言第一个就是「部门」这一项里的那个**（顺序变了就立刻炸，不会默默点错）
+    expect(comboboxes.first().element(), '第一个 combobox 得是部门树选择器').toBe(
+      deptInput,
     );
-    await deptSelect.click();
+    await comboboxes.first().click();
 
     // 选「研发部」(id=2)
     await getByText('研发部').click();

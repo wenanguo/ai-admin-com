@@ -95,6 +95,37 @@ describe('collectPaths', () => {
 
     expect([...paths].sort()).toEqual(['/system', '/system/user']);
   });
+
+  /**
+   * ⛔ **不许只从 ProLayout 的 menuData 反推**（issue #441）。
+   *
+   * 新版 `@ant-design/pro-components` 的 `transformRoute` 会把**带 redirect 的路由**
+   * 从 menuData 里剔掉 ⇒ 本仓那几条「插件源码路径」不在里面了。
+   *
+   * ⇒ 真相来源是**本仓自己的路由表**（`config/routes.ts`）⇒ 那个形状是
+   *    **umi 配置**：子路由写在 `routes` 里（不是 `children`）⇒ 两个都得认。
+   */
+  it('walks the umi-style `routes` field too', () => {
+    const paths = collectPaths([
+      {
+        path: '/module_pm_project',
+        routes: [{ path: '/module_pm_project/pm_project' }],
+      },
+    ]);
+
+    expect([...paths].sort()).toEqual([
+      '/module_pm_project',
+      '/module_pm_project/pm_project',
+    ]);
+  });
+
+  it('joins a relative path onto its parent (umi semantics)', () => {
+    const paths = collectPaths([
+      { path: '/system', routes: [{ path: 'user' }] },
+    ]);
+
+    expect([...paths].sort()).toEqual(['/system', '/system/user']);
+  });
 });
 
 describe('collectRouteIcons', () => {
@@ -411,6 +442,44 @@ describe('buildMenuItems', () => {
     );
 
     expect(items[0].icon).toBe('UserOutlined');
+  });
+
+  /**
+   * 图标的**第三步兜底**：按**重定向目标**找（issue #441）。
+   *
+   * ⚠️ 为什么需要：插件源码路径（`/module_pm_project/pm_project`）在路由表里
+   *    就是 redirect 条目 ⇒ 新版 pro-components 把它从 menuData 里剔掉了
+   *    ⇒ 按它自己、按最终地址都取不到图标 ⇒ 目录就没图标了
+   *    ⇒ 而重定向目标（`/pm/project`）是正经命名过的路由 ⇒ 图标在那儿。
+   */
+  it('falls back to the redirect target when the source path has no icon', () => {
+    const items = buildMenuItems(
+      [
+        menu({
+          id: 339,
+          type: 1,
+          name: '项目管理',
+          route_path: '/module_pm_project/pm_project',
+          children: [
+            menu({
+              id: 340,
+              type: 2,
+              name: '项目清单',
+              route_path: '/module_pm_project/pm_project',
+            }),
+          ],
+        }),
+      ],
+      new Set(['/module_pm_project/pm_project', '/pm/project']),
+      new Map([['/pm/project', 'ProjectOutlined']]),
+      new Map([['/module_pm_project/pm_project', '/pm/project']]),
+    );
+
+    // 目录拿的是重定向目标那个图标（升级前也是这个图标）
+    expect(items[0].icon).toBe('ProjectOutlined');
+    // 子菜单链到重定向的最终地址
+    expect(items[0].children?.[0].path).toBe('/pm/project');
+    expect(items[0].children?.[0].icon).toBe('ProjectOutlined');
   });
 
   it('sorts siblings by order ascending', () => {

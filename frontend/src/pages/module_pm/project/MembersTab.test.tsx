@@ -124,14 +124,47 @@ async function waitForModal(): Promise<void> {
   );
 }
 
+/**
+ * 「用户」下拉的输入框（**按 label 定位**，不碰 DOM id）。
+ *
+ * ⚠️ **为什么不能按 DOM id 定位（#441 留下的坑，别改回去）**：
+ *
+ * - `#441` 把 `@ant-design/pro-components` 升到 3.1.15-9 ⇒ pro-components 的
+ *   `BaseForm` 会拿 `nanoid()`（形如 `5557484c-aef7-40af-83c9-9e1ca7a6aa8c`）
+ *   当作 antd `<Form name={...}>` ⇒ antd 用它拼字段 id
+ *   ⇒ DOM id 变成 `<uuid>_user_id` ⇒ **以数字开头，不是合法 CSS 选择器**。
+ * - vitest-browser 的 `userEvent.type(元素, 文本)` 内部会
+ *   `convertElementToCssSelector()` 把元素转成 `#id` 开头的 CSS 路径
+ *   ⇒ `querySelectorAll` 直接抛
+ *   `SyntaxError: '...' is not a valid selector` ⇒ **用例必红**（uuid 首字符是数字的概率 ~5/8）。
+ * - ⇒ 所以这里**一律用「按 label / 角色」的 locator**（不依赖 id）：
+ *   `page.getByLabelText('用户')` 会被 pro-components/antd 解析成
+ *   `internal:label="用户"s` ⇒ 与 uuid 无关。
+ */
+function userCombobox() {
+  return page.getByLabelText('用户');
+}
+
 /** 在「用户」下拉里按姓名远程搜索并选中一个候选。 */
 async function pickUser(keyword: string, optionText: string): Promise<void> {
   const item = formItem('用户');
-  const input = item?.querySelector<HTMLInputElement>('input[role="combobox"]');
-  expect(input, '「用户」里要有下拉输入框').toBeTruthy();
+  // ⚠️ **等下拉输入框出现**（不是放宽断言）：#441 升 pro-components 到 3.1.15-9 后，
+  //    `ProFormSelect` 要等 `request`（字典）回来才把 Select 连同输入框渲染出来
+  //    ⇒ 弹窗刚挂上时这一项里**还没有** input ⇒ 立刻断言会随机红。
+  await vi.waitFor(
+    () => {
+      expect(
+        item?.querySelector<HTMLInputElement>('input[role="combobox"]'),
+        '「用户」里要有下拉输入框',
+      ).toBeTruthy();
+    },
+    { timeout: 10_000 },
+  );
 
-  await page.elementLocator(input as HTMLInputElement).click({ timeout: 20_000 });
-  await userEvent.type(input as HTMLInputElement, keyword);
+  // ⚠️ 定位用 label（不依赖 uuid id）⇒ 见 userCombobox() 的说明。
+  const combobox = userCombobox();
+  await combobox.click({ timeout: 20_000 });
+  await userEvent.type(combobox, keyword);
 
   // 远程搜索：关键词要真的发到后端（name 关键字）
   await vi.waitFor(
@@ -362,9 +395,14 @@ describe('成员页签：添加成员（issue #383）', () => {
       await waitForModal();
 
       // 角色默认「成员」（五档里的中间那档）
-      await vi.waitFor(() => {
-        expect(selectText('角色'), '角色默认是「成员」').toBe('成员');
-      });
+      // ⚠️ **给足等待时间**（不是放宽断言）：角色字典是异步取的，
+      //    全量并行跑时 1s 的默认超时偶尔不够 ⇒ 这里给 10s（值仍必须精确是「成员」）。
+      await vi.waitFor(
+        () => {
+          expect(selectText('角色'), '角色默认是「成员」').toBe('成员');
+        },
+        { timeout: 10_000 },
+      );
 
       // 用户：远程搜索
       await pickUser('李', '李四');
@@ -450,8 +488,18 @@ describe('成员页签：添加成员（issue #383）', () => {
       await waitForModal();
 
       const item = formItem('用户');
-      const input = item?.querySelector<HTMLInputElement>('input[role="combobox"]');
-      await page.elementLocator(input as HTMLInputElement).click({ timeout: 20_000 });
+      // ⚠️ **等下拉输入框出现**（不是放宽断言）⇒ 见 pickUser() 里的说明。
+      await vi.waitFor(
+        () => {
+          expect(
+            item?.querySelector<HTMLInputElement>('input[role="combobox"]'),
+            '「用户」里要有下拉输入框',
+          ).toBeTruthy();
+        },
+        { timeout: 10_000 },
+      );
+      // ⚠️ 定位用 label（不依赖 uuid id）⇒ 见文件里 userCombobox() 的说明。
+      await userCombobox().click({ timeout: 20_000 });
 
       await vi.waitFor(
         () => {

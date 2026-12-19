@@ -374,6 +374,60 @@ describe('app layout menuDataRender', () => {
     // ⚠️ `items[0]` 是前端自有的「首页」⇒ 后端那项在 `items[1]`
     expect(items?.[1].icon).toBe(icon);
   });
+
+  /**
+   * ⛔ **「前端注册过」不再从 ProLayout 的 menuData 反推**（issue #441）。
+   *
+   * 新版 `@ant-design/pro-components`（≥ 3.1.15-9）的 `transformRoute`
+   * 会把**带 redirect 的路由**从 menuData 里剔掉
+   * ⇒ 本仓那几条「插件源码路径」（`/module_pm_project/pm_project` 等，
+   * 在 `config/routes.ts` 里就是 redirect 条目）**不在 menuData 里**
+   * ⇒ 反推 ⇒ 被判成「前端没注册」⇒ **整块 PM 菜单从侧边栏消失**。
+   *
+   * ⇒ 真相来源是**路由表** ⇒ 与 pro-components 的 menuData 形状解耦。
+   */
+  it('keeps a backend menu whose path is a redirect route, even if menuData lacks it', async () => {
+    const { layout } = await import('./app');
+
+    const config = layout({
+      initialState: {
+        menus: [
+          {
+            id: 339,
+            name: '项目管理',
+            type: 1,
+            route_path: '/module_pm_project/pm_project',
+            title: '项目管理',
+            status: '0',
+            order: 1,
+            children: [
+              {
+                id: 340,
+                name: '项目清单',
+                type: 2,
+                route_path: '/module_pm_project/pm_project',
+                title: '项目清单',
+                status: '0',
+                order: 1,
+              },
+            ],
+          },
+        ],
+      },
+      setInitialState: vi.fn(),
+    } as any);
+
+    /*
+     * ⚠️ 传进去的 menuData **故意不含**那条插件源码路径
+     *    （新版 pro-components 就是这么给的）⇒ 菜单仍然要在。
+     */
+    const items = config.menuDataRender?.([{ path: '/app/home' }] as any);
+
+    const pm = items?.find((item) => item.name === '项目管理');
+    expect(pm, 'PM 目录不见了 ⇒ 又从 menuData 反推了').toBeTruthy();
+    // 子菜单链到重定向的**最终地址**
+    expect(pm?.children?.[0].path).toBe('/pm/project');
+  });
 });
 
 describe('app rootContainer', () => {

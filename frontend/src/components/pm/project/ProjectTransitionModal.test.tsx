@@ -98,11 +98,24 @@ function dropdownOption(text: string): HTMLElement | undefined {
 async function openStatusDropdown(): Promise<void> {
   const item = formItem('目标状态');
   expect(item, '要能找到表单项「目标状态」').toBeTruthy();
-  const input = item?.querySelector<HTMLInputElement>('input[role="combobox"]');
-  expect(input, '「目标状态」里要有下拉输入框').toBeTruthy();
+  // ⚠️ **等下拉输入框出现**（不是放宽断言）：
+  //    #441 把 `@ant-design/pro-components` 升到 3.1.15-9 后，`ProFormSelect`
+  //    要等 `request`（字典）回来才把 Select 连同它的输入框渲染出来
+  //    ⇒ 弹窗刚挂上时「目标状态」那一项里**还没有** input
+  //    ⇒ 立刻断言会随机红 ⇒ 这里改成「等它出现」（仍然必须出现）。
+  // ⚠️ **等下拉输入框出现**（不是放宽断言）：
+  //    #441 把 `@ant-design/pro-components` 升到 3.1.15-9 后，`ProFormSelect`
+  //    要等 `request`（字典）回来才把 Select 连同它的输入框渲染出来
+  //    ⇒ 弹窗刚挂上时「目标状态」那一项里**还没有** input
+  //    ⇒ 立刻断言会随机红 ⇒ 这里改成「等它出现」（仍然必须出现）。
+  const input = await vi.waitFor(() => {
+    const el = item?.querySelector<HTMLInputElement>('input[role="combobox"]');
+    expect(el, '「目标状态」里要有下拉输入框').toBeTruthy();
+    return el as HTMLInputElement;
+  }, { timeout: 10_000 });
   // ⚠️ 用 Playwright 的 click（antd v6 的下拉靠 pointer 事件打开，
   //    DOM 层的 `.click()` 打开不了）
-  await page.elementLocator(input as HTMLInputElement).click({ timeout: 20_000 });
+  await page.elementLocator(input).click({ timeout: 20_000 });
 
   await vi.waitFor(
     () => {
