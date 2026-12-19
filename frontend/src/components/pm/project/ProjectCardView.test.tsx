@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { ProjectCardView } from './ProjectCardView';
+import { SharedProjectFiltersProvider } from './useSharedProjectFilters';
 
 const mocks = vi.hoisted(() => ({
   hasPermission: vi.fn<(code: string) => boolean>(),
@@ -138,6 +139,21 @@ function card(container: HTMLElement, id: number): HTMLElement | null {
   return container.querySelector<HTMLElement>(`[data-project-id="${id}"]`);
 }
 
+/**
+ * 在卡片视图的搜索框里搜。
+ *
+ * ⚠️ **回车才生效**（issue #433）—— 卡片视图现在用**与列表视图同一份**的
+ *    筛选状态（关键词有「草稿 / 已生效」两段 ⇒ 与列表的工具栏同一套约定）。
+ */
+async function searchInCardView(
+  container: HTMLElement,
+  text: string,
+): Promise<void> {
+  const input = searchInput(container);
+  await userEvent.fill(input, text);
+  await userEvent.keyboard('{Enter}');
+}
+
 describe('项目卡片视图', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -167,10 +183,9 @@ describe('项目卡片视图', () => {
 
   it('筛选框输入 ⇒ 只剩匹配的项目（名称或编码命中即可）', async () => {
     const { container } = await render(<ProjectCardView />);
-    const input = searchInput(container);
 
     // 按名称筛
-    await userEvent.fill(input, '结算');
+    await searchInCardView(container, '结算');
     await vi.waitFor(() => {
       expect(container.querySelectorAll('[data-project-id]')).toHaveLength(1);
     });
@@ -178,7 +193,7 @@ describe('项目卡片视图', () => {
     expect(container.textContent).not.toContain('AIPM 核心项目');
 
     // 按编码筛（搜索框同时匹配 name 与 code）
-    await userEvent.fill(input, 'BILLING');
+    await searchInCardView(container, 'BILLING');
     await vi.waitFor(() => {
       expect(container.querySelectorAll('[data-project-id]')).toHaveLength(1);
     });
@@ -187,14 +202,35 @@ describe('项目卡片视图', () => {
 
   it('筛不出东西 ⇒ 显示空态，不是白屏', async () => {
     const { container } = await render(<ProjectCardView />);
-    const input = searchInput(container);
 
-    await userEvent.fill(input, '不存在的项目');
+    await searchInCardView(container, '不存在的项目');
 
     await vi.waitFor(() => {
       expect(container.textContent).toContain('没有符合条件的项目');
     });
     expect(container.querySelectorAll('[data-project-id]')).toHaveLength(0);
+  });
+
+  /**
+   * **卡片视图用**共享**的筛选条件**（issue #433）——
+   * Provider 里的初始条件（从 URL 解析出来的）⇒ 卡片**已经被筛过**。
+   */
+  it('用**共享**的筛选条件（Provider 的初始关键词 ⇒ 卡片已被筛过）', async () => {
+    const { container } = await render(
+      <SharedProjectFiltersProvider
+        initial={{ keyword: '结算', applied: {} }}
+      >
+        <ProjectCardView />
+      </SharedProjectFiltersProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll('[data-project-id]')).toHaveLength(1);
+    });
+    expect(container.textContent).toContain('B 结算项目');
+    expect(container.textContent).not.toContain('AIPM 核心项目');
+    // 搜索框里**还是那个词**（草稿与已生效共用一份 ⇒ 切过来时看得见）
+    expect(searchInput(container).value).toBe('结算');
   });
 
   it('取数被截断 ⇒ 显式提示，文案里带着总数与已加载数', async () => {

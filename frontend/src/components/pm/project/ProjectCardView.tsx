@@ -21,10 +21,14 @@
  *
  * ## 筛选行
  *
- * 卡片没有天然分组（看板按状态分列）⇒ 卡片视图**自带**一个精简筛选行
- * （名称/编码 + 状态 + 优先级），筛的是**同一份数据集**。
+ * ⚠️ **筛选状态是共享的**（issue #433）—— 卡片视图**不再自己持有**筛选的
+ *    `useState` ⇒ 它与**列表视图共用同一份**条件（状态住在两个视图之上的
+ *    `SharedProjectFiltersProvider`）⇒ 切视图不丢条件。
+ *
+ * ⚠️ **关键词口径以列表视图为准**（`narrowByKeyword` 的并集：命中名称**或**编码）
+ *    ⇒ 卡片视图以前那份自己的 `matchesKeyword` **已删**（两份语义迟早漂走）。
  */
-import { PlusOutlined } from '@ant-design/icons';
+import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { Link, useAccess } from '@umijs/max';
 import {
   Button,
@@ -38,7 +42,7 @@ import {
   Spin,
 } from 'antd';
 import type React from 'react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useCrudTable } from '@/components/CrudTable';
 import { DictTag } from '@/components/pm/DictTag';
 import { useDictOptions } from '@/components/pm/useDictOptions';
@@ -51,36 +55,15 @@ import {
   deleteProjects,
   updateProject,
 } from '@/services/api/pm/project';
-import { filterProjects } from './filterProjects';
 import ProjectModalForm from './ProjectModalForm';
 import { ProjectTruncationNotice } from './ProjectTruncationNotice';
 import { useProjectDataset } from './useProjectDataset';
-
-/**
- * 卡片视图的**便捷搜索**：名称**或**编码命中即可。
- *
- * ⚠️ 这是**卡片视图自己的**筛选口径，**不属于** `filterProjects` 的后端语义
- *    （后端 `name` 与 `code` 是两个独立条件 ⇒ 同时给是「与」的关系）。
- *    卡片视图只有一个搜索框 ⇒ 让它命中任一个，少一次「搜名字搜不到」的误会。
- *
- * 状态 / 优先级仍走 `filterProjects`（照后端语义）—— 见下面的 `filtered`。
- */
-function matchesKeyword(project: ProjectOut, keyword: string): boolean {
-  const needle = keyword.toLowerCase();
-  return (
-    String(project.name ?? '')
-      .toLowerCase()
-      .includes(needle) ||
-    String(project.code ?? '')
-      .toLowerCase()
-      .includes(needle)
-  );
-}
+import { useSharedProjectFilters } from './useSharedProjectFilters';
 
 /**
  * 项目卡片视图。
  *
- * 与表格视图同款：同一份数据集、同一套 CRUD、同一套字典。
+ * 与表格视图同款：同一份数据集、同一套 CRUD、同一套字典、**同一份筛选条件**。
  */
 export function ProjectCardView(): React.ReactElement {
   const access = useAccess();
@@ -91,12 +74,19 @@ export function ProjectCardView(): React.ReactElement {
   */
   const dataset = useProjectDataset();
 
+  /*
+    **共享的筛选状态**（issue #433）—— 与列表视图**同一份**。
+    ⚠️ 没有 Provider 时（单测单独渲染）会兜一份本地的。
+  */
+  const shared = useSharedProjectFilters();
+  const filters = shared.filters;
+
   const crud = useCrudTable<ProjectOut, ProjectCreateParams>({
     create: createProject,
     update: updateProject,
     remove: deleteProjects,
     // ⚠️ 写操作后要**重新取全量**（本地筛选的数据源变了）——
-    //    卡片自己维护筛选态 ⇒ 刷卡片没有意义。
+    //    卡片自己不再维护筛选态 ⇒ 刷卡片没有意义。
     reload: dataset.reload,
   });
 
@@ -105,28 +95,27 @@ export function ProjectCardView(): React.ReactElement {
   const { options: statusOptions } = useDictOptions('module_pm_project_status');
   const { options: priorityOptions } = useDictOptions('module_pm_priority');
 
-  /** 筛选行自己的状态（每个视图的筛选是各自独立的 UI 状态） */
-  const [keyword, setKeyword] = useState('');
-  const [statusCode, setStatusCode] = useState<string | undefined>(undefined);
-  const [priorityCode, setPriorityCode] = useState<string | undefined>(
-    undefined,
-  );
-
   /**
    * 筛完的项目。
    *
-   * - 状态 / 优先级 ⇒ `filterProjects`（**语义照后端**）
-   * - 名称 / 编码 ⇒ 卡片视图自己的便捷搜索（见 `matchesKeyword`）
+   * ⚠️ **走共享的那一个过滤入口**（已绑定共享条件）⇒ 与列表视图**筛的是同一份**
+   *    （关键词的并集口径 + 面板的全部条件）。
    */
-  const filtered = useMemo(() => {
-    const byDict = filterProjects(dataset.projects, {
-      status_code: statusCode,
-      priority_code: priorityCode,
-    });
-    const trimmed = keyword.trim();
-    if (!trimmed) return byDict;
-    return byDict.filter((project) => matchesKeyword(project, trimmed));
-  }, [dataset.projects, keyword, priorityCode, statusCode]);
+  const filtered = useMemo(
+    () => shared.filterProjects(dataset.projects),
+    [dataset.projects, shared],
+  );
+
+  /** 状态 / 优先级下拉：改的是**共享的已生效条件**（立即生效） */
+  const appliedStatus = filters.applied.status_code;
+  const appliedPriority = filters.applied.priority_code;
+
+  const onStatusChange = (value?: string) => {
+    filters.applyValues({ ...filters.applied, status_code: value });
+  };
+  const onPriorityChange = (value?: string) => {
+    filters.applyValues({ ...filters.applied, priority_code: value });
+  };
 
   // 权限码与表格视图**同一套**（见 ProjectListView）
   const canCreate = access.hasPermission('module_pm_project:pm_project:create');
@@ -154,12 +143,36 @@ export function ProjectCardView(): React.ReactElement {
       {/* 筛选行 + 「新增」（新增按钮放在筛选行右边,与甘特图自己带一个「新增任务」同款） */}
       <div className="flex flex-wrap items-center gap-2">
         <Input.Search
+          data-testid="project-card-search-input"
           allowClear
+          /*
+            ⚠️ **必须显式传 `enterButton`**（antd 默认 `false` ⇒ 默认**没有**按钮）
+              ⇒ 与列表的工具栏**同款**（同一个形态：输入框 + 右侧放大镜按钮）。
+          */
+          enterButton={
+            <Button
+              data-testid="project-card-search-button"
+              aria-label="搜索"
+              icon={<SearchOutlined />}
+            />
+          }
           placeholder="搜索项目名称/编码"
           aria-label="搜索项目名称或编码"
-          value={keyword}
+          value={filters.keyword}
           onChange={(event) => {
-            setKeyword(event.target.value);
+            filters.setKeyword(event.target.value);
+          }}
+          /*
+            ⚠️ **按 `source` 分流**（antd 6 · 与列表的工具栏同一口径）：
+            - 点右侧放大镜 / 回车 ⇒ `source === 'input'` ⇒ **查询**（应用关键词）；
+            - 点「×」清空 ⇒ `source === 'clear'` ⇒ **只清空，不查询**。
+          */
+          onSearch={(value, _event, info) => {
+            if (info?.source === 'clear') {
+              filters.clearKeyword();
+              return;
+            }
+            filters.queryValue(value);
           }}
           style={{ width: 240 }}
         />
@@ -167,10 +180,8 @@ export function ProjectCardView(): React.ReactElement {
           allowClear
           placeholder="状态"
           aria-label="按状态筛选"
-          value={statusCode}
-          onChange={(value) => {
-            setStatusCode(value);
-          }}
+          value={appliedStatus}
+          onChange={onStatusChange}
           options={statusOptions.map((option) => ({
             label: option.label,
             value: option.value,
@@ -181,10 +192,8 @@ export function ProjectCardView(): React.ReactElement {
           allowClear
           placeholder="优先级"
           aria-label="按优先级筛选"
-          value={priorityCode}
-          onChange={(value) => {
-            setPriorityCode(value);
-          }}
+          value={appliedPriority}
+          onChange={onPriorityChange}
           options={priorityOptions.map((option) => ({
             label: option.label,
             value: option.value,

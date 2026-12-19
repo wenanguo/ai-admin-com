@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 /**
  * 项目列表的筛选状态（issue #293）。
@@ -32,6 +32,15 @@ import { useCallback, useMemo, useState } from 'react';
  * ⇒ 关键词走自己的参数 key（`keyword`）⇒ **不与白名单条件打架**；
  *   真正把它拆成「名称命中 / 编码命中」两批的地方在**调用侧**
  *   （`./ProjectListView.tsx` 的 `requestLocal`）⇒ 筛选语义仍然只有 `filterProjects` 一份。
+ *
+ * ## 条件落在 URL 上 · 两个视图共用一份（issue #433）
+ *
+ * 这个 hook **只管状态**，不关心状态放在哪 ⇒ 上层（`ProjectWorkspace` 的
+ * `SharedProjectFiltersProvider`）把它提到**两个视图之上**
+ * ⇒ 列表 / 卡片**共用同一份**条件（切视图不丢）。
+ *
+ * - `initial`：从 URL 解析出来的初始条件（**只在首次挂载生效**）；
+ * - `onAppliedChange`：**已生效**条件变化时回调 ⇒ 上层据此写回 URL。
  */
 export interface ProjectFilterValues {
   status_code?: string;
@@ -46,6 +55,13 @@ export interface UseProjectFilters {
   setKeyword(next: string): void;
   /** 把草稿关键词应用上去（点「查询」/ 回车） */
   query(): void;
+  /**
+   * **直接应用一个关键词**（草稿与已生效**一起**换 ⇒ 立即生效）。
+   *
+   * ⚠️ 给**输入框自己带「查询」动作**的场景用（项目卡片视图的搜索框）
+   *    ⇒ 搜索框回传的值**直接**就是用户按下的那个 ⇒ 不用等 state 更新。
+   */
+  queryValue(next: string): void;
   /** 清空搜索框 ⇒ 草稿与已生效的关键词**一起**清 */
   clearKeyword(): void;
   /** 筛选面板里的草稿条件（还没生效） */
@@ -57,35 +73,120 @@ export interface UseProjectFilters {
   apply(): void;
   /** 清空筛选条件 ⇒ 草稿与已生效**一起**清（立即生效） */
   reset(): void;
+  /**
+   * **直接应用一份条件**（草稿与已生效**一起**换成它 ⇒ 立即生效）。
+   *
+   * ⚠️ 给**没有「确定」按钮**的筛选行用（项目卡片视图的状态 / 优先级下拉）
+   *    ⇒ 改一下就该立刻筛出结果。
+   * ⚠️ 与 `apply()` 的区别：`apply()` 应用的是**面板里的草稿**
+   *    （面板有「确定」按钮 ⇒ 草稿与生效分两段）；
+   *    这里传进来的就是新条件 ⇒ 不存在「点了但没生效」。
+   */
+  applyValues(next: ProjectFilterValues): void;
   /** 传给 ProTable 的 `params` ⇒ ProTable 会合并进 `request` 入参 */
   params: Record<string, unknown>;
 }
 
 const EMPTY: ProjectFilterValues = {};
 
-export function useProjectFilters(): UseProjectFilters {
-  const [keyword, setKeyword] = useState('');
-  const [appliedKeyword, setAppliedKeyword] = useState('');
-  const [draft, setDraft] = useState<ProjectFilterValues>(EMPTY);
-  const [applied, setApplied] = useState<ProjectFilterValues>(EMPTY);
+/** 初始条件（从 URL 解析出来的） */
+export interface ProjectFilterInitial {
+  /** 已生效的关键词 */
+  keyword?: string;
+  /** 已生效的筛选条件 */
+  applied?: ProjectFilterValues;
+}
+
+/** `useProjectFilters` 的可选参数 */
+export interface UseProjectFiltersOptions {
+  /**
+   * 初始条件（**只在首次挂载生效**）。
+   *
+   * ⚠️ 草稿也一起初始化 ⇒ 打开筛选面板时看到的**就是当前生效的条件**。
+   */
+  initial?: ProjectFilterInitial;
+  /**
+   * **已生效**条件变化时回调（草稿变化**不**回调）⇒ 上层据此写回 URL。
+   */
+  onAppliedChange?: (next: {
+    keyword: string;
+    applied: ProjectFilterValues;
+  }) => void;
+}
+
+export function useProjectFilters(
+  options?: UseProjectFiltersOptions,
+): UseProjectFilters {
+  const initial = options?.initial;
+  const onAppliedChange = options?.onAppliedChange;
+
+  const [keyword, setKeyword] = useState(initial?.keyword ?? '');
+  const [appliedKeyword, setAppliedKeyword] = useState(initial?.keyword ?? '');
+  const [draft, setDraft] = useState<ProjectFilterValues>(
+    initial?.applied ?? EMPTY,
+  );
+  const [applied, setApplied] = useState<ProjectFilterValues>(
+    initial?.applied ?? EMPTY,
+  );
+
+  /*
+    **已生效条件的最新值**（给回调用）——
+    ⚠️ 用 ref：回调触发的那一刻 state 还没更新 ⇒ 直接读 state 会读到**旧值**。
+  */
+  const appliedRef = useRef(applied);
+  appliedRef.current = applied;
+  const appliedKeywordRef = useRef(appliedKeyword);
+  appliedKeywordRef.current = appliedKeyword;
+
+  /** 通知上层「已生效条件变了」 */
+  const notify = useCallback(
+    (next: { keyword: string; applied: ProjectFilterValues }) => {
+      onAppliedChange?.(next);
+    },
+    [onAppliedChange],
+  );
 
   const query = useCallback(() => {
     setAppliedKeyword(keyword);
-  }, [keyword]);
+    notify({ keyword, applied: appliedRef.current });
+  }, [keyword, notify]);
+
+  /** 直接应用一个关键词（草稿与已生效一起换 ⇒ 立即生效） */
+  const queryValue = useCallback(
+    (next: string) => {
+      setKeyword(next);
+      setAppliedKeyword(next);
+      notify({ keyword: next, applied: appliedRef.current });
+    },
+    [notify],
+  );
 
   const clearKeyword = useCallback(() => {
     setKeyword('');
     setAppliedKeyword('');
-  }, []);
+    notify({ keyword: '', applied: appliedRef.current });
+  }, [notify]);
 
   const apply = useCallback(() => {
     setApplied(draft);
-  }, [draft]);
+    notify({ keyword: appliedKeywordRef.current, applied: draft });
+  }, [draft, notify]);
 
   const reset = useCallback(() => {
     setDraft(EMPTY);
     setApplied(EMPTY);
-  }, []);
+    notify({ keyword: appliedKeywordRef.current, applied: EMPTY });
+  }, [notify]);
+
+  /** 直接应用一份条件（草稿与已生效一起换 ⇒ 立即生效） */
+  const applyValues = useCallback(
+    (next: ProjectFilterValues) => {
+      setDraft(next);
+      setApplied(next);
+      notify({ keyword: appliedKeywordRef.current, applied: next });
+    },
+    [notify],
+  );
 
   /*
     `keyword` 是**自己的参数 key**，不混进白名单条件（`name` / `code` / …）
@@ -102,12 +203,14 @@ export function useProjectFilters(): UseProjectFilters {
     keyword,
     setKeyword,
     query,
+    queryValue,
     clearKeyword,
     draft,
     setDraft,
     applied,
     apply,
     reset,
+    applyValues,
     params,
   };
 }

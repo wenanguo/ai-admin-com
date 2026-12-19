@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 /**
  * 风险列表的筛选状态（issue #295）。
@@ -25,6 +25,14 @@ import { useCallback, useMemo, useState } from 'react';
  *
  * - 关键词有「草稿 / 已生效」两段 ⇒ 点「查询」或回车才生效；
  * - 筛选条件有「草稿 / 已生效」两段 ⇒ 点「确定」才生效，点「重置」立即生效。
+ *
+ * ## 条件落在 URL 上（issue #433）
+ *
+ * 这个 hook **只管状态** ⇒ 上层（`RiskWorkspace`）据此把条件落到 **URL query**
+ * 上 ⇒ 刷新后条件还在 + 链接可分享。
+ *
+ * - `initial`：从 URL 解析出来的初始条件（**只在首次挂载生效**）；
+ * - `onAppliedChange`：**已生效**条件变化时回调 ⇒ 上层据此写回 URL。
  */
 export interface RiskFilterValues {
   /** 所属项目（后端参数 `project_id`） */
@@ -60,29 +68,82 @@ export interface UseRiskFilters {
 
 const EMPTY: RiskFilterValues = {};
 
-export function useRiskFilters(): UseRiskFilters {
-  const [keyword, setKeyword] = useState('');
-  const [appliedKeyword, setAppliedKeyword] = useState('');
-  const [draft, setDraft] = useState<RiskFilterValues>(EMPTY);
-  const [applied, setApplied] = useState<RiskFilterValues>(EMPTY);
+/** 初始条件（从 URL 解析出来的） */
+export interface RiskFilterInitial {
+  /** 已生效的标题关键词 */
+  keyword?: string;
+  /** 已生效的筛选条件 */
+  applied?: RiskFilterValues;
+}
+
+/** `useRiskFilters` 的可选参数 */
+export interface UseRiskFiltersOptions {
+  /**
+   * 初始条件（**只在首次挂载生效**）。
+   *
+   * ⚠️ 草稿也一起初始化 ⇒ 打开筛选面板时看到的**就是当前生效的条件**。
+   */
+  initial?: RiskFilterInitial;
+  /**
+   * **已生效**条件变化时回调（草稿变化**不**回调）⇒ 上层据此写回 URL。
+   */
+  onAppliedChange?: (next: {
+    keyword: string;
+    applied: RiskFilterValues;
+  }) => void;
+}
+
+export function useRiskFilters(
+  options?: UseRiskFiltersOptions,
+): UseRiskFilters {
+  const initial = options?.initial;
+  const onAppliedChange = options?.onAppliedChange;
+
+  const [keyword, setKeyword] = useState(initial?.keyword ?? '');
+  const [appliedKeyword, setAppliedKeyword] = useState(initial?.keyword ?? '');
+  const [draft, setDraft] = useState<RiskFilterValues>(initial?.applied ?? EMPTY);
+  const [applied, setApplied] = useState<RiskFilterValues>(
+    initial?.applied ?? EMPTY,
+  );
+
+  /*
+    **已生效条件的最新值**（给回调用）——
+    ⚠️ 用 ref：回调触发的那一刻 state 还没更新 ⇒ 直接读 state 会读到**旧值**。
+  */
+  const appliedRef = useRef(applied);
+  appliedRef.current = applied;
+  const appliedKeywordRef = useRef(appliedKeyword);
+  appliedKeywordRef.current = appliedKeyword;
+
+  /** 通知上层「已生效条件变了」 */
+  const notify = useCallback(
+    (next: { keyword: string; applied: RiskFilterValues }) => {
+      onAppliedChange?.(next);
+    },
+    [onAppliedChange],
+  );
 
   const query = useCallback(() => {
     setAppliedKeyword(keyword);
-  }, [keyword]);
+    notify({ keyword, applied: appliedRef.current });
+  }, [keyword, notify]);
 
   const clearKeyword = useCallback(() => {
     setKeyword('');
     setAppliedKeyword('');
-  }, []);
+    notify({ keyword: '', applied: appliedRef.current });
+  }, [notify]);
 
   const apply = useCallback(() => {
     setApplied(draft);
-  }, [draft]);
+    notify({ keyword: appliedKeywordRef.current, applied: draft });
+  }, [draft, notify]);
 
   const reset = useCallback(() => {
     setDraft(EMPTY);
     setApplied(EMPTY);
-  }, []);
+    notify({ keyword: appliedKeywordRef.current, applied: EMPTY });
+  }, [notify]);
 
   /*
     关键词 ⇒ 后端参数 `title`（`RiskListParams.title`）。

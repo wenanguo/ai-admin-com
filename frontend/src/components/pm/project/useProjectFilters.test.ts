@@ -140,3 +140,76 @@ describe('useProjectFilters', () => {
     expect(result.current.params.code).toBe('CORE');
   });
 });
+
+/**
+ * **条件落在 URL 上 · 两个视图共用一份**（issue #433）。
+ */
+describe('useProjectFilters · URL 同步与共用（issue #433）', () => {
+  it('initial：初始的关键词与条件直接生效（草稿也一起）', async () => {
+    const { result } = await renderHook(() =>
+      useProjectFilters({
+        initial: {
+          keyword: 'AIPM',
+          applied: { status_code: 'doing', owner_id: 7 },
+        },
+      }),
+    );
+
+    expect(result.current.keyword).toBe('AIPM');
+    expect(result.current.params).toEqual({
+      keyword: 'AIPM',
+      status_code: 'doing',
+      owner_id: 7,
+    });
+    expect(result.current.draft).toEqual({
+      status_code: 'doing',
+      owner_id: 7,
+    });
+  });
+
+  it('onAppliedChange：条件生效后回调（草稿变化不回调）', async () => {
+    const onAppliedChange = vi.fn();
+    const { result, act } = await renderHook(() =>
+      useProjectFilters({ onAppliedChange }),
+    );
+
+    await act(async () => {
+      result.current.setDraft({ status_code: 'doing' });
+    });
+    expect(onAppliedChange).not.toHaveBeenCalled();
+
+    await act(async () => {
+      result.current.apply();
+    });
+    expect(onAppliedChange).toHaveBeenCalledTimes(1);
+    expect(onAppliedChange).toHaveBeenCalledWith({
+      keyword: '',
+      applied: { status_code: 'doing' },
+    });
+  });
+
+  it('applyValues：直接应用一份条件（草稿与已生效一起换 ⇒ 立即生效）', async () => {
+    const onAppliedChange = vi.fn();
+    const { result, act } = await renderHook(() =>
+      useProjectFilters({ onAppliedChange }),
+    );
+
+    await act(async () => {
+      result.current.applyValues({ status_code: 'done', priority_code: 'P0' });
+    });
+
+    expect(result.current.applied).toEqual({
+      status_code: 'done',
+      priority_code: 'P0',
+    });
+    expect(result.current.draft).toEqual({
+      status_code: 'done',
+      priority_code: 'P0',
+    });
+    expect(result.current.params.status_code).toBe('done');
+    expect(onAppliedChange).toHaveBeenCalledWith({
+      keyword: '',
+      applied: { status_code: 'done', priority_code: 'P0' },
+    });
+  });
+});

@@ -146,3 +146,71 @@ describe('useRiskFilters', () => {
     expect(Object.keys(result.current.draft)).toEqual(['project_id']);
   });
 });
+
+/**
+ * **条件落在 URL 上**（issue #433）——
+ * `initial`（从 URL 解析出来的初始条件）与 `onAppliedChange`（已生效条件变化时回调）。
+ */
+describe('useRiskFilters · URL 同步（issue #433）', () => {
+  it('initial：初始的关键词与条件直接生效（草稿也一起）', async () => {
+    const { result } = await renderHook(() =>
+      useRiskFilters({
+        initial: {
+          keyword: '交付延期',
+          applied: { status_code: 'identified', project_id: 7 },
+        },
+      }),
+    );
+
+    expect(result.current.keyword).toBe('交付延期');
+    expect(result.current.params).toEqual({
+      status_code: 'identified',
+      project_id: 7,
+      title: '交付延期',
+    });
+    expect(result.current.draft).toEqual({
+      status_code: 'identified',
+      project_id: 7,
+    });
+  });
+
+  it('onAppliedChange：条件生效后回调（草稿变化不回调）', async () => {
+    const onAppliedChange = vi.fn();
+    const { result, act } = await renderHook(() =>
+      useRiskFilters({ onAppliedChange }),
+    );
+
+    await act(async () => {
+      result.current.setDraft({ status_code: 'identified' });
+    });
+    expect(onAppliedChange).not.toHaveBeenCalled();
+
+    await act(async () => {
+      result.current.apply();
+    });
+    expect(onAppliedChange).toHaveBeenCalledTimes(1);
+    expect(onAppliedChange).toHaveBeenCalledWith({
+      keyword: '',
+      applied: { status_code: 'identified' },
+    });
+  });
+
+  it('onAppliedChange：重置后回调带空条件', async () => {
+    const onAppliedChange = vi.fn();
+    const { result, act } = await renderHook(() =>
+      useRiskFilters({ onAppliedChange }),
+    );
+
+    await act(async () => {
+      result.current.setDraft({ status_code: 'identified' });
+    });
+    await act(async () => {
+      result.current.apply();
+    });
+    await act(async () => {
+      result.current.reset();
+    });
+
+    expect(onAppliedChange).toHaveBeenLastCalledWith({ keyword: '', applied: {} });
+  });
+});
