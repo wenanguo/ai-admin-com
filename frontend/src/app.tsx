@@ -21,6 +21,7 @@ import {
   OfflineBanner,
   VersionDropdown,
 } from '@/components';
+import { NotifyBell } from '@/components/notify/NotifyBell';
 import type { BackendMenu } from '@/menu/adapter';
 import {
   buildHomeMenuItem,
@@ -225,6 +226,18 @@ export const layout: RunTimeLayoutConfig = ({
       return [
         <VersionDropdown key="version" />,
         localeEnabled && <LangDropdown key="lang" />,
+        /*
+          通知铃铛（issue #435）—— **顶栏**的新元素。
+
+          ⚠️ 与「公告通知」(`system/notice`) 是**两个东西**：那个是后台发的公告，
+            这个是「与我有关的动态」（任务分配 / 状态变更 / 风险 / 里程碑）。
+          ⚠️ 未登录时**不取数**（`enabled`）：那个端点要鉴权，
+            未登录时取必然 401 ⇒ 白白打扰一次请求层。
+        */
+        <NotifyBell
+          key="notify"
+          enabled={Boolean(initialState?.currentUser)}
+        />,
         /*
           设置（界面布局 / 主题）。
 

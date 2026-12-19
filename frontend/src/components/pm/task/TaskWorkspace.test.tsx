@@ -37,6 +37,7 @@ vi.mock('./TaskListView', async () => {
       view: string;
       onViewChange: (next: string) => void;
       embedded?: boolean;
+      focusTaskId?: number | null;
     }) => {
       mocks.onViewChange = props.onViewChange;
       const { filters } = useSharedTaskFilters();
@@ -45,6 +46,7 @@ vi.mock('./TaskListView', async () => {
           data-testid="view-list"
           data-view={props.view}
           data-embedded={String(props.embedded)}
+          data-focus-task-id={String(props.focusTaskId ?? '')}
         >
           列表
           <button
@@ -231,5 +233,35 @@ describe('TaskWorkspace 把筛选条件落在 URL 上（issue #418）', () => {
     });
     const [params] = mocks.setSearchParams.mock.calls.at(-1) ?? [];
     expect(params?.get('title')).toBe('需求');
+  });
+});
+
+/**
+ * **通知跳转的落点**（issue #435）。
+ *
+ * 通知面板点一条「任务」类通知 ⇒ 跳到 `/pm/task?task_id=<id>`
+ * ⇒ 工作台得把那个 id 读出来交给列表视图（让它自动打开那条任务的详情抽屉）。
+ */
+describe('TaskWorkspace 认 URL 上的 task_id（issue #435）', () => {
+  it('URL 上的 task_id 传给了列表视图', async () => {
+    mocks.searchParams = new URLSearchParams('view=list&task_id=12');
+
+    const { getByTestId } = await render(<TaskWorkspace />);
+    await expect.element(getByTestId('view-list')).toBeVisible();
+
+    expect(
+      getByTestId('view-list').element().getAttribute('data-focus-task-id'),
+    ).toBe('12');
+  });
+
+  it('URL 上没有 task_id 时不自动开抽屉', async () => {
+    mocks.searchParams = new URLSearchParams('view=list');
+
+    const { getByTestId } = await render(<TaskWorkspace />);
+    await expect.element(getByTestId('view-list')).toBeVisible();
+
+    expect(
+      getByTestId('view-list').element().getAttribute('data-focus-task-id'),
+    ).toBe('');
   });
 });

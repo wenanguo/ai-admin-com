@@ -39,6 +39,18 @@ export function parseTaskView(raw: string | null): TaskView {
   return 'list';
 }
 
+/**
+ * 解析 URL 上的 `task_id` 参数（通知面板跳过来的落点，issue #435）。
+ *
+ * @param raw URL 上的原始值
+ * @returns 任务 id（认不出来 / 不是正整数 ⇒ null ⇒ 不自动开抽屉）
+ */
+export function parseTaskId(raw: string | null): number | null {
+  if (!raw) return null;
+  const id = Number(raw);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 /** 工作台的 props */
 export interface TaskWorkspaceProps {
   /**
@@ -84,6 +96,16 @@ export function TaskWorkspace({
 }: TaskWorkspaceProps): React.ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
   const view = parseTaskView(searchParams.get('view'));
+
+  /**
+   * **要自动打开详情的任务 id**（issue #435：通知面板的跳转落点）。
+   *
+   * ⚠️ 只在**首次挂载**解析一次：抽屉打开后用户可能改 URL 上的筛选参数
+   *   ⇒ 每次都重新解析会让抽屉反复自己弹出来。
+   */
+  const [focusTaskId] = useState(() =>
+    parseTaskId(searchParams.get('task_id')),
+  );
 
   /*
     **筛选条件的初始值（issue #418）** —— 从 URL 上解析。
@@ -162,6 +184,7 @@ export function TaskWorkspace({
             view={view}
             onViewChange={changeView}
             embedded={embedded}
+            focusTaskId={focusTaskId}
           />
         ) : null}
         {view === 'board' ? (

@@ -31,7 +31,7 @@ import { type ProColumns, ProTable } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
 import { Alert, Button } from 'antd';
 import type React from 'react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CRUD_PAGINATION,
   useCrudColumns,
@@ -90,6 +90,16 @@ export interface TaskListViewProps {
    * - 不传（独立页 `/pm/task`）⇒ **保持现状**（仍有白卡）。
    */
   embedded?: boolean;
+  /**
+   * **要自动打开详情的任务 id**（issue #435 的通知跳转）。
+   *
+   * 通知面板点一条「任务」类通知 ⇒ 跳到 `/pm/task?task_id=<id>`
+   * ⇒ 这里在**数据集里找到那条任务**时自动打开它的详情抽屉。
+   *
+   * ⚠️ 找不到（数据集还没回来 / 那条任务不在当前数据集里）⇒ **不报错**，
+   *   用户至少落到了任务列表页。
+   */
+  focusTaskId?: number | null;
 }
 
 /**
@@ -109,6 +119,7 @@ export function TaskListView({
   view,
   onViewChange,
   embedded,
+  focusTaskId,
 }: TaskListViewProps): React.ReactElement {
   const access = useAccess();
 
@@ -315,6 +326,23 @@ export function TaskListView({
   const closeDetail = useCallback(() => {
     setDetailRecord(undefined);
   }, []);
+
+  /*
+    **自动打开某条任务的详情**（issue #435：通知面板的跳转落点）。
+
+    ⚠️ 只在**第一次**找到它时打开（ref 记着开过哪个 id）
+    ⇒ 用户手动关掉抽屉后不会又自己弹出来。
+  */
+  const openedFocusRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (focusTaskId == null) return;
+    if (openedFocusRef.current === focusTaskId) return;
+    const task = dataset.tasks.find((item) => item.id === focusTaskId);
+    // 数据集里还没有它 ⇒ 等下一次（数据回来会自动重跑这个 effect）
+    if (!task) return;
+    openedFocusRef.current = focusTaskId;
+    setDetailRecord(task);
+  }, [dataset.tasks, focusTaskId]);
 
   /** 任务 id → 标题（父任务在抽屉里显示标题用；来自共享数据集） */
   const taskTitles = useMemo(

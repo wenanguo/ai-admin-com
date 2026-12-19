@@ -11,6 +11,7 @@ import {
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { DictTag } from '@/components/pm/DictTag';
+import { MyStatsCards } from '@/components/pm/MyStatsCards';
 import { renderJsonTags } from '@/components/pm/JsonTags';
 import { MilestoneListView } from '@/components/pm/milestone/MilestoneListView';
 import { RiskListView } from '@/components/pm/risk/RiskListView';
@@ -137,8 +138,17 @@ const ProjectDetail: React.FC = () => {
   }
 
   return (
-    <Card
-      title={
+    <>
+      {/*
+        「我的统计」数据卡区（issue #435）。
+
+        ⚠️ **位置由开发侧选**（主人可另拍板）⇒ 现在放**项目详情页顶部**
+          （PM 的建议之一）⇒ 组件是独立的 ⇒ 挪位置 = 换个 import。
+        ⚠️ `ai_used` 后端恒为 0 ⇒ 照常显示这张卡（见 MyStatsCards）。
+      */}
+      <MyStatsCards />
+      <Card
+        title={
         <Space size="middle" wrap>
           <span>{project?.name ?? (loading ? '加载中…' : '项目详情')}</span>
           {project?.code ? <span>编码 {project.code}</span> : null}
@@ -231,7 +241,8 @@ const ProjectDetail: React.FC = () => {
           },
         ]}
       />
-    </Card>
+      </Card>
+    </>
   );
 };
 

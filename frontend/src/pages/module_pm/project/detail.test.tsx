@@ -14,6 +14,14 @@ vi.mock('@/services/api/pm/project', () => ({
   getProjectDetail: mocks.getProjectDetail,
 }));
 
+// 「我的统计」数据卡区（issue #435）—— 本页顶部就有它
+// ⇒ 它的 service 在这里打桩（不打桩的话会拖进真的 request 层）
+vi.mock('@/services/api/pm/meStats', () => ({
+  getMyStats: vi.fn().mockResolvedValue({
+    data: { active_tasks: 0, week_done: 0, ai_used: 0 },
+  }),
+}));
+
 // 四个 tab 的内容（里程碑/任务/风险/成员）在本页只测间距 ⇒ 直接打桩，
 // 省得把它们的整条 import 链拖进 browser 模式
 // ⚠️ **桩也把 `embedded` 摊在 DOM 上**（issue #336）⇒ 用例能断言
