@@ -13,6 +13,7 @@ import {
   okResponse,
   PROJECT_CREATE_URL,
   PROJECT_DELETE_URL,
+  PROJECT_DETAIL_URL,
   PROJECT_LIST_URL,
   PROJECT_PAGE_PATH,
   PROJECT_UPDATE_URL,
@@ -216,6 +217,29 @@ async function setupWorkspace(
       body: JSON.stringify(okResponse),
     }),
   );
+  /*
+    ⚠️ **项目详情也要拦**（issue #436）——
+    编辑弹窗**提交前**会重读一次当前状态（`getProjectDetail`）⇒
+    不拦它 ⇒ 那条请求打到 preview 服务 ⇒ 读失败 ⇒ **不提交**
+    ⇒ 「写操作之后切视图」那条用例必红。
+    ⇒ 回的是**可变列表里那一条** ⇒ 与列表看到的是同一份数据。
+  */
+  await page.route(PROJECT_DETAIL_URL, (route) => {
+    const request = route.request();
+    const id = Number(request.url().split('/detail/')[1]);
+    const item = items.find((row) => row.id === id) ?? items[0];
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        code: 0,
+        msg: '查询成功',
+        data: item ?? null,
+        status_code: 200,
+        success: true,
+      }),
+    });
+  });
   await page.route(PROJECT_DELETE_URL, (route) =>
     route.fulfill({
       status: 200,

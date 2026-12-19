@@ -11,6 +11,7 @@ import {
   importProjects,
   listProjects,
   removeProjectMember,
+  transitionProject,
   updateProject,
 } from './project';
 
@@ -44,6 +45,16 @@ describe('pm project service', () => {
 
     expect(request).toHaveBeenCalledWith('/pm_project/pm_project/detail/7', {
       method: 'GET',
+    });
+  });
+
+  it('can skip the global error handler when reading a detail', async () => {
+    // issue #436：编辑提交前重读状态，失败提示由表单自己弹 ⇒ 不能弹两次
+    await getProjectDetail(7, { skipErrorHandler: true });
+
+    expect(request).toHaveBeenCalledWith('/pm_project/pm_project/detail/7', {
+      method: 'GET',
+      skipErrorHandler: true,
     });
   });
 
@@ -158,6 +169,24 @@ describe('pm project service', () => {
       method: 'POST',
       data: { project_id: 7, user_id: 3 },
     });
+  });
+
+  it('transitions a project status via the transition endpoint', async () => {
+    await transitionProject(7, {
+      status_code: 'in_progress',
+      reason: '客户催交付',
+    });
+
+    // ⚠️ 走的是 **transition** 端点（不是 update/{id}）
+    expect(request).toHaveBeenCalledWith(
+      '/pm_project/pm_project/transition/7',
+      {
+        method: 'POST',
+        data: { status_code: 'in_progress', reason: '客户催交付' },
+        // ⚠️ 失败提示只由推进弹窗弹一次 ⇒ 不走全局 errorHandler
+        skipErrorHandler: true,
+      },
+    );
   });
 
   it('deletes projects by a bare id array', async () => {

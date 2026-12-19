@@ -56,6 +56,10 @@ import {
   updateProject,
 } from '@/services/api/pm/project';
 import ProjectModalForm from './ProjectModalForm';
+import ProjectTransitionEntry from './ProjectTransitionEntry';
+import {
+  PROJECT_TRANSITION_PERMISSION,
+} from './ProjectTransitionModal';
 import { ProjectTruncationNotice } from './ProjectTruncationNotice';
 import { useProjectDataset } from './useProjectDataset';
 import { useSharedProjectFilters } from './useSharedProjectFilters';
@@ -121,6 +125,12 @@ export function ProjectCardView(): React.ReactElement {
   const canCreate = access.hasPermission('module_pm_project:pm_project:create');
   const canEdit = access.hasPermission('module_pm_project:pm_project:update');
   const canDelete = access.hasPermission('module_pm_project:pm_project:delete');
+  /*
+    **「推进状态」**（issue #436）——
+    ⚠️ **权限码与 `update` 是两个码** ⇒ 「能编辑项目」**不等于**「能推进状态」。
+    ⚠️ 没有这个码 ⇒ **整个按钮不渲染**（不是 disabled）⇒ 与列表视图同一口径。
+  */
+  const canTransition = access.hasPermission(PROJECT_TRANSITION_PERMISSION);
 
   return (
     <div className="flex flex-col gap-4">
@@ -271,6 +281,22 @@ export function ProjectCardView(): React.ReactElement {
                     data-role="card-actions"
                     className="flex justify-end gap-1 opacity-0 transition-opacity pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto"
                   >
+                    {/*
+                      **「推进状态」**（issue #436）——
+                      ⚠️ 没有 transition 权限 ⇒ **整个按钮不渲染**（不是 disabled）。
+                      ⚠️ 弹窗的状态收在 `ProjectTransitionEntry` 里
+                        ⇒ **卡片视图自己一个 `useState` 都没有**
+                        （守卫：卡片视图不许自己持有状态 ⇒ 两个视图共用一份筛选）。
+                    */}
+                    {canTransition ? (
+                      <ProjectTransitionEntry
+                        record={project}
+                        buttonType="text"
+                        onSuccess={() => {
+                          dataset.reload();
+                        }}
+                      />
+                    ) : null}
                     <Button
                       type="text"
                       size="small"

@@ -28,6 +28,16 @@ export const PROJECT_LIST_URL = `**/api/v1${PM_PROJECT_PREFIX}/list**`;
 export const PROJECT_CREATE_URL = `**/api/v1${PM_PROJECT_PREFIX}/create**`;
 export const PROJECT_UPDATE_URL = `**/api/v1${PM_PROJECT_PREFIX}/update/**`;
 export const PROJECT_DELETE_URL = `**/api/v1${PM_PROJECT_PREFIX}/delete**`;
+/** 状态推进端点（issue #436）——**不是** update/{id} */
+export const PROJECT_TRANSITION_URL = `**/api/v1${PM_PROJECT_PREFIX}/transition/**`;
+/**
+ * 项目详情端点（issue #436）。
+ *
+ * ⚠️ **编辑提交前会重读一次当前状态**（`ProjectModalForm` 提交前
+ * `getProjectDetail(record.id)`）⇒ 列表页的编辑用例**也**会打这个接口
+ * ⇒ 不拦它 ⇒ 编辑提交那条用例**必红**（读失败 ⇒ 不提交）。
+ */
+export const PROJECT_DETAIL_URL = `**/api/v1${PM_PROJECT_PREFIX}/detail/**`;
 export const USER_LIST_URL = '**/api/v1/system/user/list**';
 /** 字典选项接口(状态/优先级/可见性三个下拉与标签共用) */
 export const dictDataUrl = (dictType: string) =>
@@ -133,6 +143,28 @@ export const pmCurrentUserResponse = {
                 hidden: false,
                 children: null,
               },
+              {
+                /*
+                  「推进状态」按钮节点（issue #436）。
+
+                  ⚠️ **权限码与 `update` 是两个码**：
+                    `module_pm_project:pm_project:transition`
+                    ⇒ 「能编辑项目」**不等于**「能推进状态」。
+                  ⚠️ type=3 ⇒ 授予权限但**不出现在侧边栏**（前端菜单适配器会剔掉）。
+                  ⚠️ **没有它 ⇒ 入口按设计不渲染** ⇒ 用例必红 ⇒ 所以它必须在。
+                */
+                id: 34,
+                parent_id: 3,
+                name: '推进项目状态',
+                type: 3,
+                order: 5,
+                route_path: '',
+                title: '推进项目状态',
+                permission: 'module_pm_project:pm_project:transition',
+                status: 0,
+                hidden: false,
+                children: null,
+              },
             ],
           },
         ],
@@ -142,6 +174,25 @@ export const pmCurrentUserResponse = {
   status_code: 200,
   success: true,
 };
+
+/**
+ * **不带 transition 权限节点的菜单树**（issue #436）。
+ *
+ * 用来验「没有 `module_pm_project:pm_project:transition` ⇒ 「推进状态」入口
+ * **整个不渲染**」（不是 disabled）。
+ *
+ * ⚠️ 深拷贝后再摘节点 ⇒ 共享的那份 `pmCurrentUserResponse` 不受影响。
+ */
+export function pmCurrentUserResponseWithoutTransition() {
+  const clone = structuredClone(pmCurrentUserResponse);
+  const projectMenu = clone.data.menus[0]?.children?.[0];
+  if (projectMenu?.children) {
+    projectMenu.children = projectMenu.children.filter(
+      (node) => node.permission !== 'module_pm_project:pm_project:transition',
+    );
+  }
+  return clone;
+}
 
 /** 列表里那一行项目(线上的值 + owner_by 冗余字段,形状对齐 ProjectOut) */
 export const projectRow = {
@@ -161,6 +212,20 @@ export const projectRow = {
   owner_by: { id: 1, name: '张三', username: 'zhangsan' },
   created_time: '2026-11-01 09:00:00',
   updated_time: '2026-11-01 09:00:00',
+};
+
+/**
+ * 项目详情的信封（issue #436）—— 复用列表页的 `projectRow`：
+ * 同一个项目，列表与详情看到的必须是同一份字段。
+ *
+ * ⚠️ **编辑提交前会重读它**（取当前 `status_code`）⇒ 列表页的编辑用例也打这个接口。
+ */
+export const projectDetailResponse = {
+  code: 0,
+  msg: '查询成功',
+  data: projectRow,
+  status_code: 200,
+  success: true,
 };
 
 /**
@@ -271,6 +336,20 @@ export async function setupProjectPage(page: Page): Promise<string[]> {
       body: JSON.stringify(projectListResponse),
     });
   });
+
+  /*
+    ⚠️ **项目详情也要拦**（issue #436）——
+    编辑弹窗**提交前**会重读一次当前状态（`getProjectDetail`）⇒
+    不拦它 ⇒ 那条请求打到 preview 服务 ⇒ 读失败 ⇒ **不提交**
+    ⇒ 「编辑提交 owner_id」那条既有用例必红。
+  */
+  await page.route(PROJECT_DETAIL_URL, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(projectDetailResponse),
+    }),
+  );
 
   await page.route(dictDataUrl('module_pm_project_status'), (route) =>
     route.fulfill({

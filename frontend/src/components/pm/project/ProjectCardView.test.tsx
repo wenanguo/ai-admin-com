@@ -93,6 +93,11 @@ vi.mock('@/components/pm/useDictOptions', () => ({
       mocks.dictOptions[dictType as keyof typeof mocks.dictOptions] ?? [],
     loading: false,
   }),
+  // 推进状态弹窗（issue #436）的目标状态下拉也走它
+  toProSelectRequest: (dictType: string) => async () =>
+    (
+      mocks.dictOptions[dictType as keyof typeof mocks.dictOptions] ?? []
+    ).map((option) => ({ label: option.label, value: option.value })),
 }));
 
 // 共享数据集：卡片视图读它（取数本身由 useProjectDataset 的用例把守）
@@ -116,6 +121,8 @@ vi.mock('@/services/api/pm/project', () => ({
   createProject: vi.fn(),
   updateProject: vi.fn(),
   deleteProjects: vi.fn(),
+  // 推进状态弹窗（issue #436）—— 本用例不提交那个弹窗
+  transitionProject: vi.fn(),
 }));
 
 // 新增 / 编辑弹窗不在本用例的范围内 ⇒ 换成空壳（省掉 pro-components 的表单）
@@ -266,6 +273,33 @@ describe('项目卡片视图', () => {
     await expect
       .element(getByRole('button', { name: '删除' }).first())
       .toBeDisabled();
+  });
+
+  /**
+   * **「推进状态」按钮**（issue #436）——
+   * ⚠️ 权限码与 `update` **是两个码** ⇒ 「能编辑」**不等于**「能推进」。
+   * ⚠️ 没有那个码 ⇒ **整个按钮不渲染**（不是 disabled）。
+   */
+  it('有 transition 权限 ⇒ 卡片上有「推进状态」按钮；没权限 ⇒ 不渲染', async () => {
+    const { container } = await render(<ProjectCardView />);
+
+    const buttons = () =>
+      Array.from(container.querySelectorAll('button')).filter(
+        (button) => button.textContent?.trim() === '推进状态',
+      );
+    expect(buttons().length, '卡片上没有「推进状态」按钮').toBeGreaterThan(0);
+
+    // ⚠️ **没权限 ⇒ 整个按钮不渲染**（不是 disabled）
+    mocks.hasPermission.mockImplementation(
+      (code) => code !== 'module_pm_project:pm_project:transition',
+    );
+    const { container: withoutPerm } = await render(<ProjectCardView />);
+    expect(
+      Array.from(withoutPerm.querySelectorAll('button')).filter(
+        (button) => button.textContent?.trim() === '推进状态',
+      ).length,
+      '没 transition 权限却出现了「推进状态」按钮',
+    ).toBe(0);
   });
 
   it('编辑 / 删除那行：看不见也点不到，hover 才出来，触屏设备常驻显示', async () => {

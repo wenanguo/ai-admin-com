@@ -1,5 +1,6 @@
-import { useParams } from '@umijs/max';
+import { useAccess, useParams } from '@umijs/max';
 import {
+  Button,
   Card,
   Descriptions,
   type DescriptionsProps,
@@ -9,9 +10,12 @@ import {
   Tabs,
 } from 'antd';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DictTag } from '@/components/pm/DictTag';
 import { MyStatsCards } from '@/components/pm/MyStatsCards';
+import ProjectTransitionModal, {
+  PROJECT_TRANSITION_PERMISSION,
+} from '@/components/pm/project/ProjectTransitionModal';
 import { renderJsonTags } from '@/components/pm/JsonTags';
 import { MilestoneListView } from '@/components/pm/milestone/MilestoneListView';
 import { RiskListView } from '@/components/pm/risk/RiskListView';
@@ -110,6 +114,27 @@ const ProjectDetail: React.FC = () => {
   const [project, setProject] = useState<ProjectOut | null>(null);
   const [loading, setLoading] = useState(true);
 
+  /*
+    **推进状态**（issue #436）。
+    ⚠️ **权限码与 `update` 是两个码** ⇒ 「能编辑项目」**不等于**「能推进状态」。
+    ⚠️ 没有这个码 ⇒ **整个按钮不渲染**（不是 disabled）⇒ 与两个列表视图同一口径。
+  */
+  const access = useAccess();
+  const canTransition = access.hasPermission(PROJECT_TRANSITION_PERMISSION);
+  const [transitionOpen, setTransitionOpen] = useState(false);
+
+  /** 重新拉一次详情（推进成功后刷新页面自己的 state） */
+  const reloadDetail = useCallback(() => {
+    if (!validId) return;
+    getProjectDetail(projectId)
+      .then((res) => {
+        setProject(res?.data ?? null);
+      })
+      .catch(() => {
+        // 失败提示由请求层统一弹,这里保持现有内容
+      });
+  }, [projectId, validId]);
+
   useEffect(() => {
     if (!validId) return;
     let cancelled = false;
@@ -184,6 +209,18 @@ const ProjectDetail: React.FC = () => {
               value={project.priority_code}
             />
           ) : null}
+          {/*
+            **「推进状态」入口**（issue #436）——
+            与状态/优先级标签**同一区域**（Card 的 extra 区）。
+            ⚠️ 没有 `module_pm_project:pm_project:transition` 权限
+              ⇒ **整个按钮不渲染**（不是 disabled）。
+            ⚠️ 失败提示由**弹窗自己**弹 ⇒ 这里不再弹一次。
+          */}
+          {canTransition ? (
+            <Button size="small" onClick={() => setTransitionOpen(true)}>
+              推进状态
+            </Button>
+          ) : null}
         </Space>
       }
     >
@@ -242,6 +279,18 @@ const ProjectDetail: React.FC = () => {
         ]}
       />
       </Card>
+      {/*
+        **推进状态弹窗**（issue #436）——
+        ✅ 成功 ⇒ 重新拉详情（`getProjectDetail`）⇒ 页面顶部的状态标签立刻是新的。
+      */}
+      <ProjectTransitionModal
+        open={transitionOpen}
+        record={project ?? undefined}
+        onOpenChange={setTransitionOpen}
+        onSuccess={() => {
+          reloadDetail();
+        }}
+      />
     </>
   );
 };

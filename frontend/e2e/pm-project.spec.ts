@@ -13,6 +13,7 @@ import {
   pickToday,
   seedAuthState,
   tableRows,
+  waitForApp,
 } from './helpers';
 import {
   CURRENT_INFO_URL,
@@ -21,10 +22,14 @@ import {
   okResponse,
   PROJECT_CREATE_URL,
   PROJECT_DELETE_URL,
+  PROJECT_DETAIL_URL,
   PROJECT_LIST_URL,
   PROJECT_PAGE_PATH,
+  PROJECT_TRANSITION_URL,
   PROJECT_UPDATE_URL,
   pmCurrentUserResponse,
+  pmCurrentUserResponseWithoutTransition,
+  projectDetailResponse,
   priorityDictResponse,
   projectListResponse,
   projectRow,
@@ -57,7 +62,6 @@ import {
  *    ⇒ 共用的夹具必须放在**不是测试文件**的模块里。
  */
 
-const PROJECT_DETAIL_URL = `**/api/v1${PM_PROJECT_PREFIX}/detail/1`;
 const PROJECT_MEMBERS_URL = `**/api/v1${PM_PROJECT_PREFIX}/members/1`;
 const PROJECT_MEMBER_ADD_URL = `**/api/v1${PM_PROJECT_PREFIX}/member/add**`;
 const PROJECT_MEMBER_REMOVE_URL = `**/api/v1${PM_PROJECT_PREFIX}/member/remove**`;
@@ -118,16 +122,10 @@ const projectRoleDictResponse = dictDataResponse([
 /* -------------------------------------------------------------------------- */
 
 /**
- * 详情接口的信封:复用列表页的 projectRow —— 同一个项目,
- * 列表与详情看到的必须是同一份字段
+ * ⚠️ 详情接口的信封与 URL 现在住在**共享夹具** `pm-project-fixture.ts`
+ * （`projectDetailResponse` / `PROJECT_DETAIL_URL`）——
+ * 列表页的编辑弹窗**提交前**也要读它（issue #436）⇒ 两边共用一份。
  */
-const projectDetailResponse = {
-  code: 0,
-  msg: '查询成功',
-  data: projectRow,
-  status_code: 200,
-  success: true,
-};
 
 /**
  * 里程碑 tab 的那一行(形状对齐 MilestoneOut)。
@@ -1510,5 +1508,154 @@ test.describe('项目详情页 · 成员页签的添加/移除成员（issue #38
     expect(removeRequests).toHaveLength(0);
     await expect(tableRows(page)).toHaveCount(1);
     await expect(tableRows(page).first()).toContainText('张三');
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* 项目状态推进（issue #436）                                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * **项目状态推进**（issue #436）。
+ *
+ * 钉死三件事：
+ *
+ * 1. **端点断言** —— 提交走的是 **`POST /pm_project/pm_project/transition/{id}`**
+ *    （**不是** `/update/{id}`）且 body 里带 `status_code`；
+ * 2. **单条提示** —— 后端说「状态未变化」时**只弹一条**（不是红+黄两条），
+ *    且**状态没变**；
+ * 3. **无权限不渲染** —— 菜单树里没有 `module_pm_project:pm_project:transition`
+ *    ⇒ 页面上**没有**「推进状态」入口（**不是 disabled**）。
+ *
+ * ⚠️ 菜单树里**必须有** transition 那个 type=3 节点 ⇒ 否则入口按设计不渲染
+ *    ⇒ 用例必红（见 `pm-project-fixture.ts`）。
+ */
+test.describe('项目状态推进（issue #436）', () => {
+  /**
+   * 页面上的 antd message 提示条（`.ant-message-notice`）。
+   *
+   * ⚠️ **数的是 notice 条数** ⇒ 「只弹一条」就是这里 **1** 条。
+   */
+  function messageNotices(page: Page) {
+    return page.locator('.ant-message-notice');
+  }
+
+  test('提交走 transition 端点（不是 update/{id}），body 里带 status_code', async ({
+    page,
+  }) => {
+    const transitionRequests: {
+      url: string;
+      method: string;
+      body: unknown;
+    }[] = [];
+
+    await setupProjectPage(page);
+
+    // ⚠️ 拦 transition 端点（**不是** update）
+    await page.route(PROJECT_TRANSITION_URL, (route) => {
+      const request = route.request();
+      transitionRequests.push({
+        url: request.url(),
+        method: request.method(),
+        body: request.postDataJSON(),
+      });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(okResponse),
+      });
+    });
+
+    await gotoModulePage(page, PROJECT_PAGE_PATH, tableRows(page).first());
+
+    // 操作列里的「推进状态」入口
+    await page.getByRole('button', { name: '推进状态' }).first().click();
+    await expect(page.locator('.ant-modal')).toBeVisible();
+
+    // 目标状态：字典驱动，选一个**不是当前状态**的
+    await pickInModal(page, '目标状态', '进行中');
+
+    await page.locator('.ant-modal-footer button.ant-btn-primary').click();
+
+    await expect.poll(() => transitionRequests.length).toBe(1);
+    const request = transitionRequests[0];
+
+    // ⚠️ **端点**：POST .../transition/{id}（**不是** .../update/{id}）
+    expect(request.method).toBe('POST');
+    expect(request.url).toContain(`${PM_PROJECT_PREFIX}/transition/1`);
+    expect(request.url).not.toContain('/update/');
+
+    // body 带**线上码**的 status_code（不是中文标签）
+    const body = request.body as Record<string, unknown>;
+    expect(body).toMatchObject({ status_code: 'active' });
+    expect(JSON.stringify(body)).not.toContain('进行中');
+  });
+
+  test('后端说「状态未变化」⇒ 只弹一条提示，且状态没变', async ({ page }) => {
+    await setupProjectPage(page);
+
+    // 后端回「状态未变化」（HTTP 500 + 业务信封 ⇒ 走 BizError 分支）
+    await page.route(PROJECT_TRANSITION_URL, (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: -1,
+          msg: '状态未变化',
+          data: null,
+          status_code: 500,
+          success: false,
+        }),
+      }),
+    );
+
+    await gotoModulePage(page, PROJECT_PAGE_PATH, tableRows(page).first());
+
+    await page.getByRole('button', { name: '推进状态' }).first().click();
+    await expect(page.locator('.ant-modal')).toBeVisible();
+    await pickInModal(page, '目标状态', '进行中');
+    await page.locator('.ant-modal-footer button.ant-btn-primary').click();
+
+    // ⚠️ **只弹一条**（全局错误处理已被 `skipErrorHandler` 关掉 ⇒ 不多一条）
+    await expect(messageNotices(page)).toHaveCount(1);
+    await expect(messageNotices(page).first()).toContainText('状态未变化');
+
+    // ⚠️ **状态没变**（还是「规划中」）⇒ 失败没有当成成功
+    await expect(tableRows(page).first()).toContainText('规划中');
+
+    // ⚠️ 失败 ⇒ 弹窗**不关闭**
+    await expect(page.locator('.ant-modal')).toBeVisible();
+  });
+
+  test('没有 transition 权限 ⇒ 「推进状态」入口**不渲染**（不是 disabled）', async ({
+    page,
+  }) => {
+    await setupProjectPage(page);
+
+    // ⚠️ Playwright：**后注册的路由先匹配** ⇒ 用「没有 transition 权限」的
+    //    菜单树覆盖 current/info（其余权限照旧）。
+    await page.route(CURRENT_INFO_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(pmCurrentUserResponseWithoutTransition()),
+      }),
+    );
+
+    await gotoModulePage(page, PROJECT_PAGE_PATH, tableRows(page).first());
+
+    // 列表视图：入口**整个不渲染**
+    await expect(
+      page.getByRole('button', { name: '推进状态' }),
+      '没 transition 权限却出现了「推进状态」入口',
+    ).toHaveCount(0);
+
+    // 卡片视图：同一套权限门控 ⇒ 也没有
+    await page.goto(`${PROJECT_PAGE_PATH}?view=card`);
+    await waitForApp(page);
+    await expect(
+      page.getByRole('button', { name: '推进状态' }),
+      '卡片视图里没 transition 权限却出现了「推进状态」入口',
+    ).toHaveCount(0);
   });
 });

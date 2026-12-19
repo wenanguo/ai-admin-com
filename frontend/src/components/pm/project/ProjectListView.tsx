@@ -32,6 +32,7 @@ import { Link, useAccess } from '@umijs/max';
 import { Button } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo, useState } from 'react';
+import { toNodeArray } from '@/components/AntdOperationColumn';
 import {
   CRUD_PAGINATION,
   useCrudColumns,
@@ -63,6 +64,10 @@ import { listUsers } from '@/services/api/system/user';
 import { narrowByKeyword } from './narrowByKeyword';
 import { toProjectExportParams } from './projectExportParams';
 import ProjectModalForm from './ProjectModalForm';
+import ProjectTransitionEntry from './ProjectTransitionEntry';
+import {
+  PROJECT_TRANSITION_PERMISSION,
+} from './ProjectTransitionModal';
 import { ProjectToolbar } from './ProjectToolbar';
 import { ProjectTruncationNotice } from '@/components/pm/project/ProjectTruncationNotice';
 import { useProjectDataset } from './useProjectDataset';
@@ -300,6 +305,11 @@ export function ProjectListView(): React.ReactElement {
   const [detailRecord, setDetailRecord] = useState<ProjectOut | undefined>(
     undefined,
   );
+
+  /*
+    **推进状态弹窗的状态**（issue #436）——
+    ⚠️ 收在 `ProjectTransitionEntry` 里（按钮 + 弹窗是一对）⇒ 这里不持有。
+  */
   const openDetail = useCallback((record: ProjectOut) => {
     setDetailRecord(record);
   }, []);
@@ -323,6 +333,48 @@ export function ProjectListView(): React.ReactElement {
     detailPerm: PROJECT_DETAIL_PERMISSION,
   });
 
+  /*
+    **「推进状态」入口**（issue #436）。
+
+    ⚠️ **权限码与 `update` 是两个码**
+      （`module_pm_project:pm_project:transition`）⇒ 「能编辑项目」
+      **不等于**「能推进状态」⇒ 两个门控**分开**。
+    ⚠️ **没有这个码 ⇒ 整个按钮不渲染**（不是 disabled）
+      ⇒ 跟「详情」同一个口径（`useCrudColumns` 里 detail 的做法）。
+  */
+  const canTransition = access.hasPermission(PROJECT_TRANSITION_PERMISSION);
+
+  /*
+    把「推进状态」**追加**到脚手架那组按钮之后（角色页的「授权」同款做法）：
+    按钮与权限门控仍然来自脚手架，页面只多出自己的那一个入口。
+    ⚠️ 没有 transition 权限 ⇒ **这个按钮整个不渲染**。
+  */
+  const columnsWithTransition = operationColumns.map<ProColumns<ProjectOut>>(
+    (column) => ({
+      ...column,
+      // 四个按钮（详情 / 编辑 / 删除 / 推进状态）⇒ 宽度要留够
+      width: 280,
+      render: (dom, record, index, action, schema) => {
+        const rendered = column.render?.(dom, record, index, action, schema);
+        return [
+          ...toNodeArray(rendered),
+          ...(canTransition
+            ? [
+                <ProjectTransitionEntry
+                  key="transition"
+                  record={record}
+                  buttonType="link"
+                  onSuccess={() => {
+                    dataset.reload();
+                  }}
+                />,
+              ]
+            : []),
+        ];
+      },
+    }),
+  );
+
   return (
     <>
       {/*
@@ -345,7 +397,7 @@ export function ProjectListView(): React.ReactElement {
         //    ⇒ 这里再写一遍就是同一个标题出现两次
         rowKey="id"
         actionRef={crud.actionRef}
-        columns={[...columns, ...operationColumns]}
+        columns={[...columns, ...columnsWithTransition]}
         request={requestLocal}
         /*
           `__v` 是**数据集的版本号**（react-query 的 dataUpdatedAt）：
