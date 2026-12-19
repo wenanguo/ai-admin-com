@@ -3656,3 +3656,30 @@
 | 3.1.14-7 里有没有 | ✅ **实查确认没有** |
 
 ⇒ ⇒ **「本仓钉在 3.1.14-7 拿不到库级修法」这个根因判得准** ⇒ ⇒ 交付物（33 条逐条三选一 + 每条实查依据 + 「还欠 1 条」的具体数）达标。
+
+### 2026-12-19 · **v2.29 收工**（milestone #49 · issue #429 #430 全关）
+
+- **落了什么**：
+  | # | 结果 | PR |
+  | -- | ---- | -- |
+  | #429 | **两条 workflow 的 push 触发条件修好 + 僵尸 workflow 删掉**：`antd-cli.yml` 与 `react-doctor.yml` 的 `on.push.branches` 由 `master` 改成 **`main`**（只改这一处 · 检查内容与 permissions 未动）· 删掉 `emoji-helper.yml`（本仓 `gh api .../releases` → **0** ⇒ 它只在 `release: published` 时跑 ⇒ **从未成功执行过**）· 新增静态守卫 `scripts/e2e/workflow-triggers.static.cjs`（**66 项断言**：没有 workflow 用 `master` · `emoji-helper` 不存在且代码/配置/CI 里 0 命中 · 其它 workflow 未被改动）· 补齐既有 `deploy-gone.static.cjs` 里已删文件的名单缺口 | #432 `b9bb58e` |
+  | #430 | **上游 Ant Design Pro v6.1.0 升级项逐条核对（本仓还欠 1 条）**：上游计划共 **33 条** ⇒ 逐条核对 ⇒ **25 条已完成**（多数**已超前于**上游计划起点）· **7 条本仓不适用** · **还欠 1 条**（`1.4-#11597 移动端抽屉遮罩层` —— 本仓 `@ant-design/pro-components` 钉在 `3.1.14-7`，`^3.1.14-2` 这个范围**解析不到 3.1.15+** ⇒ 要修得先动版本范围）⇒ 交付物 = `docs/notes/v2/2026-12-19-上游antd-v6.1.0升级项核对.md`（按上游三层组织 · 每条都带实查依据：文件路径+行号 / `grep` 无命中的输出 / 守卫输出）· 同步 `docs/notes/INDEX.md`（总数 94→**98**）· **未改任何产品代码**（本单是调研型） | #438 `6ab10fb` |
+
+- **PM 的独立验收**（本地实跑，2026-12-19）：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | 两条 issue 的合并事实 | ✅ #429 → PR #432 `b9bb58e` · #430 → PR #438 `6ab10fb`（**两条都是 squash 合入 main** · `gh pr view --json mergeCommit` 逐条核过）· milestone #49 `open_issues` = **0** ⇒ 已关闭归档 |
+  | **workflow 触发条件真修好了** | ✅ `antd-cli.yml:6-7` 与 `react-doctor.yml:6-7` 都是 `push: branches: [main]` · 全仓 `.github/workflows/` 里 **`master` 0 命中** · 远端 `git ls-remote --heads origin | grep master` → **0 行** ⇒ 改前这两条**永远不触发**（改后推 main 真的跑起来了，见 issue comment 里贴的两条 push 事件 run 链接） |
+  | **僵尸 workflow 真删了** | ✅ `.github/workflows/` 下已无 `emoji-helper.yml`（现存 10 个 workflow）· 代码/配置/CI（`*.ts/tsx/js/cjs/json/yml/yaml`）里 `emoji-helper` **0 命中** ⇒ ⇒ 与 v2.x 删掉的 `preview.yml` / `deploy.yml` 同一类清理 |
+  | static 守卫 | ✅ **28 个脚本全过**（含本轮新增的 `workflow-triggers` · `deploy-gone` 名单缺口已补 · `notes-links` **12 项** · `directory-structure` **165 项**） |
+  | **#430 的 33 条三选一计数** | ✅ PM 独立数了那张总表：**15 已完成 + 8 已完成（已超前）+ 1 已完成（已远超）+ 1 已完成（远超）= 25 已完成** · **7 本仓不适用** · **1 还欠** ⇒ ⇒ **25 + 7 + 1 = 33** 与上游条数对齐 ⇒ ⇒ 交付物达标 |
+
+- ⭐ **一条口径要记下来**：**#430 查出的那 1 条「还欠」已经不在本单范围** —— 它是**上游 #11597 移动端抽屉遮罩层**，要修得升 `@ant-design/pro-components` 到 **≥3.1.15-4**（库级修法）⇒ ⇒ **已另开 v2.31 · issue #441**（milestone #51）⇒ ⇒ PM 另附了三条实操细节（版本范围写 `^3.1.15-4` 就够 · `^3.1.15-4-0` 是无效范围 · **`frontend/package.json` 有 `overrides`** ⇒ lock 里嵌套的那份实例也要升 ⇒ 否则「顶层新、嵌套旧」遮罩层照样不生效）。
+
+- **本单明确没做的**：
+  | 项 | 为什么 |
+  | -- | ---- |
+  | **删 `antd-cli.yml` / `react-doctor.yml`** | **只改触发条件不删** —— 这两条检查**都有价值**（antd CLI 检查 · React 质量扫描），要修的是「推 main 时不触发」这个**事实** |
+  | **抄上游那两条 CSS PR（#11837 / #11842）来修 #11597** | 上游那两条 **closed 未合并** ⇒ **抄 CSS 没有上游背书** · 升上来后还会双重覆盖 ⇒ ⇒ 走库级修法（升 pro-components） |
+  | **#430 的范围外代码改动** | 本单是**调研型**（交付物 = 一份清单）⇒ ⇒ 按 issue 要求**未动产品代码** |
+
