@@ -3766,3 +3766,62 @@ document: documentElement.scrollHeight - innerHeight,      // 整页比视口高
 
 开发侧原话「#440 之后偶发」⇒ **不对**：`e380cc9b`（#440 合入后那次 push）自己就是**绿的**；
 `a53600bd`（#435 合入后那次）也是**绿的**；且 #435 合入（20:55）**早于** #440（21:04）⇒ ⇒ 两者都不是根因。
+
+### 2026-12-20 · **v2.32 追加一条**（#453 · uuid 随机红 —— 根因已由 PM 定位到源码级）
+
+- **起因**：开发侧在做 **#441**（升 `pro-components`）时撞到 3 个既有单测约 **62.5%** 概率随机红 ⇒ 报给 PM ⇒
+  **PM 独立解包两个版本比对后定位到根因** ⇒ ⇒ **不是「等原始报错再开单」，而是「根因已定位、直接开单」**
+- milestone **#52** `v2.32 · 测试可靠性`（与 #447 **同 milestone、不同 issue** ⇒ 根因不同 ⇒ 不合并）
+
+| # | 需求 | 规模 | 风险 | 状态 |
+| -- | ---- | ---- | ---- | ---- |
+| **#453** | **3 个既有单测因 pro-components 把 uuid 用作 Form name 而随机红**（62.5% · 修法：**测试不再依赖 DOM id**） | 小 | 低 | 🟢 **ready** |
+
+#### ⭐ PM 定位到的根因链条（源码级 · 完整）
+
+**① `pro-components ≥ 3.1.15` 把 `nanoid()` 用作 antd `<Form name>`**
+
+```js
+// 3.1.15-9 · es/form/BaseForm/BaseForm.js:190 / :458
+const curFormKey = useRef(nanoid());
+name: curFormKey.current,        // ← 进了 antd Form 的 name
+```
+
+`nanoid()` = `window.crypto.randomUUID()` ⇒ 十六进制字符串。
+
+**② antd 用 form 的 `name` 派生字段 DOM id**（`antd/es/form/util.js:12` ⇒ `` `${formName}_${namePath}` ``）⇒ ⇒ **DOM id 形如 `<uuid>_user_id`**。
+
+**③ ⭐ 旧版根本没这个坑 ⇒ 所以这是 #441 升级依赖后才暴露的**
+
+| pro-components | `curFormKey` 用在哪 | DOM id 含 uuid？ |
+| -------------- | ------------------- | --------------- |
+| **3.1.14-7** | 只有 `formKey:`（请求缓存用） | **不含** ✅ |
+| **3.1.15-9** | **多了 `name: curFormKey.current`** | **含** ❌ |
+
+⇒ ⇒ ⇒ **#441 合进 main 后这 3 个用例会开始随机红** ⇒ ⇒ **不修的话 CI 持续飘红，且极易被误判成「#441 引入的 bug」** ⇒ ⇒ **本单建议排在 #441 之后**。
+
+#### ⚠️ 一处关键细节（为什么是 62.5% 而不是 100%）
+
+**不是**「`<uuid>_xxx` 这个形态非法」—— **以字母开头完全合法**（uuid 首字符是 `0-9a-f`，可能是字母）。
+要命的是 **`crypto.randomUUID()` 的首字符本身可能是数字**（`0-9`）⇒ ⇒ 首字符为数字时 `#<uuid>_user_id` 才是**非法 CSS 标识符** ⇒ ⇒ **恰好 10/16 = 62.5%** ⇒ 也解释了「重跑一次可能就绿」。
+
+#### ⭐ PM 开单后补的一条：**受影响的是 4 个文件，不是 3 个**
+
+全仓扫（`grep -rn "elementLocator" frontend/src --include=*.test.tsx` ⇒ **7 处 / 4 个文件**）：
+
+| 文件 | 来源 |
+| ---- | ---- |
+| `components/pm/task/TaskModalForm.test.tsx` | 开发侧报的 |
+| `pages/module_pm/project/MembersTab.test.tsx` | 开发侧报的 |
+| `pages/module_system/user/ModalForm.test.tsx` | 开发侧报的 |
+| ⭐ **`components/pm/project/ProjectTransitionModal.test.tsx`** | **PM 新发现的** —— **#436（PR #450）刚新建**的文件 ⇒ 同样用了 `elementLocator` ⇒ ⇒ **#441 合进来后它会变成第四个随机红的** |
+
+#### 📌 修法口径（开发侧与 PM 一致）
+
+**测试一律用按 label / role 的 locator**（`page.getByLabelText(...)` ⇒ `internal:label=`，与 uuid 无关）⇒ **不改任何功能代码**。
+⛔ **不许** mock `crypto.randomUUID` / 固定 uuid 来「稳定」它 ⇒ 那是掩盖不是修。
+📌 **判据：连跑 20 次全绿**（每次概率独立 ⇒ 漏过一次的概率极低）。
+
+#### ⚠️ 一处对开发侧说法的更正
+
+开发侧原话「这类单测失败**只在 PR 上跑**，main push 不跑」⇒ **不对**：`.github/workflows/e2e.yml` 是 `on: [push, pull_request]` ⇒ **main push 也跑 e2e** ⇒ ⇒ 可能只是**撞上的时机不同**（push 与 PR 的并发度 / 机器负载不同）⇒ ⇒ 本单按「push 与 PR 都会跑」写。
