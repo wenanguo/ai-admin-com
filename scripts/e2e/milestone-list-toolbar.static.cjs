@@ -404,7 +404,6 @@ console.log('⑥ 边界护栏：列定义与已上线的两个列表一个字节
       FILES.columns,
       FILES.taskPopover,
       FILES.projectPopover,
-      FILES.projectFilters,
     ];
     for (const rel of guards) {
       const baseText = gitShow(baseRef, rel);
@@ -460,6 +459,47 @@ console.log('⑥ 边界护栏：列定义与已上线的两个列表一个字节
       /const reset = useCallback/.test(taskFilters) &&
         taskFilters.includes('setDraft(EMPTY)') &&
         taskFilters.includes('setApplied(EMPTY)'),
+      '重置的语义变了',
+    );
+
+    /*
+      ⚠️ **issue #433 把「项目列表的筛选 hook」也从逐字护栏里拿掉了**：
+      那一单要让**项目的筛选落在 URL 上 + 两个视图共用同一份** ⇒
+      `useProjectFilters` 必然要长出「初始条件」与「已生效条件变化回调」
+      两个**可选参数** ⇒ 逐字比基线就必然假红。
+
+      ⇒ 护栏换成**语义级**的：**两段状态**与 `params` 的口径一个字不许变。
+    */
+    const projectFilters = read(FILES.projectFilters);
+    check(
+      'useProjectFilters：仍是「草稿 / 已生效」两段（draft ≠ applied）',
+      /draft/.test(projectFilters) && /applied/.test(projectFilters),
+      '两段状态不见了',
+    );
+    check(
+      'useProjectFilters：params = 已生效的条件 + 已生效的关键词',
+      /params\s*=\s*useMemo/.test(projectFilters) &&
+        projectFilters.includes('...applied') &&
+        projectFilters.includes('keyword: appliedKeyword'),
+      'params 的口径变了',
+    );
+    check(
+      'useProjectFilters：关键词要点「查询」才生效（query 才 setAppliedKeyword）',
+      /const query = useCallback/.test(projectFilters) &&
+        /setAppliedKeyword\(keyword\)/.test(projectFilters),
+      '关键词的生效时机变了',
+    );
+    check(
+      'useProjectFilters：筛选条件要点「确定」才生效（apply 才 setApplied）',
+      /const apply = useCallback/.test(projectFilters) &&
+        /setApplied\(draft\)/.test(projectFilters),
+      '筛选条件的生效时机变了',
+    );
+    check(
+      'useProjectFilters：重置同时清草稿与已生效（立即生效）',
+      /const reset = useCallback/.test(projectFilters) &&
+        projectFilters.includes('setDraft(EMPTY)') &&
+        projectFilters.includes('setApplied(EMPTY)'),
       '重置的语义变了',
     );
   }

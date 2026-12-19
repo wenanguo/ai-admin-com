@@ -39,6 +39,10 @@ const FILES = {
   assignee: 'frontend/src/components/pm/columns/assigneeOptions.ts',
   /** 语义护栏：一行未改 */
   guard: 'frontend/src/components/pm/project/filterProjects.ts',
+  /** ⚠️ issue #433：关键词口径搬到这里了（卡片视图也要用同一份） */
+  narrow: 'frontend/src/components/pm/project/narrowByKeyword.ts',
+  /** ⚠️ issue #433：两个视图共享的筛选状态 */
+  shared: 'frontend/src/components/pm/project/useSharedProjectFilters.tsx',
 };
 
 const failures = [];
@@ -326,10 +330,15 @@ console.log('⑤ 语义护栏：filterProjects.ts 一行未改');
 // ───────────────────────────── ⑥ 关键词的口径 ─────────────────────────────
 console.log('⑥ 关键词：命中「名称或编码」（不是「名称与编码」）');
 {
-  const list = read(FILES.list);
-  const narrow = functionBody(list, 'export function narrowByKeyword');
+  /*
+    ⚠️ **issue #433 把 `narrowByKeyword` 搬到了独立模块**：
+    卡片视图也要用**同一份**关键词口径 ⇒ 它不能只住在列表视图里
+    ⇒ 搬到了 `./narrowByKeyword.ts`（列表视图再导出一次 ⇒ 老的 import 路径照旧能用）。
+  */
+  const narrowFile = read(FILES.narrow);
+  const narrow = functionBody(narrowFile, 'export function narrowByKeyword');
   check(
-    'ProjectListView：有 narrowByKeyword（关键词单独处理）',
+    'narrowByKeyword.ts：有 narrowByKeyword（关键词单独处理）',
     narrow !== null,
     '找不到 narrowByKeyword',
   );
@@ -346,12 +355,22 @@ console.log('⑥ 关键词：命中「名称或编码」（不是「名称与编
       /new Set<ProjectOut>\(\[\s*\.\.\.filterProjects/.test(narrow),
     '没有把两次的结果合成一个集合（= 与关系 ⇒ 搜名字搜不到）',
   );
+  const list = read(FILES.list);
   check(
-    'ProjectListView：requestLocal 里关键词与条件**分开**处理',
-    /const \{ current, pageSize, keyword, __v, \.\.\.conditions \} = params;/.test(
-      list,
-    ),
-    'requestLocal 里没有把 keyword 与 conditions 分开',
+    'ProjectListView：再导出 narrowByKeyword（老的 import 路径照旧能用）',
+    /export \{ narrowByKeyword \}/.test(list) ||
+      list.includes("export { narrowByKeyword } from './narrowByKeyword'"),
+    '列表视图没有再导出它 ⇒ 老的 import 路径断了',
+  );
+  check(
+    'ProjectListView：requestLocal 走**共享**的过滤入口（关键词 + 面板条件一份）',
+    list.includes('shared.filterProjects(dataset.projects)'),
+    'requestLocal 自己筛一遍 ⇒ 与卡片视图可能不是同一份',
+  );
+  check(
+    '共享 hook（useSharedProjectFilters）：只暴露**一个**过滤入口',
+    read(FILES.shared).includes('filterProjects'),
+    '共享 hook 没有暴露过滤入口',
   );
 }
 

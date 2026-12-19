@@ -10,6 +10,10 @@ import {
   useCrudTable,
 } from '@/components/CrudTable';
 import { riskColumns } from '@/components/pm/columns/risk';
+import {
+  RISK_DETAIL_PERMISSION,
+  RiskDetailDrawer,
+} from '@/components/pm/risk/RiskDetailDrawer';
 import RiskModalForm from '@/components/pm/risk/RiskModalForm';
 import { RiskToolbar } from '@/components/pm/risk/RiskToolbar';
 import { toValueEnum } from '@/components/pm/toValueEnum';
@@ -24,6 +28,7 @@ import {
 } from '@/services/api/pm/risk';
 import { toProTableRequest } from '@/services/paginate';
 import RiskHeatmap, { type RiskCell } from './RiskHeatmap';
+import type { RiskFilterInitial, RiskFilterValues } from './useRiskFilters';
 import { useRiskFilters } from './useRiskFilters';
 
 const requestRisks = toProTableRequest<RiskOut>(listRisks);
@@ -154,6 +159,21 @@ export interface RiskListViewProps {
    * - 不传（独立页 `/pm/risk`）⇒ **保持现状**（仍有白卡）。
    */
   embedded?: boolean;
+  /**
+   * **筛选条件的初始值**（issue #433）—— 从 URL 上解析出来的。
+   *
+   * ⚠️ **不传 = 不做 URL 同步**（详情页的页签里就是这个情况）。
+   */
+  initialFilters?: RiskFilterInitial;
+  /**
+   * **已生效**条件变化时回调（issue #433）⇒ 上层据此写回 URL。
+   *
+   * ⚠️ 只回调**已生效**的（草稿不回调）。
+   */
+  onAppliedChange?: (next: {
+    keyword: string;
+    applied: RiskFilterValues;
+  }) => void;
 }
 
 /**
@@ -167,6 +187,8 @@ export interface RiskListViewProps {
 export function RiskListView({
   projectId,
   embedded,
+  initialFilters,
+  onAppliedChange,
 }: RiskListViewProps): React.ReactElement {
   const access = useAccess();
 
@@ -175,7 +197,7 @@ export function RiskListView({
     ⚠️ 关键词与筛选条件各有「草稿 / 已生效」两段：
     点「查询」/ 回车才应用关键词，点「确定」才应用筛选条件 ⇒ 见 ./useRiskFilters。
   */
-  const filters = useRiskFilters();
+  const filters = useRiskFilters({ initial: initialFilters, onAppliedChange });
 
   const crud = useCrudTable<RiskOut, RiskCreateParams>({
     create: createRisk,
@@ -249,6 +271,20 @@ export function RiskListView({
     }),
   ];
 
+  /*
+    **详情抽屉的状态**（issue #433）。
+    ⚠️ **只存行数据** ⇒ 抽屉**打开时不请求** detail 接口。
+  */
+  const [detailRecord, setDetailRecord] = useState<RiskOut | undefined>(
+    undefined,
+  );
+  const openDetail = useCallback((record: RiskOut) => {
+    setDetailRecord(record);
+  }, []);
+  const closeDetail = useCallback(() => {
+    setDetailRecord(undefined);
+  }, []);
+
   const operationColumns = useCrudColumns<RiskOut>({
     onEdit: crud.openEdit,
     onDelete: async (record) => {
@@ -259,6 +295,14 @@ export function RiskListView({
     editPerm: 'module_pm_risk:pm_risk:update',
     deletePerm: 'module_pm_risk:pm_risk:delete',
     entityName: '风险',
+    /*
+      「详情」= **只读**入口（issue #433）⇒ 在「编辑」左边。
+      ⚠️ **权限码用后端 detail 接口要的那个码**
+        （`module_pm_risk:pm_risk:detail`）。
+      ⚠️ `onDetail` 与 `detailPerm` **必须成对**给（缺一 ⇒ 按钮不渲染）。
+    */
+    onDetail: openDetail,
+    detailPerm: RISK_DETAIL_PERMISSION,
   });
 
   return (
@@ -378,6 +422,15 @@ export function RiskListView({
           if (ok) loadAllRisks();
           return ok;
         }}
+      />
+      {/*
+        **只读详情抽屉**（issue #433）⇒ 数据来自**列表行**，不请求 detail 接口。
+      */}
+      <RiskDetailDrawer
+        open={detailRecord != null}
+        record={detailRecord}
+        onClose={closeDetail}
+        projectNames={projectNames}
       />
     </div>
   );

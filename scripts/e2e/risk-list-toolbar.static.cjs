@@ -437,9 +437,7 @@ console.log('⑥ 边界护栏：列定义与已上线的三个列表一个字节
       FILES.columns,
       FILES.taskPopover,
       FILES.projectPopover,
-      FILES.projectFilters,
       FILES.milestonePopover,
-      FILES.milestoneFilters,
     ];
     for (const rel of guards) {
       const baseText = gitShow(baseRef, rel);
@@ -494,6 +492,81 @@ console.log('⑥ 边界护栏：列定义与已上线的三个列表一个字节
       /const reset = useCallback/.test(taskFilters) &&
         taskFilters.includes('setDraft(EMPTY)') &&
         taskFilters.includes('setApplied(EMPTY)'),
+      '重置的语义变了',
+    );
+
+    /*
+      ⚠️ **issue #433 把「另两个域的筛选 hook」也从逐字护栏里拿掉了**：
+      那一单要让**里程碑 / 风险 / 项目的筛选落在 URL 上** ⇒ 这三个 hook
+      必然要长出「初始条件」与「已生效条件变化回调」两个**可选参数**
+      ⇒ 逐字比基线就必然假红。
+
+      ⇒ 护栏换成**语义级**的：**两段状态**（草稿 / 已生效）与 `params` 的口径
+        一个字不许变 ⇒ 筛选语义不许被顺带改掉。
+    */
+    const projectFilters = read(FILES.projectFilters);
+    check(
+      'useProjectFilters：仍是「草稿 / 已生效」两段（draft ≠ applied）',
+      /draft/.test(projectFilters) && /applied/.test(projectFilters),
+      '两段状态不见了',
+    );
+    check(
+      'useProjectFilters：params = 已生效的条件 + 已生效的关键词',
+      /params\s*=\s*useMemo/.test(projectFilters) &&
+        projectFilters.includes('...applied') &&
+        projectFilters.includes('keyword: appliedKeyword'),
+      'params 的口径变了',
+    );
+    check(
+      'useProjectFilters：关键词要点「查询」才生效（query 才 setAppliedKeyword）',
+      /const query = useCallback/.test(projectFilters) &&
+        /setAppliedKeyword\(keyword\)/.test(projectFilters),
+      '关键词的生效时机变了',
+    );
+    check(
+      'useProjectFilters：筛选条件要点「确定」才生效（apply 才 setApplied）',
+      /const apply = useCallback/.test(projectFilters) &&
+        /setApplied\(draft\)/.test(projectFilters),
+      '筛选条件的生效时机变了',
+    );
+    check(
+      'useProjectFilters：重置同时清草稿与已生效（立即生效）',
+      /const reset = useCallback/.test(projectFilters) &&
+        projectFilters.includes('setDraft(EMPTY)') &&
+        projectFilters.includes('setApplied(EMPTY)'),
+      '重置的语义变了',
+    );
+
+    const milestoneFilters = read(FILES.milestoneFilters);
+    check(
+      'useMilestoneFilters：仍是「草稿 / 已生效」两段（draft ≠ applied）',
+      /draft/.test(milestoneFilters) && /applied/.test(milestoneFilters),
+      '两段状态不见了',
+    );
+    check(
+      'useMilestoneFilters：params = 已生效的条件 + 已生效的关键词（后端参数 name）',
+      /params\s*=\s*useMemo/.test(milestoneFilters) &&
+        milestoneFilters.includes('...applied') &&
+        milestoneFilters.includes('name: appliedKeyword'),
+      'params 的口径变了',
+    );
+    check(
+      'useMilestoneFilters：关键词要点「查询」才生效（query 才 setAppliedKeyword）',
+      /const query = useCallback/.test(milestoneFilters) &&
+        /setAppliedKeyword\(keyword\)/.test(milestoneFilters),
+      '关键词的生效时机变了',
+    );
+    check(
+      'useMilestoneFilters：筛选条件要点「确定」才生效（apply 才 setApplied）',
+      /const apply = useCallback/.test(milestoneFilters) &&
+        /setApplied\(draft\)/.test(milestoneFilters),
+      '筛选条件的生效时机变了',
+    );
+    check(
+      'useMilestoneFilters：重置同时清草稿与已生效（立即生效）',
+      /const reset = useCallback/.test(milestoneFilters) &&
+        milestoneFilters.includes('setDraft(EMPTY)') &&
+        milestoneFilters.includes('setApplied(EMPTY)'),
       '重置的语义变了',
     );
   }

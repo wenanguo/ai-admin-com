@@ -28,13 +28,17 @@ import { type ProColumns, ProTable } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
 import { Button } from 'antd';
 import type React from 'react';
-import { useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   CRUD_PAGINATION,
   useCrudColumns,
   useCrudTable,
 } from '@/components/CrudTable';
 import { milestoneColumns } from '@/components/pm/columns/milestone';
+import {
+  MILESTONE_DETAIL_PERMISSION,
+  MilestoneDetailDrawer,
+} from '@/components/pm/milestone/MilestoneDetailDrawer';
 import MilestoneModalForm from '@/components/pm/milestone/MilestoneModalForm';
 import { MilestoneToolbar } from '@/components/pm/milestone/MilestoneToolbar';
 import { toValueEnum } from '@/components/pm/toValueEnum';
@@ -51,6 +55,10 @@ import {
   updateMilestone,
 } from '@/services/api/pm/milestone';
 import { toProTableRequest } from '@/services/paginate';
+import type {
+  MilestoneFilterInitial,
+  MilestoneFilterValues,
+} from './useMilestoneFilters';
 import { useMilestoneFilters } from './useMilestoneFilters';
 
 const requestMilestones = toProTableRequest<MilestoneOut>(listMilestones);
@@ -86,6 +94,22 @@ export interface MilestoneListViewProps {
    * - 不传（独立页 `/pm/milestone`）⇒ **保持现状**（仍有白卡）。
    */
   embedded?: boolean;
+  /**
+   * **筛选条件的初始值**（issue #433）—— 从 URL 上解析出来的。
+   *
+   * ⚠️ **不传 = 不做 URL 同步**（详情页的页签里就是这个情况：
+   *    那个 URL 上还有别的东西 ⇒ 筛选条件不落上去）。
+   */
+  initialFilters?: MilestoneFilterInitial;
+  /**
+   * **已生效**条件变化时回调（issue #433）⇒ 上层据此写回 URL。
+   *
+   * ⚠️ 只回调**已生效**的（草稿不回调）⇒ URL 上永远只有「真的在筛」的东西。
+   */
+  onAppliedChange?: (next: {
+    keyword: string;
+    applied: MilestoneFilterValues;
+  }) => void;
 }
 
 /**
@@ -99,6 +123,8 @@ export interface MilestoneListViewProps {
 export function MilestoneListView({
   projectId,
   embedded,
+  initialFilters,
+  onAppliedChange,
 }: MilestoneListViewProps): React.ReactElement {
   const access = useAccess();
 
@@ -107,7 +133,7 @@ export function MilestoneListView({
     ⚠️ 关键词与筛选条件各有「草稿 / 已生效」两段：
     点「查询」/ 回车才应用关键词，点「确定」才应用筛选条件 ⇒ 见 ./useMilestoneFilters。
   */
-  const filters = useMilestoneFilters();
+  const filters = useMilestoneFilters({ initial: initialFilters, onAppliedChange });
 
   const crud = useCrudTable<
     MilestoneOut,
@@ -133,12 +159,37 @@ export function MilestoneListView({
     ...milestoneColumns({ statusValueEnum }),
   ];
 
+  /*
+    **详情抽屉的状态**（issue #433）。
+    ⚠️ **只存行数据** ⇒ 抽屉**打开时不请求** detail 接口
+      （用列表行的快照，见 ./MilestoneDetailDrawer）。
+  */
+  const [detailRecord, setDetailRecord] = useState<MilestoneOut | undefined>(
+    undefined,
+  );
+  const openDetail = useCallback((record: MilestoneOut) => {
+    setDetailRecord(record);
+  }, []);
+  const closeDetail = useCallback(() => {
+    setDetailRecord(undefined);
+  }, []);
+
   const operationColumns = useCrudColumns<MilestoneOut>({
     onEdit: crud.openEdit,
     onDelete: crud.handleDelete,
     editPerm: 'module_pm_project:pm_milestone:update',
     deletePerm: 'module_pm_project:pm_milestone:delete',
     entityName: '里程碑',
+    /*
+      「详情」= **只读**入口（issue #433）⇒ 在「编辑」左边。
+
+      ⚠️ **权限码用后端 detail 接口要的那个码**
+        （`module_pm_project:pm_milestone:detail`）——
+        这个抽屉**会**请求 detail 接口（「刷新」按钮）⇒ 就得用那个码。
+      ⚠️ `onDetail` 与 `detailPerm` **必须成对**给（缺一 ⇒ 按钮不渲染）。
+    */
+    onDetail: openDetail,
+    detailPerm: MILESTONE_DETAIL_PERMISSION,
   });
 
   return (
@@ -221,6 +272,14 @@ export function MilestoneListView({
         record={crud.editing}
         onOpenChange={crud.closeModal}
         onSubmit={crud.handleSubmit}
+      />
+      {/*
+        **只读详情抽屉**（issue #433）⇒ 数据来自**列表行**，不请求 detail 接口。
+      */}
+      <MilestoneDetailDrawer
+        open={detailRecord != null}
+        record={detailRecord}
+        onClose={closeDetail}
       />
     </>
   );

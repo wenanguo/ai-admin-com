@@ -19,10 +19,12 @@ const mocks = vi.hoisted(() => ({
   listProjects: vi.fn(),
   getDictDataByType: vi.fn(),
   listUsers: vi.fn(),
+  /** 权限判断（可控 ⇒ 能验「没权限时那个按钮**不出现**」） */
+  hasPermission: vi.fn<(code: string) => boolean>(),
 }));
 
 vi.mock('@umijs/max', () => ({
-  useAccess: () => ({ hasPermission: () => true }),
+  useAccess: () => ({ hasPermission: mocks.hasPermission }),
   useModel: () => ({ initialState: {}, setInitialState: vi.fn() }),
   /*
     ⚠️ 「项目名称」列是个 `Link`（进详情页的入口）⇒ mock 里也得有它，
@@ -33,6 +35,8 @@ vi.mock('@umijs/max', () => ({
 
 vi.mock('@/services/api/pm/project', () => ({
   listProjects: mocks.listProjects,
+  // ⚠️ 详情抽屉的「刷新」按钮会调它（issue #433）—— 本用例不点那个按钮
+  getProjectDetail: vi.fn(),
   createProject: vi.fn(),
   updateProject: vi.fn(),
   deleteProjects: vi.fn(),
@@ -62,6 +66,8 @@ const PROJECTS = [
 ];
 
 function setup() {
+  // ⚠️ 默认**全部有权限**（issue #433 的「没权限」用例会自己改）
+  mocks.hasPermission.mockReturnValue(true);
   mocks.listProjects.mockResolvedValue({
     data: { items: PROJECTS, total: PROJECTS.length },
   });
@@ -265,5 +271,71 @@ describe('narrowByKeyword（关键词命中名称或编码）', () => {
     const scoped = narrowByKeyword(PROJECTS, '服务');
 
     expect(scoped.map((project) => project.id)).toEqual([1]);
+  });
+});
+
+/**
+ * **「详情」按钮与只读抽屉**（issue #433）。
+ *
+ * 钉死两件事：
+ * 1. 有 `module_pm_project:pm_project:detail` 权限 ⇒ 操作列有「详情」按钮
+ *    ⇒ 点它打开**只读**抽屉（一个可编辑控件都没有）；
+ * 2. **没权限 ⇒ 整个按钮不渲染**（不是 disabled）。
+ */
+describe('ProjectListView 的「详情」按钮（issue #433）', () => {
+  /** 操作列里的「详情」按钮（可能有好几个 · 一行一个） */
+  function detailButtons(container: HTMLElement): HTMLElement[] {
+    return Array.from(container.querySelectorAll('button')).filter(
+      (button) => button.textContent?.trim() === '详情',
+    );
+  }
+
+  it('有 `…:detail` 权限 ⇒ 有「详情」按钮 ⇒ 点开是**只读**抽屉', async () => {
+    setup();
+    const { container } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(3);
+    });
+
+    const buttons = detailButtons(container);
+    expect(buttons.length, '操作列里没有「详情」按钮').toBeGreaterThan(0);
+
+    buttons[0].click();
+
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="project-detail-drawer"]'),
+        '点了「详情」却没打开抽屉',
+      ).toBeTruthy();
+    });
+
+    // ⚠️ **只读** ⇒ 抽屉里一个可编辑控件都没有
+    const drawer = document.querySelector<HTMLElement>(
+      '[data-testid="project-detail-drawer"]',
+    );
+    expect(drawer?.querySelectorAll('input').length).toBe(0);
+    expect(drawer?.querySelectorAll('textarea').length).toBe(0);
+    expect(drawer?.querySelectorAll('select').length).toBe(0);
+  });
+
+  it('没有 `…:detail` 权限 ⇒ 整个按钮**不渲染**（不是 disabled）', async () => {
+    setup();
+    // 只给别的权限（**不给** detail）⇒ 典型的「有 update 没 detail」那种角色
+    mocks.hasPermission.mockImplementation(
+      (code) => code !== 'module_pm_project:pm_project:detail',
+    );
+
+    const { container } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(3);
+    });
+
+    expect(
+      detailButtons(container).length,
+      '没 `…:detail` 权限却出现了「详情」按钮 ⇒ 点了就报错',
+    ).toBe(0);
+    expect(document.querySelector('[data-testid="project-detail-drawer"]')).toBeNull();
   });
 });

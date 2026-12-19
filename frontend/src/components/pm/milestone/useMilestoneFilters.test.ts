@@ -123,3 +123,61 @@ describe('useMilestoneFilters', () => {
     });
   });
 });
+
+/**
+ * **条件落在 URL 上**（issue #433）——
+ * `initial`（从 URL 解析出来的初始条件）与 `onAppliedChange`（已生效条件变化时回调）。
+ */
+describe('useMilestoneFilters · URL 同步（issue #433）', () => {
+  it('initial：初始的关键词与条件直接生效（草稿也一起）', async () => {
+    const { result } = await renderHook(() =>
+      useMilestoneFilters({
+        initial: { keyword: '上线', applied: { status_code: 'in_progress' } },
+      }),
+    );
+
+    expect(result.current.keyword).toBe('上线');
+    expect(result.current.params).toEqual({
+      status_code: 'in_progress',
+      name: '上线',
+    });
+    expect(result.current.draft).toEqual({ status_code: 'in_progress' });
+  });
+
+  it('onAppliedChange：条件生效后回调（草稿变化不回调）', async () => {
+    const onAppliedChange = vi.fn();
+    const { result, act } = await renderHook(() =>
+      useMilestoneFilters({ onAppliedChange }),
+    );
+
+    await act(async () => {
+      result.current.setDraft({ status_code: 'in_progress' });
+    });
+    expect(onAppliedChange).not.toHaveBeenCalled();
+
+    await act(async () => {
+      result.current.apply();
+    });
+    expect(onAppliedChange).toHaveBeenCalledTimes(1);
+    expect(onAppliedChange).toHaveBeenCalledWith({
+      keyword: '',
+      applied: { status_code: 'in_progress' },
+    });
+  });
+
+  it('onAppliedChange：查询关键词后回调带上新的关键词', async () => {
+    const onAppliedChange = vi.fn();
+    const { result, act } = await renderHook(() =>
+      useMilestoneFilters({ onAppliedChange }),
+    );
+
+    await act(async () => {
+      result.current.setKeyword('上线');
+    });
+    await act(async () => {
+      result.current.query();
+    });
+
+    expect(onAppliedChange).toHaveBeenCalledWith({ keyword: '上线', applied: {} });
+  });
+});

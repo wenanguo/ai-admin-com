@@ -31,7 +31,7 @@ import { type ProColumns, ProTable } from '@ant-design/pro-components';
 import { Link, useAccess } from '@umijs/max';
 import { Button } from 'antd';
 import type React from 'react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   CRUD_PAGINATION,
   useCrudColumns,
@@ -41,6 +41,10 @@ import { DictTag } from '@/components/pm/DictTag';
 import { renderJsonTags } from '@/components/pm/JsonTags';
 import { toValueEnum } from '@/components/pm/toValueEnum';
 import { useDictOptions } from '@/components/pm/useDictOptions';
+import {
+  PROJECT_DETAIL_PERMISSION,
+  ProjectDetailDrawer,
+} from '@/components/pm/project/ProjectDetailDrawer';
 import type {
   ProjectCreateParams,
   ProjectOut,
@@ -51,45 +55,21 @@ import {
   updateProject,
 } from '@/services/api/pm/project';
 import { listUsers } from '@/services/api/system/user';
-import { filterProjects } from './filterProjects';
+import { narrowByKeyword } from './narrowByKeyword';
 import ProjectModalForm from './ProjectModalForm';
 import { ProjectToolbar } from './ProjectToolbar';
-import { ProjectTruncationNotice } from './ProjectTruncationNotice';
+import { ProjectTruncationNotice } from '@/components/pm/project/ProjectTruncationNotice';
 import { useProjectDataset } from './useProjectDataset';
-import { useProjectFilters } from './useProjectFilters';
+import { useSharedProjectFilters } from './useSharedProjectFilters';
 
 /**
  * 按**关键词**把数据集缩小到「名称命中**或**编码命中」的那些行。
  *
- * ⚠️ **为什么要这一步**（issue #293）：
- * - 关键词是**一个**输入框 ⇒ 命中的是**名称或编码**（`name` OR `code`）；
- * - 而 `filterProjects` 只能表达「与」（多个条件取交集）
- *   ⇒ 把关键词同时塞给 `name` 与 `code` 会变成「名称**与**编码都要命中」
- *   ⇒ 「搜名字搜不到」（名字里有、编码里没有的项目全被筛掉了）。
- * - 卡片视图早就是「命中任一个」的口径（见 `ProjectCardView` 的 `matchesKeyword`）
- *   ⇒ 两个视图对同一个关键词给出同一个结果。
- *
- * ⚠️ **语义仍然只有 `filterProjects` 一份**：这里做两次调用（一次按名称、一次按编码）
- *    再取**并集** ⇒ LIKE / eq 的口径没有第二份实现，`filterProjects.ts` 一行未改。
- *
- * @param projects 全量项目（共享数据集）
- * @param keyword 关键词（`useProjectFilters` 的 `params.keyword`）
+ * ⚠️ **实现搬到了 `./narrowByKeyword.ts`**（issue #433）——
+ *    卡片视图也要用**同一份**关键词口径 ⇒ 不能只放在列表视图里。
+ *    这里**再导出一次** ⇒ 老的 import 路径照旧能用。
  */
-export function narrowByKeyword(
-  projects: ProjectOut[],
-  keyword: unknown,
-): ProjectOut[] {
-  const text = typeof keyword === 'string' ? keyword.trim() : '';
-  if (!text) return projects;
-
-  const matched = new Set<ProjectOut>([
-    ...filterProjects(projects, { name: text }),
-    ...filterProjects(projects, { code: text }),
-  ]);
-  if (matched.size === projects.length) return projects;
-  // ⚠️ 保持数据集原本的顺序（并集是「名称命中的在前、编码命中的在后」⇒ 直接拼会乱序）
-  return projects.filter((project) => matched.has(project));
-}
+export { narrowByKeyword };
 
 /**
  * 项目列表视图。
@@ -97,6 +77,12 @@ export function narrowByKeyword(
  * 骨架逻辑（状态机 / 操作列 / 分页）在共享脚手架 `@/components/CrudTable` 里，
  * 这里只留「列定义 + service 调用 + 声明式 JSX」，与 module_system 各页同范式。
  * 状态/优先级/可见性是字典驱动：表格标签用 DictTag，下拉提交的是线上码。
+ *
+ * ## 筛选状态是**共享**的（issue #433）
+ *
+ * ⚠️ 筛选状态住在**两个视图之上**（`ProjectWorkspace` 的
+ *    `SharedProjectFiltersProvider`）⇒ 列表与卡片**共用同一份**条件
+ *    ⇒ 切视图不丢（详见 `./useSharedProjectFilters.tsx`）。
  */
 export function ProjectListView(): React.ReactElement {
   const access = useAccess();
@@ -105,8 +91,10 @@ export function ProjectListView(): React.ReactElement {
     **搜索与筛选的状态**（工具栏上的搜索框 + 筛选面板）。
     ⚠️ 关键词与筛选条件各有「草稿 / 已生效」两段：
     点「查询」/ 回车才应用关键词，点「确定」才应用筛选条件 ⇒ 见 ./useProjectFilters。
+    ⚠️ **共享的那一份**（issue #433）—— 没有 Provider 时（单测单独渲染）会兜一份本地的。
   */
-  const filters = useProjectFilters();
+  const shared = useSharedProjectFilters();
+  const filters = shared.filters;
 
   /*
     **共享项目数据集** —— 与卡片视图读的是同一份数据。
@@ -142,6 +130,7 @@ export function ProjectListView(): React.ReactElement {
    * 列表的取数：**在本地做**（过滤 + 分页）。
    *
    * ⚠️ 筛选语义照后端（LIKE / eq 的区别）—— 见 ./filterProjects。
+   * ⚠️ **过滤走共享的那一个入口**（issue #433）⇒ 列表与卡片**筛的是同一份**。
    */
   const requestLocal = useCallback(
     async (params: {
@@ -150,17 +139,12 @@ export function ProjectListView(): React.ReactElement {
       [key: string]: unknown;
     }) => {
       /*
-        ⚠️ `keyword`（关键词）与 `conditions`（面板的条件）**分开**：
-        关键词要命中「名称**或**编码」（见 narrowByKeyword），
-        面板的条件照旧交给 `filterProjects`（语义只有这一份）。
-        ⚠️ `__v` 是数据集的版本号 ⇒ 不在白名单里 ⇒ 本来就不会被当成筛选条件，
-           这里显式摘掉，免得以后有人以为它是条件。
+        ⚠️ **关键词与面板条件都在共享状态里**（`shared.filterProjects` 绑定了它们）
+          ⇒ 这里**不再**自己拆 `keyword` / `conditions`（拆两处就有两处口径）。
+        ⚠️ `__v` 是数据集的版本号 ⇒ 不在白名单里 ⇒ 本来就不会被当成筛选条件。
       */
-      const { current, pageSize, keyword, __v, ...conditions } = params;
-      const filtered = filterProjects(
-        narrowByKeyword(dataset.projects, keyword),
-        conditions,
-      );
+      const { current, pageSize } = params;
+      const filtered = shared.filterProjects(dataset.projects);
       const size = pageSize ?? 10;
       const start = ((current ?? 1) - 1) * size;
       return {
@@ -169,12 +153,10 @@ export function ProjectListView(): React.ReactElement {
         success: true,
       };
     },
-    [dataset.projects],
+    [dataset.projects, shared],
   );
 
-  const columns: ProColumns<ProjectOut>[] = [
-    { title: 'ID', dataIndex: 'id', width: 80, search: false },
-    {
+  const columns: ProColumns<ProjectOut>[] = [    { title: 'ID', dataIndex: 'id', width: 80, search: false },    {
       title: '项目名称',
       dataIndex: 'name',
       width: 220,
@@ -276,12 +258,34 @@ export function ProjectListView(): React.ReactElement {
     },
   ];
 
+  /*
+    **详情抽屉的状态**（issue #433）。
+    ⚠️ **只存行数据** ⇒ 抽屉**打开时不请求** detail 接口。
+  */
+  const [detailRecord, setDetailRecord] = useState<ProjectOut | undefined>(
+    undefined,
+  );
+  const openDetail = useCallback((record: ProjectOut) => {
+    setDetailRecord(record);
+  }, []);
+  const closeDetail = useCallback(() => {
+    setDetailRecord(undefined);
+  }, []);
+
   const operationColumns = useCrudColumns<ProjectOut>({
     onEdit: crud.openEdit,
     onDelete: crud.handleDelete,
     editPerm: 'module_pm_project:pm_project:update',
     deletePerm: 'module_pm_project:pm_project:delete',
     entityName: '项目',
+    /*
+      「详情」= **只读**入口（issue #433）⇒ 在「编辑」左边。
+      ⚠️ **权限码用后端 detail 接口要的那个码**
+        （`module_pm_project:pm_project:detail`）。
+      ⚠️ `onDetail` 与 `detailPerm` **必须成对**给（缺一 ⇒ 按钮不渲染）。
+    */
+    onDetail: openDetail,
+    detailPerm: PROJECT_DETAIL_PERMISSION,
   });
 
   return (
@@ -368,6 +372,14 @@ export function ProjectListView(): React.ReactElement {
         record={crud.editing}
         onOpenChange={crud.closeModal}
         onSubmit={crud.handleSubmit}
+      />
+      {/*
+        **只读详情抽屉**（issue #433）⇒ 数据来自**列表行**，不请求 detail 接口。
+      */}
+      <ProjectDetailDrawer
+        open={detailRecord != null}
+        record={detailRecord}
+        onClose={closeDetail}
       />
     </>
   );

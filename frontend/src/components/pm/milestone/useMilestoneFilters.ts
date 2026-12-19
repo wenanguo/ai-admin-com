@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 /**
  * 里程碑列表的筛选状态（issue #294）。
@@ -22,9 +22,42 @@ import { useCallback, useMemo, useState } from 'react';
  *
  * - 关键词有「草稿 / 已生效」两段 ⇒ 点「查询」或回车才生效；
  * - 筛选条件有「草稿 / 已生效」两段 ⇒ 点「确定」才生效，点「重置」立即生效。
+ *
+ * ## 条件落在 URL 上（issue #433）
+ *
+ * 这个 hook **只管状态**，不关心状态放在哪 ⇒ 上层（`MilestoneWorkspace`）据此
+ * 把条件落到 **URL query** 上 ⇒ 刷新后条件还在 + 链接可分享。
+ *
+ * - `initial`：从 URL 解析出来的初始条件（**只在首次挂载生效**）；
+ * - `onAppliedChange`：**已生效**条件变化时回调 ⇒ 上层据此写回 URL。
  */
 export interface MilestoneFilterValues {
   status_code?: string;
+}
+
+/** 初始条件（从 URL 解析出来的） */
+export interface MilestoneFilterInitial {
+  /** 已生效的名称关键词 */
+  keyword?: string;
+  /** 已生效的筛选条件 */
+  applied?: MilestoneFilterValues;
+}
+
+/** `useMilestoneFilters` 的可选参数 */
+export interface UseMilestoneFiltersOptions {
+  /**
+   * 初始条件（**只在首次挂载生效**）。
+   *
+   * ⚠️ 草稿也一起初始化 ⇒ 打开筛选面板时看到的**就是当前生效的条件**。
+   */
+  initial?: MilestoneFilterInitial;
+  /**
+   * **已生效**条件变化时回调（草稿变化**不**回调）⇒ 上层据此写回 URL。
+   */
+  onAppliedChange?: (next: {
+    keyword: string;
+    applied: MilestoneFilterValues;
+  }) => void;
 }
 
 export interface UseMilestoneFilters {
@@ -50,29 +83,61 @@ export interface UseMilestoneFilters {
 
 const EMPTY: MilestoneFilterValues = {};
 
-export function useMilestoneFilters(): UseMilestoneFilters {
-  const [keyword, setKeyword] = useState('');
-  const [appliedKeyword, setAppliedKeyword] = useState('');
-  const [draft, setDraft] = useState<MilestoneFilterValues>(EMPTY);
-  const [applied, setApplied] = useState<MilestoneFilterValues>(EMPTY);
+export function useMilestoneFilters(
+  options?: UseMilestoneFiltersOptions,
+): UseMilestoneFilters {
+  const initial = options?.initial;
+  const onAppliedChange = options?.onAppliedChange;
+
+  const [keyword, setKeyword] = useState(initial?.keyword ?? '');
+  const [appliedKeyword, setAppliedKeyword] = useState(initial?.keyword ?? '');
+  const [draft, setDraft] = useState<MilestoneFilterValues>(
+    initial?.applied ?? EMPTY,
+  );
+  const [applied, setApplied] = useState<MilestoneFilterValues>(
+    initial?.applied ?? EMPTY,
+  );
+
+  /*
+    **已生效条件的最新值**（给回调用）——
+    ⚠️ 用 ref 而不是直接把 `applied` 放进依赖：
+    回调是在 `query` / `apply` / `reset` 里触发的 ⇒ 那一刻 state 还没更新
+    ⇒ 直接读 state 会读到**旧值** ⇒ URL 上写回去的是上一轮的条件。
+  */
+  const appliedRef = useRef(applied);
+  appliedRef.current = applied;
+  const appliedKeywordRef = useRef(appliedKeyword);
+  appliedKeywordRef.current = appliedKeyword;
+
+  /** 通知上层「已生效条件变了」 */
+  const notify = useCallback(
+    (next: { keyword: string; applied: MilestoneFilterValues }) => {
+      onAppliedChange?.(next);
+    },
+    [onAppliedChange],
+  );
 
   const query = useCallback(() => {
     setAppliedKeyword(keyword);
-  }, [keyword]);
+    notify({ keyword, applied: appliedRef.current });
+  }, [keyword, notify]);
 
   const clearKeyword = useCallback(() => {
     setKeyword('');
     setAppliedKeyword('');
-  }, []);
+    notify({ keyword: '', applied: appliedRef.current });
+  }, [notify]);
 
   const apply = useCallback(() => {
     setApplied(draft);
-  }, [draft]);
+    notify({ keyword: appliedKeywordRef.current, applied: draft });
+  }, [draft, notify]);
 
   const reset = useCallback(() => {
     setDraft(EMPTY);
     setApplied(EMPTY);
-  }, []);
+    notify({ keyword: appliedKeywordRef.current, applied: EMPTY });
+  }, [notify]);
 
   /*
     关键词 ⇒ 后端参数 `name`（`MilestoneListParams.name`）。
