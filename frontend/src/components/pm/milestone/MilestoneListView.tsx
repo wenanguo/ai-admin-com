@@ -148,6 +148,16 @@ export function MilestoneListView({
     create: createMilestone,
     update: updateMilestone,
     remove: deleteMilestones,
+    /*
+      **批量删除**（issue #472）—— **可选**：不给就没有多选、也没有按钮。
+
+      ⚠️ 权限码与**单条删除同一个**（`…:delete`）⇒ 没有它 ⇒ 按钮**整个不渲染**。
+      ⚠️ 里程碑是**后端分页** ⇒ 刷新走默认的 `actionRef.reload()`。
+    */
+    batch: {
+      deletePerm: 'module_pm_project:pm_milestone:delete',
+      entityName: '里程碑',
+    },
   });
 
   // 字典选项:表格标签(DictTag 内部也用它)与搜索下拉(valueEnum)共用,
@@ -239,6 +249,11 @@ export function MilestoneListView({
         columns={[...columns, ...operationColumns]}
         request={requestMilestones}
         /*
+          ⚠️ **多选是可选能力**（issue #472）：勾选框（表头 + 行）由共享脚手架给
+            ⇒ 四个 PM 列表**同一份**实现。
+        */
+        rowSelection={crud.rowSelection}
+        /*
           ⚠️ **`cardProps={false}` = 不套白卡**（issue #336 · 详情页的页签）：
           ProTable 内部默认用一张 `ProCard` 包着表格 ⇒ 那张卡左右各 24px
           ⇒ 详情页里左右留白 = 18（页面容器）+ 12（Card body）+ 24（这张卡）= 54px。
@@ -308,6 +323,11 @@ export function MilestoneListView({
             onDownloadTemplate={handleDownloadTemplate}
             testIdPrefix="milestone"
           />,
+          /*
+            「批量删除」（issue #472）—— **勾选后才出现**；
+            没有 `:delete` 权限 ⇒ **整个按钮不渲染**。
+          */
+          crud.batchDeleteButton,
           <Button
             key="create"
             type="primary"

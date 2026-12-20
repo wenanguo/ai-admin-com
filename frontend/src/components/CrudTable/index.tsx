@@ -1,4 +1,8 @@
-import type { ActionType, ProColumns } from '@ant-design/pro-components';
+import type {
+  ActionType,
+  ProColumns,
+  ProTableProps,
+} from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
 import { Button, Popconfirm, theme } from 'antd';
 import type React from 'react';
@@ -6,6 +10,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   DELETE_CONFIRM_CANCEL_TEXT,
   DELETE_CONFIRM_OK_TEXT,
+  deleteBatchConfirmContent,
+  deleteBatchConfirmTitle,
   deleteConfirmTitle,
 } from './deleteConfirmText';
 
@@ -31,6 +37,28 @@ export interface CrudRecord {
   id?: number | null;
 }
 
+/**
+ * **批量删除的配置**（可选 · issue #472）。
+ *
+ * ⚠️ **不给就完全没有批量删除**（没有多选、没有「批量删除」按钮）
+ *    ⇒ 系统管理模块那些页面**一行都不用改**、行为一模一样。
+ */
+export interface CrudBatchOptions {
+  /**
+   * 批量删除的**权限码**。
+   *
+   * ⚠️ 与**单条删除是同一个码**（各域的 `:delete`）⇒ 两种入口的权限一致。
+   */
+  deletePerm: string;
+  /** 实体中文名（任务 / 里程碑 / 项目 / 风险）—— 二次确认文案里用 */
+  entityName: string;
+  /**
+   * 删除**成功**后的额外回调（可选）——
+   * 例如风险页要重拉热力图（热力图统计的是全量风险）。
+   */
+  onDeleted?: () => void;
+}
+
 /** 页面注入的三个写操作 */
 export interface CrudActions<V> {
   /** 新增 */
@@ -49,6 +77,13 @@ export interface CrudActions<V> {
    * 删完/改完页面纹丝不动 ⇒ 看着像「没生效」。
    */
   reload?: () => void;
+  /**
+   * **批量删除**（可选 · issue #472）。
+   *
+   * ⚠️ **不给就没有多选、也没有「批量删除」按钮**（默认关闭）
+   *    ⇒ 共享脚手架的既有使用者**行为一个字都没变**。
+   */
+  batch?: CrudBatchOptions;
 }
 
 /** useCrudTable 的返回值 */
@@ -69,6 +104,21 @@ export interface CrudTable<T extends CrudRecord, V> {
   handleDelete: (record: T) => Promise<void>;
   /** 提交表单:成功 true / 失败 false(决定弹窗是否关闭) */
   handleSubmit: (values: V) => Promise<boolean>;
+  /**
+   * **多选配置**（传给 ProTable 的 `rowSelection`）。
+   *
+   * ⚠️ **默认是 `undefined`** ⇒ 没启用批量删除的页面
+   *    **连勾选框都不渲染** ⇒ 既有页面行为一模一样。
+   */
+  rowSelection?: CrudRowSelection;
+  /**
+   * **「批量删除」按钮**（放进 ProTable 的工具栏）。
+   *
+   * - 没启用批量删除 ⇒ `null`
+   * - 没有 `:delete` 权限 ⇒ `null`（**整个按钮不渲染**，不是 disabled）
+   * - 没勾选任何行 ⇒ `null`（勾选后才出现）
+   */
+  batchDeleteButton: React.ReactElement | null;
 }
 
 /** 分页配置。page_size 上限 100 是后端约束(C2),集中定义避免各页面各写各的 */
@@ -141,6 +191,23 @@ export function useCrudTable<T extends CrudRecord, V>(
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<T | undefined>(undefined);
 
+  /*
+    **批量删除**（可选 · issue #472）。
+
+    ⚠️ **默认关闭**：`actions.batch` 不给 ⇒ `enabled` 是 false
+      ⇒ **没有多选（`rowSelection` 是 `undefined`）、也没有「批量删除」按钮**
+      ⇒ 共享脚手架的既有使用者（系统管理模块那些页面）**行为一个字都没变**。
+  */
+  const batch = useCrudBatchDelete({
+    enabled: actions.batch != null,
+    remove,
+    deletePerm: actions.batch?.deletePerm ?? '',
+    entityName: actions.batch?.entityName ?? '',
+    actionRef,
+    reload: actions.reload,
+    onDeleted: actions.batch?.onDeleted,
+  });
+
   // 刷新:默认刷 ProTable;页面自带数据源(甘特)就用自己的
   const reload = useCallback(() => {
     if (actions.reload) {
@@ -194,7 +261,218 @@ export function useCrudTable<T extends CrudRecord, V>(
     closeModal,
     handleDelete,
     handleSubmit,
+    // ⚠️ **默认是 `undefined` / `null`** ⇒ 没启用批量删除的页面不受影响
+    rowSelection: batch.rowSelection,
+    batchDeleteButton: batch.batchDeleteButton,
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* 批量删除（可选能力 · issue #472）                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * **多选配置**（传给 ProTable 的 `rowSelection`）。
+ *
+ * ⚠️ 只有**调用了 `useCrudBatchDelete`** 的页面才有这个东西
+ *    ⇒ 系统管理模块那些页面**一行都不用改**、行为一模一样。
+ */
+export type CrudRowSelection = Exclude<
+  NonNullable<ProTableProps<CrudRecord, CrudRecord>['rowSelection']>,
+  false
+>;
+
+/** `useCrudBatchDelete` 的入参 */
+export interface CrudBatchDeleteOptions extends CrudBatchOptions {
+  /**
+   * 删除接口（入参是 **id 数组**）。
+   *
+   * ⚠️ 后端的批量删除端点收的是**裸数组**（不是 `{ ids }`）
+   *    ⇒ 现有的 `deleteTasks(ids)` / `deleteMilestones(ids)` … 形状正好对得上
+   *    ⇒ 纯前端就能做，**不用改后端**。
+   */
+  remove: (ids: number[]) => Promise<unknown>;
+  /** ProTable 的 actionRef（刷新 + 分页回退要用它） */
+  actionRef: React.RefObject<ActionType | undefined>;
+  /**
+   * 刷新回调（可选）。
+   *
+   * ⚠️ **本地切片的列表要传自己的刷新**（数据源变了 ⇒ 重新取全量），
+   *    与 `useCrudTable` 的 `reload` 同一个口径。
+   *    不传就刷 ProTable（`actionRef.reload()`）。
+   */
+  reload?: () => void;
+  /** 「批量删除」按钮的 `data-testid`（可选）—— e2e / 组件测试按它找按钮 */
+  testId?: string;
+  /**
+   * **要不要启用**（可选，默认 `true`）。
+   *
+   * ⚠️ `false` ⇒ **没有多选、也没有按钮** ⇒ 这就是「默认关闭」的实现。
+   */
+  enabled?: boolean;
+}
+
+/** `useCrudBatchDelete` 的返回值 */
+export interface CrudBatchDelete {
+  /**
+   * 传给 ProTable 的 `rowSelection`。
+   *
+   * ⚠️ **没启用时是 `undefined`** ⇒ ProTable **不渲染勾选框**。
+   */
+  rowSelection: CrudRowSelection | undefined;
+  /** 当前勾选的行 id */
+  selectedRowKeys: number[];
+  /**
+   * 「批量删除」按钮。
+   *
+   * - **没启用 / 没有 `:delete` 权限 ⇒ `null`**（整个按钮**不渲染**，不是 disabled）
+   * - **没勾选任何行 ⇒ `null`**（勾选后才出现）
+   */
+  batchDeleteButton: React.ReactElement | null;
+}
+
+/**
+ * **批量删除**（可选能力 · issue #472）。
+ *
+ * ## 为什么是**可选**的
+ *
+ * `CrudTable` 是**共享组件**（系统管理模块的 8 个页面也在用）
+ * ⇒ 多选与批量删除**默认不启用**
+ * ⇒ **不调用这个 hook 的页面，行为一个字都没变**。
+ *
+ * ## 它做什么
+ *
+ * 1. 给出 `rowSelection`（表头勾选框 + 行勾选框）；
+ * 2. 勾选后给出「批量删除」按钮（**没权限就不渲染**）；
+ * 3. 二次确认的**文案里带数量**（与单条删除共用 `deleteConfirmText.ts`）；
+ * 4. 删除成功 ⇒ **刷新列表 + 清空勾选 + 分页回到有效页**
+ *    （删完最后一条 ⇒ 回到**上一页**，不停在空页上）；
+ * 5. 删除失败 ⇒ **不刷新 + 保留勾选**（用户改选后可以直接重试）。
+ */
+export function useCrudBatchDelete(
+  options: CrudBatchDeleteOptions,
+): CrudBatchDelete {
+  const access = useAccess();
+  const {
+    remove,
+    deletePerm,
+    entityName,
+    actionRef,
+    reload,
+    onDeleted,
+    testId,
+    enabled = true,
+  } = options;
+
+  /** 当前勾选的行 id（只留数字 id —— 批量删除要的就是 id 数组） */
+  const [selectedRowKeys, setSelectedRowKeys] = useState<number[]>([]);
+
+  const handleSelectionChange = useCallback((keys: React.Key[]) => {
+    setSelectedRowKeys(
+      keys.filter((key): key is number => typeof key === 'number'),
+    );
+  }, []);
+
+  const rowSelection = useMemo<CrudRowSelection | undefined>(
+    () =>
+      // ⚠️ **没启用 ⇒ `undefined`** ⇒ ProTable **连勾选框都不渲染**
+      enabled
+        ? { selectedRowKeys, onChange: handleSelectionChange }
+        : undefined,
+    [enabled, handleSelectionChange, selectedRowKeys],
+  );
+
+  /** 批量删除本体 */
+  const handleBatchDelete = useCallback(async () => {
+    const ids = selectedRowKeys;
+    if (ids.length === 0) return;
+
+    /*
+      ⚠️ **分页信息要在删之前取**（`pageInfo` 是删除前的快照）
+      ⇒ 删完之后才知道「新的最后一页是第几页」。
+    */
+    const pageInfo = actionRef.current?.pageInfo;
+    const current = pageInfo?.current ?? 1;
+    const pageSize = pageInfo?.pageSize ?? CRUD_PAGINATION.defaultPageSize;
+    const total = pageInfo?.total ?? 0;
+
+    try {
+      await remove(ids);
+    } catch {
+      /*
+        ⛔ **失败：不刷新列表、保留勾选**（issue #472 的验收标准）
+        ⇒ 用户可以改选之后直接重试。
+        （失败提示由请求层统一弹，这里只消化异常）
+      */
+      return;
+    }
+
+    /* ---- 成功：清空勾选 + 刷新 + 分页回到有效页 ---- */
+
+    // 勾选清空（两处都要：我们的 state + ProTable 内部的选中行缓存）
+    setSelectedRowKeys([]);
+    actionRef.current?.clearSelected?.();
+
+    /*
+      **分页回到有效页**：删完之后总数少了 ⇒ 最后一页可能变了
+      ⇒ 当前页超过新的最后一页 ⇒ 回到新的最后一页
+      （典型场景：删完**最后一页的最后一条** ⇒ 回到**上一页**，不停在空页上）。
+    */
+    const newTotal = Math.max(0, total - ids.length);
+    const lastPage = Math.max(1, Math.ceil(newTotal / pageSize));
+    const targetPage = Math.min(current, lastPage);
+    if (targetPage !== current) {
+      actionRef.current?.setPageInfo?.({ current: targetPage });
+    }
+
+    if (reload) {
+      reload();
+    } else {
+      actionRef.current?.reload();
+    }
+
+    onDeleted?.();
+  }, [actionRef, onDeleted, reload, remove, selectedRowKeys]);
+
+  const batchDeleteButton = useMemo(() => {
+    // ⚠️ **没启用 ⇒ 不渲染**（默认关闭：共享脚手架的既有页面没有这个能力）
+    if (!enabled) return null;
+    // ⛔ 没有 `:delete` 权限 ⇒ **整个按钮不渲染**（不是 disabled）
+    //    ⚠️ `access` 在没有 Access 上下文时是 `null` ⇒ 兜底成「没权限」
+    const canDelete = Boolean(access?.hasPermission?.(deletePerm));
+    if (!canDelete) return null;
+    // 没勾选 ⇒ 按钮**不出现**（勾选后才出现）
+    if (selectedRowKeys.length === 0) return null;
+
+    const count = selectedRowKeys.length;
+    return (
+      <Popconfirm
+        // ⚠️ **要 key**：按钮是放在 ProTable 工具栏的**数组**里的
+        //    ⇒ 没有 key React 会告警（“each child in a list should have a unique key”）
+        key="crud-batch-delete"
+        title={deleteBatchConfirmTitle(entityName, count)}
+        description={deleteBatchConfirmContent(entityName, count)}
+        okText={DELETE_CONFIRM_OK_TEXT}
+        okButtonProps={{ danger: true }}
+        cancelText={DELETE_CONFIRM_CANCEL_TEXT}
+        onConfirm={handleBatchDelete}
+      >
+        <Button danger data-testid={testId}>
+          批量删除
+        </Button>
+      </Popconfirm>
+    );
+  }, [
+    access,
+    deletePerm,
+    enabled,
+    entityName,
+    handleBatchDelete,
+    selectedRowKeys.length,
+    testId,
+  ]);
+
+  return { rowSelection, selectedRowKeys, batchDeleteButton };
 }
 
 /** 操作列里与「有没有编辑入口」无关的部分 */

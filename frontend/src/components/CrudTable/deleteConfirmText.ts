@@ -35,6 +35,35 @@ export function deleteConfirmContent(label: string): string {
   return `「${label}」删除后不可恢复。`;
 }
 
+/**
+ * **批量**删除二次确认的标题（issue #472）—— 文案里**带数量**。
+ *
+ * ⚠️ 口径与单条删除**同一个文件**（列表与甘特共用这一份文案）
+ *    ⇒ 批量与单条的措辞不会各写一套。
+ *
+ * @param entityName 实体中文名（任务 / 项目……）
+ * @param count 选中的条数
+ */
+export function deleteBatchConfirmTitle(
+  entityName: string,
+  count: number,
+): string {
+  return `确认删除选中的 ${count} 条${entityName}?`;
+}
+
+/**
+ * **批量**删除二次确认的内容（issue #472）—— 同样**带数量**。
+ *
+ * @param entityName 实体中文名（任务 / 项目……）
+ * @param count 选中的条数
+ */
+export function deleteBatchConfirmContent(
+  entityName: string,
+  count: number,
+): string {
+  return `选中的 ${count} 条${entityName}删除后不可恢复。`;
+}
+
 /** 删除二次确认的确认按钮文案（「删除」而不是 antd 默认的「确定」） */
 export const DELETE_CONFIRM_OK_TEXT = '删除';
 

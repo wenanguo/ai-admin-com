@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   getDictDataByType: vi.fn(),
   listProjects: vi.fn(),
   listUsers: vi.fn(),
+  /** 批量删除调它（issue #472）—— 入参是**裸数组** */
+  deleteRisks: vi.fn(),
   /** 权限判断（可控 ⇒ 能验「没权限时那个按钮**不出现**」） */
   hasPermission: vi.fn<(code: string) => boolean>(),
 }));
@@ -39,7 +41,7 @@ vi.mock('@/services/api/pm/risk', () => ({
   getRiskDetail: vi.fn(),
   createRisk: vi.fn(),
   updateRisk: vi.fn(),
-  deleteRisks: vi.fn(),
+  deleteRisks: mocks.deleteRisks,
   /** 导入导出（issue #434）—— 这些用例不碰它们 */
   exportRisks: vi.fn(),
   importRisks: vi.fn(),
@@ -96,6 +98,8 @@ const PROJECTS = [
 function setup() {
   // ⚠️ 默认**全部有权限**（issue #433 的「没权限」用例会自己改）
   mocks.hasPermission.mockReturnValue(true);
+  mocks.deleteRisks.mockReset();
+  mocks.deleteRisks.mockResolvedValue({ data: null, success: true });
   /*
     假后端：按**收到的参数**过滤 ⇒ 行数的变化就是「参数名对了」的证据。
     ⚠️ 关键词按「包含」过滤（后端 `title` 是 LIKE）· 其余按「相等」过滤。
@@ -526,5 +530,110 @@ describe('RiskListView 的「详情」按钮（issue #433）', () => {
       '没 `…:detail` 权限却出现了「详情」按钮 ⇒ 点了就报错',
     ).toBe(0);
     expect(document.querySelector('[data-testid="risk-detail-drawer"]')).toBeNull();
+  });
+});
+
+/**
+ * **批量删除**（issue #472）。
+ *
+ * 风险列表是**后端分页** ⇒ 批量删除后要**刷新列表**；
+ * 删完还要**重拉热力图**（热力图统计的是全量风险）。
+ */
+describe('RiskListView 的批量删除（issue #472）', () => {
+  /** 表头的「全选」勾选框 */
+  function selectAllCheckbox(): HTMLInputElement | null {
+    return document.querySelector<HTMLInputElement>(
+      '.ant-table-thead .ant-checkbox-input',
+    );
+  }
+
+  /** 二次确认弹层里的「删除」按钮（别与行内的「删除」链接按钮混淆） */
+  function popconfirmOkButton(): HTMLButtonElement | undefined {
+    const pop = document.querySelector('.ant-popconfirm');
+    return Array.from(pop?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent?.replace(/\s/g, '') === '删除',
+    );
+  }
+
+  async function waitForRows(count: number) {
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(count);
+    });
+  }
+
+  it('未勾选时按钮不出现；勾选后出现且确认文案带数量', async () => {
+    setup();
+    const { getByText } = await renderList();
+    await waitForRows(2);
+
+    expect(
+      Array.from(document.querySelectorAll('button')).some(
+        (button) => button.textContent?.replace(/\s/g, '') === '批量删除',
+      ),
+    ).toBe(false);
+
+    selectAllCheckbox()?.click();
+
+    const batchButton = await getByText('批量删除');
+    await expect.element(batchButton).toBeVisible();
+
+    await batchButton.click();
+    await vi.waitFor(() => {
+      const pop = document.querySelector('.ant-popconfirm');
+      expect(pop?.textContent ?? '').toContain('确认删除选中的 2 条风险');
+    });
+  });
+
+  it('确认 ⇒ 调 deleteRisks(裸数组) + 列表刷新 + 勾选清空', async () => {
+    setup();
+    const { getByText } = await renderList();
+    await waitForRows(2);
+
+    const callsBefore = mocks.listRisks.mock.calls.length;
+
+    selectAllCheckbox()?.click();
+    await getByText('批量删除').click();
+    await vi.waitFor(() => {
+      expect(document.querySelector('.ant-popconfirm')).toBeTruthy();
+    });
+    popconfirmOkButton()?.click();
+
+    await vi.waitFor(() => {
+      expect(mocks.deleteRisks).toHaveBeenCalledWith([1, 2]);
+    });
+    await vi.waitFor(() => {
+      expect(mocks.listRisks.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+    await vi.waitFor(() => {
+      expect(
+        Array.from(document.querySelectorAll('button')).some(
+          (button) => button.textContent?.trim() === '批量删除',
+        ),
+      ).toBe(false);
+    });
+  });
+
+  it('没有 `:delete` 权限 ⇒ 「批量删除」按钮不渲染', async () => {
+    setup();
+    mocks.hasPermission.mockImplementation(
+      (code: string) => code !== 'module_pm_risk:pm_risk:delete',
+    );
+    await renderList();
+    await waitForRows(2);
+
+    selectAllCheckbox()?.click();
+
+    await vi.waitFor(() => {
+      expect(
+        Array.from(document.querySelectorAll('button')).some(
+          (button) => button.textContent?.trim() === '批量删除',
+        ),
+      ).toBe(false);
+    });
+    expect(
+      Array.from(document.querySelectorAll('button')).some(
+        (button) => button.textContent?.replace(/\s/g, '') === '批量删除',
+      ),
+    ).toBe(false);
   });
 });

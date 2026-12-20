@@ -208,12 +208,6 @@ export function RiskListView({
   */
   const filters = useRiskFilters({ initial: initialFilters, onAppliedChange });
 
-  const crud = useCrudTable<RiskOut, RiskCreateParams>({
-    create: createRisk,
-    update: updateRisk,
-    remove: deleteRisks,
-  });
-
   // 侧载的项目名字:一次拉,列里查表映射成名字
   const {
     names: projectNames,
@@ -296,6 +290,28 @@ export function RiskListView({
   useEffect(() => {
     loadAllRisks();
   }, [loadAllRisks]);
+
+  /*
+    ⚠️ **这个 hook 放在 `loadAllRisks` 之后**（它要把它当「批量删除成功后的回调」）
+      ⇒ 早于它声明会撞上 TDZ（const 还没初始化）。
+  */
+  const crud = useCrudTable<RiskOut, RiskCreateParams>({
+    create: createRisk,
+    update: updateRisk,
+    remove: deleteRisks,
+    /*
+      **批量删除**（issue #472）—— **可选**：不给就没有多选、也没有按钮。
+
+      ⚠️ 权限码与**单条删除同一个**（`…:delete`）⇒ 没有它 ⇒ 按钮**整个不渲染**。
+      ⚠️ 风险是**后端分页** ⇒ 刷新走默认的 `actionRef.reload()`；
+        热力图统计的是**全量**风险 ⇒ 删完要重拉一次（`onDeleted`）。
+    */
+    batch: {
+      deletePerm: 'module_pm_risk:pm_risk:delete',
+      entityName: '风险',
+      onDeleted: loadAllRisks,
+    },
+  });
 
   /** 热力图上选中的格子(null = 不过滤) */
   const [cell, setCell] = useState<RiskCell | null>(null);
@@ -381,6 +397,11 @@ export function RiskListView({
         columns={[...columns, ...operationColumns]}
         request={requestRisks}
         /*
+          ⚠️ **多选是可选能力**（issue #472）：勾选框（表头 + 行）由共享脚手架给
+            ⇒ 四个 PM 列表**同一份**实现。
+        */
+        rowSelection={crud.rowSelection}
+        /*
           ⚠️ **`cardProps={false}` = 不套白卡**（issue #336 · 详情页的页签）：
           ProTable 内部默认用一张 `ProCard` 包着表格 ⇒ 那张卡左右各 24px
           ⇒ 详情页里左右留白 = 18（页面容器）+ 12（Card body）+ 24（这张卡）= 54px。
@@ -458,6 +479,11 @@ export function RiskListView({
             onDownloadTemplate={handleDownloadTemplate}
             testIdPrefix="risk"
           />,
+          /*
+            「批量删除」（issue #472）—— **勾选后才出现**；
+            没有 `:delete` 权限 ⇒ **整个按钮不渲染**。
+          */
+          crud.batchDeleteButton,
           <Button
             key="create"
             type="primary"

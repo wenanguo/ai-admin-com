@@ -302,7 +302,16 @@ async function listRowTitles(page: Page): Promise<string[]> {
     Array.from(
       document.querySelectorAll('.ant-table-tbody tr.ant-table-row'),
     ).map((row) => {
-      const cell = row.querySelectorAll('td')[1];
+      /*
+        ⚠️ **要把勾选列排除掉**（issue #472）：任务列表现在有多选
+        ⇒ 第一格是 `.ant-table-selection-column`（勾选框）
+        ⇒ 不排除的话「按列序号取标题」会取到 **ID 列**。
+        ⇒ 只按「不是勾选列」过滤，列的相对顺序不变。
+      */
+      const cells = Array.from(row.querySelectorAll('td')).filter(
+        (cell) => !cell.classList.contains('ant-table-selection-column'),
+      );
+      const cell = cells[1];
       return (cell?.textContent ?? '').trim();
     }),
   );
