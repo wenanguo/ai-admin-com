@@ -8,7 +8,7 @@
  * ⇒ 根因 = `useContentHeight` 把「可用高度」**冻结在挂载那一刻**算出来的值上
  * （实测 **570px**；而重新量是 **564px** ⇒ 差 6px ⇒ 内容区多出一条滚动条）。
  *
- * ⇒ 本 spec **只输出日志、不断言** ⇒ 它**不会**让 CI 变红/变绿
+ * ⇒ 本 spec **只输出日志、不断言数值**（只有一处前置条件 `toBeVisible()`）⇒ 它**不会**让 CI 变红/变绿
  *   ⇒ 它的作用是把「溢出随时间的序列」+「可用高度是谁算出来的」打进 CI 日志
  *   ⇒ ⇒ **每个平台都能自己复跑**（本地跑法见 `scripts/e2e/height-converge-diag.cjs`）。
  *
@@ -29,7 +29,7 @@ const SAMPLE_MS = 3000;
 /** 采样间隔（ms）。 */
 const INTERVAL_MS = 100;
 
-test('诊断：内容区可用高度的收敛序列（issue #459 · 只输出不断言）', async ({
+test('诊断：内容区可用高度的收敛序列（issue #459 · 只输出、不断言数值）', async ({
   page,
 }) => {
   await setupTaskPage(page);
