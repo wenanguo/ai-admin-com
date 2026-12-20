@@ -475,6 +475,25 @@ export function useCrudBatchDelete(
   return { rowSelection, selectedRowKeys, batchDeleteButton };
 }
 
+/**
+ * **额外的操作按钮**（issue #470 的「评论」入口用它）。
+ *
+ * 为什么要一个插槽而不是让调用方自己拼 `ReactNode[]`：
+ * - **hover 底色**要跟「详情 / 编辑 / 删除」一致（issue #417 的口径）⇒
+ *   在脚手架里渲染就一定一致；
+ * - **权限门控**也在脚手架里（没有权限 ⇒ 整个按钮**不渲染**）。
+ */
+export interface CrudExtraAction<T> {
+  /** 按钮文案（如「评论」） */
+  label: string;
+  /** 权限码（没有这个码 ⇒ 按钮不渲染） */
+  perm: string;
+  /** 点击回调 */
+  onClick: (record: T) => void;
+  /** e2e 用的测试标记（可选） */
+  testId?: string;
+}
+
 /** 操作列里与「有没有编辑入口」无关的部分 */
 export interface CrudColumnCommon<T> {
   /** 点「删除」(二次确认后触发) */
@@ -506,6 +525,15 @@ export interface CrudColumnCommon<T> {
    *    ⇒ 列表与甘特（`modal.confirm`）说的是同一句话。
    */
   deleteContent?: (record: T) => string;
+  /**
+   * **额外的操作按钮**（可选 · issue #470 的「评论」入口）。
+   *
+   * ⚠️ 渲染在「详情 / 编辑」**之后**、「删除」**之前**
+   *    ⇒ 写操作仍然聚在右边。
+   * ⚠️ 权限门控在**脚手架里**（没有 `perm` ⇒ 按钮**不渲染**，不是 disabled）
+   *    ⇒ 与「详情」入口同一个口径。
+   */
+  extraActions?: CrudExtraAction<T>[];
 }
 
 /** 有编辑入口的形态:`onEdit` 与 `editPerm` **必须成对**出现 */
@@ -574,6 +602,7 @@ export function useCrudColumns<T>(
   const access = useAccess();
   const { onEdit, onDelete, editPerm, deletePerm, entityName } = options;
   const { onDetail, detailPerm, deleteContent } = options;
+  const { extraActions } = options;
 
   /**
    * **链接按钮的 hover 底色**（issue #417）。
@@ -621,13 +650,25 @@ export function useCrudColumns<T>(
   const detailPermission = detailPerm;
   const hasDetail = detailHandler != null && detailPermission != null;
 
+  /*
+    **额外的操作按钮**（issue #470 的「评论」入口）。
+
+    ⚠️ **没有权限就整个不渲染**（与「详情」同一个口径）
+      —— 写操作的入口（编辑 / 删除）是**禁用**，只读入口（详情 / 评论）是**消失**
+      ⇒ 「评论」是只读入口（只是打开一个面板）⇒ 消失。
+  */
+  const renderedExtraActions = (extraActions ?? []).filter((action) =>
+    access.hasPermission(action.perm),
+  );
+
   return [
     {
       title: '操作',
       valueType: 'option',
       // ⚠️ **有「详情」时留宽一点**(三个按钮:详情 / 编辑 / 删除)
       //    —— 没给详情入口的模块还是老宽度(别把别的模块的列宽带走)
-      width: hasDetail ? 200 : 160,
+      // ⚠️ 额外的操作按钮（issue #470 的「评论」）再各加一格
+      width: (hasDetail ? 200 : 160) + renderedExtraActions.length * 40,
       // ⚠️ 钉在右边(见上面的注释)。页面若改了这一列的宽度,
       //    记得也留够宽度,否则按钮会被挤掉。
       fixed: 'right',
@@ -664,6 +705,19 @@ export function useCrudColumns<T>(
               </Button>,
             ]
           : []),
+        // 额外的操作按钮（issue #470 的「评论」）—— 在写操作之前
+        ...renderedExtraActions.map((action) => (
+          <Button
+            key={`extra-${action.label}`}
+            type="link"
+            size="small"
+            style={linkHoverStyle}
+            data-testid={action.testId}
+            onClick={() => action.onClick(record)}
+          >
+            {action.label}
+          </Button>
+        )),
         /*
           删除二次确认：**文案与按钮语义**由 `deleteConfirmText.ts` 统一
           （issue #417）⇒ 列表（Popconfirm）与甘特（modal.confirm）逐字一致。

@@ -33,6 +33,14 @@ export const PM_TASK_PREFIX = '/pm_project/pm_task';
 export const PM_RISK_PREFIX = '/pm_risk/pm_risk';
 
 /**
+ * 评论:`/pm_comment/pm_comment`（issue #470）
+ *
+ * ⚠️ 评论在**自己的插件目录** `module_pm_comment` 下（不是 `module_pm_project`）
+ * ⇒ 容器前缀是 `/pm_comment` ⇒ 加上 controller 自己的 `/pm_comment` ⇒ 两段。
+ */
+export const PM_COMMENT_PREFIX = '/pm_comment/pm_comment';
+
+/**
  * 通知中心:`/pm_project/pm/notify`（issue #435）
  *
  * ⚠️ 注意**第三段是 `pm` 而不是 `pm_notify`**：

@@ -59,6 +59,7 @@ import {
 } from '@/services/api/pm/task';
 import { triggerDownload } from '@/services/download';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
+import { PM_COMMENT_PERMS, TaskCommentsPanel } from './TaskCommentsPanel';
 import TaskModalForm from './TaskModalForm';
 import { TaskToolbar } from './TaskToolbar';
 import type { TaskView } from './TaskViewSwitcher';
@@ -380,6 +381,23 @@ export function TaskListView({
   }, []);
 
   /*
+    **评论面板的状态**（issue #470）。
+
+    ⚠️ **独立面板**（不是详情抽屉的一个页签）⇒ 详情抽屉保持**严格只读**
+      （issue #359 那条「输入框数为 0」的断言一个字都不许动）。
+    ⚠️ 存的是**行数据** ⇒ 面板标题能显示任务名，且不用额外请求。
+  */
+  const [commentRecord, setCommentRecord] = useState<TaskOut | undefined>(
+    undefined,
+  );
+  const openComments = useCallback((record: TaskOut) => {
+    setCommentRecord(record);
+  }, []);
+  const closeComments = useCallback(() => {
+    setCommentRecord(undefined);
+  }, []);
+
+  /*
     **自动打开某条任务的详情**（issue #435：通知面板的跳转落点）。
 
     ⚠️ 只在**第一次**找到它时打开（ref 记着开过哪个 id）
@@ -428,6 +446,21 @@ export function TaskListView({
         （`deleteConfirmText.ts`）⇒ 两个视图逐字一致。
     */
     deleteContent: (record) => deleteConfirmContent(record.title ?? '该任务'),
+    /*
+      「评论」入口（issue #470）—— **同一个「操作」列**里的第四个按钮。
+
+      ⚠️ 权限码用后端已有的 `module_pm_comment:pm_comment:query`
+        （看评论 ⇒ 只要 query；发评论由面板里的 `:create` 单独门控）。
+      ⚠️ 没有权限 ⇒ 按钮**不渲染**（脚手架里统一门控）。
+    */
+    extraActions: [
+      {
+        label: '评论',
+        perm: PM_COMMENT_PERMS.query,
+        onClick: openComments,
+        testId: 'task-comment-action',
+      },
+    ],
   });
 
   /*
@@ -623,6 +656,16 @@ export function TaskListView({
         projectNames={projectNames}
         milestoneNames={milestoneNames}
         taskTitles={taskTitles}
+      />
+      {/*
+        **评论面板**（issue #470）—— **独立面板**（⛔ 不塞进详情抽屉）。
+
+        ⚠️ 与详情抽屉**并存但互不干扰**：抽屉走 `detailRecord`，面板走 `commentRecord`。
+      */}
+      <TaskCommentsPanel
+        open={commentRecord != null}
+        task={commentRecord}
+        onClose={closeComments}
       />
       {/*
         ⚠️ **载入指示只留 ProTable 自带的那一个**（issue #66）。
