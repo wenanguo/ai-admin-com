@@ -41,6 +41,14 @@ export const PM_RISK_PREFIX = '/pm_risk/pm_risk';
 export const PM_COMMENT_PREFIX = '/pm_comment/pm_comment';
 
 /**
+ * 会议记录:`/pm_meeting/pm_meeting`（issue #471）
+ *
+ * ⚠️ 会议记录在**自己的插件目录** `module_pm_meeting` 下（不是 `module_pm_project`）
+ * ⇒ 容器前缀是 `/pm_meeting` ⇒ 加上 controller 自己的 `/pm_meeting` ⇒ 两段。
+ */
+export const PM_MEETING_PREFIX = '/pm_meeting/pm_meeting';
+
+/**
  * 通知中心:`/pm_project/pm/notify`（issue #435）
  *
  * ⚠️ 注意**第三段是 `pm` 而不是 `pm_notify`**：

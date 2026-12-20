@@ -53,6 +53,19 @@ vi.mock('@/components/pm/risk/RiskListView', () => ({
     </div>
   ),
 }));
+// 「会议记录」页签（issue #471）—— 同款打桩：桩把 projectId 摊在 DOM 上
+// ⇒ 用例能断言「这个页签**只**看当前项目的会议记录」。
+vi.mock('@/components/pm/meeting/MeetingListView', () => ({
+  MeetingListView: (props: { projectId?: number; embedded?: boolean }) => (
+    <div
+      data-testid="meeting-view"
+      data-embedded={String(props.embedded)}
+      data-project-id={String(props.projectId)}
+    >
+      会议记录
+    </div>
+  ),
+}));
 vi.mock('./MembersTab', () => ({
   MembersTab: () => <div>成员</div>,
 }));
@@ -218,8 +231,7 @@ describe('项目详情页 · 页签栏与内容之间的空白带', () => {
  *
  * ⚠️ **判据是显式的 `embedded` 标记**（不是「有没有 projectId」）
  *    ⇒ 详情页必须**显式告诉**这三个视图「嵌在页签里」。
- */
-describe('项目详情页 · 页签里的视图不套白卡', () => {
+ */describe('项目详情页 · 页签里的视图不套白卡', () => {
   it('里程碑 / 任务 / 风险三个页签都收到了 embedded', async () => {
     mocks.getProjectDetail.mockResolvedValue({
       data: { id: 1, name: '项目一', code: 'P-001' },
@@ -240,5 +252,39 @@ describe('项目详情页 · 页签里的视图不套白卡', () => {
         `${tab} 页签没有收到 embedded ⇒ 详情页里它还会套白卡`,
       ).toBe('true');
     }
+  });
+});
+
+/**
+ * **「会议记录」页签**（issue #471）。
+ *
+ * 钉死两件事：
+ * 1. 详情页多了一个「会议记录」页签（与既有页签同一排）；
+ * 2. 它**只看当前项目**的会议记录（`projectId` = 路由里的项目 id）。
+ */
+describe('项目详情页 · 「会议记录」页签（issue #471）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+    mocks.getProjectDetail.mockResolvedValue({
+      data: { id: 1, name: '项目一', code: 'P-001', status_code: 'planning' },
+    });
+  });
+
+  it('有「会议记录」页签，点开后是**当前项目**的会议记录列表', async () => {
+    const { getByRole, getByTestId } = await render(<ProjectDetail />);
+
+    const tab = getByRole('tab', { name: '会议记录' });
+    await expect.element(tab).toBeVisible();
+
+    await userEvent.click(tab);
+
+    const view = getByTestId('meeting-view');
+    expect(
+      view.element().getAttribute('data-project-id'),
+      '会议记录页签没有限定到当前项目',
+    ).toBe('1');
+    // 与其它页签同一口径：详情页里**不套白卡**
+    expect(view.element().getAttribute('data-embedded')).toBe('true');
   });
 });
