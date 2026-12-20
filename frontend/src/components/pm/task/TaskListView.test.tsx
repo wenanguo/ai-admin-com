@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   listMilestones: vi.fn(),
   getDictDataByType: vi.fn(),
   listUsers: vi.fn(),
+  /** 批量删除调它（issue #472）—— 删除接口的入参是**裸数组** */
+  deleteTasks: vi.fn(),
   /**
    * 权限白名单（**null = 全给**）。
    *
@@ -44,7 +46,7 @@ vi.mock('@/services/api/pm/task', () => ({
   listTasks: mocks.listTasks,
   createTask: vi.fn(),
   updateTask: vi.fn(),
-  deleteTasks: vi.fn(),
+  deleteTasks: mocks.deleteTasks,
   /** 详情抽屉的「刷新」按钮用（issue #370）—— 抽屉**打开时**不调它 */
   getTaskDetail: vi.fn(),
   /** 导入导出（issue #434）—— 这些用例不碰它们 */
@@ -81,6 +83,8 @@ const TASKS = [
 function setup() {
   // ⚠️ 权限白名单**每个用例都复位** ⇒ 上一个用例的「没权限」不会毒化下一个
   mocks.grantedPerms = null;
+  mocks.deleteTasks.mockReset();
+  mocks.deleteTasks.mockResolvedValue({ data: null, success: true });
   mocks.listTasks.mockResolvedValue({
     data: { items: TASKS, total: TASKS.length },
   });
@@ -488,5 +492,167 @@ describe('TaskListView 的 focusTaskId（issue #435）', () => {
       );
     });
     expect(document.querySelector('.ant-drawer')).toBeFalsy();
+  });
+});
+
+/**
+ * **批量删除**（issue #472）。
+ *
+ * 钉死验收标准：
+ * 1. 四个列表都有多选（表头勾选框 + 行勾选框）；
+ * 2. 勾选后出现「批量删除」按钮（未勾选时不出现）；
+ * 3. 二次确认的文案里**带数量**；
+ * 4. 删除成功 ⇒ 列表刷新 + **勾选清空**；
+ * 5. 删除失败 ⇒ **不刷新** + **勾选保留**；
+ * 6. 没有 `:delete` 权限 ⇒ 按钮**不渲染**。
+ */
+describe('TaskListView 的批量删除（issue #472）', () => {
+  /** 表头的「全选」勾选框（勾上 ⇒ 本页的行全选） */
+  function selectAllCheckbox(): HTMLInputElement | null {
+    return document.querySelector<HTMLInputElement>(
+      '.ant-table-thead .ant-checkbox-input',
+    );
+  }
+
+  /** 二次确认弹层里的「删除」按钮（别与行内的「删除」链接按钮混淆） */
+  function popconfirmOkButton(): HTMLButtonElement | undefined {
+    const pop = document.querySelector('.ant-popconfirm');
+    return Array.from(pop?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent?.replace(/\s/g, '') === '删除',
+    );
+  }
+
+  async function waitForRows(count: number) {
+    await vi.waitFor(() => {
+      expect(
+        document.querySelectorAll('.ant-table-tbody tr.ant-table-row').length,
+      ).toBe(count);
+    });
+  }
+
+  it('有勾选框；未勾选时「批量删除」按钮不出现', async () => {
+    setup();
+    await renderList();
+    await waitForRows(3);
+
+    // 表头有勾选框（多选能力在）
+    expect(selectAllCheckbox(), '表头没有勾选框').toBeTruthy();
+    // 行也有勾选框
+    expect(
+      document.querySelectorAll('.ant-table-tbody tr.ant-table-row .ant-checkbox-input').length,
+    ).toBe(3);
+
+    // 没勾选 ⇒ 「批量删除」按钮**不出现**
+    expect(
+      Array.from(document.querySelectorAll('button')).some(
+        (button) => button.textContent?.replace(/\s/g, '') === '批量删除',
+      ),
+    ).toBe(false);
+  });
+
+  it('勾选后出现「批量删除」按钮；二次确认的文案里带数量', async () => {
+    setup();
+    const { getByText } = await renderList();
+    await waitForRows(3);
+
+    selectAllCheckbox()?.click();
+
+    const batchButton = await getByText('批量删除');
+    await expect.element(batchButton).toBeVisible();
+
+    await batchButton.click();
+
+    await vi.waitFor(() => {
+      const pop = document.querySelector('.ant-popconfirm');
+      expect(pop?.textContent ?? '').toContain('确认删除选中的 3 条任务');
+      expect(pop?.textContent ?? '').toContain('选中的 3 条任务删除后不可恢复');
+    });
+  });
+
+  it('确认 ⇒ 调 deleteTasks(裸数组) + 列表刷新 + 勾选清空', async () => {
+    setup();
+    const { getByText } = await renderList();
+    await waitForRows(3);
+
+    const listCallsBefore = mocks.listTasks.mock.calls.length;
+
+    selectAllCheckbox()?.click();
+    await getByText('批量删除').click();
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('.ant-popconfirm')).toBeTruthy();
+    });
+    popconfirmOkButton()?.click();
+
+    await vi.waitFor(() => {
+      // ⚠️ 入参是**裸数组**（后端批量删除端点要的就是这个形状）
+      expect(mocks.deleteTasks).toHaveBeenCalledWith([1, 2, 3]);
+    });
+    // 列表刷新了
+    await vi.waitFor(() => {
+      expect(mocks.listTasks.mock.calls.length).toBeGreaterThan(
+        listCallsBefore,
+      );
+    });
+    // 勾选清空 ⇒ 按钮又不见了
+    await vi.waitFor(() => {
+      expect(
+        Array.from(document.querySelectorAll('button')).some(
+          (button) => button.textContent?.trim() === '批量删除',
+        ),
+      ).toBe(false);
+    });
+  });
+
+  it('删除失败 ⇒ 不刷新列表 + 勾选保留（能改选后重试）', async () => {
+    setup();
+    mocks.deleteTasks.mockRejectedValue(new Error('boom'));
+    const { getByText } = await renderList();
+    await waitForRows(3);
+
+    const listCallsBefore = mocks.listTasks.mock.calls.length;
+
+    selectAllCheckbox()?.click();
+    await getByText('批量删除').click();
+    await vi.waitFor(() => {
+      expect(document.querySelector('.ant-popconfirm')).toBeTruthy();
+    });
+    popconfirmOkButton()?.click();
+
+    await vi.waitFor(() => {
+      expect(mocks.deleteTasks).toHaveBeenCalled();
+    });
+    // ⛔ 不刷新
+    expect(mocks.listTasks.mock.calls.length).toBe(listCallsBefore);
+    // ✅ 勾选保留 ⇒ 按钮还在
+    await expect.element(getByText('批量删除')).toBeVisible();
+  });
+
+  it('没有 `:delete` 权限 ⇒ 「批量删除」按钮不渲染', async () => {
+    setup();
+    // 只给别的权限（没有 delete）
+    mocks.grantedPerms = new Set([
+      'module_pm_project:pm_task:query',
+      'module_pm_project:pm_task:create',
+      'module_pm_project:pm_task:update',
+    ]);
+    await renderList();
+    await waitForRows(3);
+
+    selectAllCheckbox()?.click();
+
+    // 勾选了也没有按钮
+    await vi.waitFor(() => {
+      expect(
+        Array.from(document.querySelectorAll('button')).some(
+          (button) => button.textContent?.trim() === '批量删除',
+        ),
+      ).toBe(false);
+    });
+    expect(
+      Array.from(document.querySelectorAll('button')).some(
+        (button) => button.textContent?.replace(/\s/g, '') === '批量删除',
+      ),
+    ).toBe(false);
   });
 });

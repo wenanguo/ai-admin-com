@@ -235,6 +235,16 @@ export function TaskListView({
     // ⚠️ 写操作后要**重新取全量**（本地筛选的数据源变了），
     //    而不是刷 ProTable（刷了也只是把同一份数据重新切一遍）。
     reload: dataset.reload,
+    /*
+      **批量删除**（issue #472）—— **可选**：不给就没有多选、也没有按钮。
+
+      ⚠️ 权限码与**单条删除同一个**（`…:delete`）⇒ 没有它 ⇒ 按钮**整个不渲染**。
+      ⚠️ 数据源是**本地切片** ⇒ 刷新用 `dataset.reload`（与上面同一个口径）。
+    */
+    batch: {
+      deletePerm: 'module_pm_project:pm_task:delete',
+      entityName: '任务',
+    },
   });
 
   // 侧载的项目/里程碑名字:一次拉两张表,列里查表映射成名字
@@ -467,6 +477,11 @@ export function TaskListView({
         columns={[...columns, ...operationColumns]}
         request={requestLocal}
         /*
+          ⚠️ **多选是可选能力**（issue #472）：勾选框（表头 + 行）由共享脚手架给
+            ⇒ 四个 PM 列表**同一份**实现，勾选状态、批量删除按钮都在那儿。
+        */
+        rowSelection={crud.rowSelection}
+        /*
           ⚠️ **`cardProps={false}` = 不套白卡**（issue #336 · 详情页的页签）：
           ProTable 内部默认用一张 `ProCard` 包着表格 ⇒ 那张卡左右各 24px
           ⇒ 详情页里左右留白 = 18（页面容器）+ 12（Card body）+ 24（这张卡）= 54px
@@ -548,6 +563,12 @@ export function TaskListView({
             onDownloadTemplate={handleDownloadTemplate}
             testIdPrefix="task"
           />,
+          /*
+            「批量删除」（issue #472）—— **勾选后才出现**；
+            没有 `:delete` 权限 ⇒ **整个按钮不渲染**。
+            ⛔ 不做「批量改状态」—— 那个后端端点是坏的（见 issue #472）。
+          */
+          crud.batchDeleteButton,
           <Button
             key="create"
             type="primary"

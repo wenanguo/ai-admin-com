@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   listMilestones: vi.fn(),
   getDictDataByType: vi.fn(),
   listProjects: vi.fn(),
+  /** 批量删除调它（issue #472）—— 入参是**裸数组** */
+  deleteMilestones: vi.fn(),
   /** 权限判断（可控 ⇒ 能验「没权限时那个按钮**不出现**」） */
   hasPermission: vi.fn<(code: string) => boolean>(),
 }));
@@ -37,7 +39,7 @@ vi.mock('@/services/api/pm/milestone', () => ({
   getMilestoneDetail: vi.fn(),
   createMilestone: vi.fn(),
   updateMilestone: vi.fn(),
-  deleteMilestones: vi.fn(),
+  deleteMilestones: mocks.deleteMilestones,
   /** 导入导出（issue #434）—— 这些用例不碰它们 */
   exportMilestones: vi.fn(),
   importMilestones: vi.fn(),
@@ -85,6 +87,8 @@ const TIMELINE_ORDER_BY = JSON.stringify([
 function setup() {
   // ⚠️ 默认**全部有权限**（issue #433 的「没权限」用例会自己改）
   mocks.hasPermission.mockReturnValue(true);
+  mocks.deleteMilestones.mockReset();
+  mocks.deleteMilestones.mockResolvedValue({ data: null, success: true });
   /*
     假后端：按**收到的参数**过滤 ⇒ 行数的变化就是「参数名对了」的证据。
     ⚠️ 关键词按「包含」过滤（后端 `name` 是 LIKE）· 状态按「相等」过滤。
@@ -395,5 +399,136 @@ describe('MilestoneListView 的「详情」按钮（issue #433）', () => {
     expect(
       document.querySelector('[data-testid="milestone-detail-drawer"]'),
     ).toBeNull();
+  });
+});
+
+/**
+ * **批量删除**（issue #472）。
+ *
+ * 里程碑是**后端分页** ⇒ 批量删除后要**刷新列表**（重新向后端要），
+ * 并且**分页要回到有效页**（删完最后一页的最后一条 ⇒ 回到上一页）。
+ */
+describe('MilestoneListView 的批量删除（issue #472）', () => {
+  /** 表头的「全选」勾选框 */
+  function selectAllCheckbox(): HTMLInputElement | null {
+    return document.querySelector<HTMLInputElement>(
+      '.ant-table-thead .ant-checkbox-input',
+    );
+  }
+
+  /** 二次确认弹层里的「删除」按钮（别与行内的「删除」链接按钮混淆） */
+  function popconfirmOkButton(): HTMLButtonElement | undefined {
+    const pop = document.querySelector('.ant-popconfirm');
+    return Array.from(pop?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent?.replace(/\s/g, '') === '删除',
+    );
+  }
+
+  async function waitForRows(count: number) {
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(count);
+    });
+  }
+
+  it('未勾选时「批量删除」按钮不出现；勾选后出现且确认文案带数量', async () => {
+    setup();
+    const { getByText } = await renderList();
+    await waitForRows(2);
+
+    expect(
+      Array.from(document.querySelectorAll('button')).some(
+        (button) => button.textContent?.replace(/\s/g, '') === '批量删除',
+      ),
+    ).toBe(false);
+
+    selectAllCheckbox()?.click();
+
+    const batchButton = await getByText('批量删除');
+    await expect.element(batchButton).toBeVisible();
+
+    await batchButton.click();
+    await vi.waitFor(() => {
+      const pop = document.querySelector('.ant-popconfirm');
+      expect(pop?.textContent ?? '').toContain('确认删除选中的 2 条里程碑');
+    });
+  });
+
+  it('确认 ⇒ 调 deleteMilestones(裸数组) + 列表刷新 + 勾选清空', async () => {
+    setup();
+    const { getByText } = await renderList();
+    await waitForRows(2);
+
+    const callsBefore = mocks.listMilestones.mock.calls.length;
+
+    selectAllCheckbox()?.click();
+    await getByText('批量删除').click();
+    await vi.waitFor(() => {
+      expect(document.querySelector('.ant-popconfirm')).toBeTruthy();
+    });
+    popconfirmOkButton()?.click();
+
+    await vi.waitFor(() => {
+      expect(mocks.deleteMilestones).toHaveBeenCalledWith([1, 2]);
+    });
+    // 列表刷新（后端分页 ⇒ 重新向后端要）
+    await vi.waitFor(() => {
+      expect(mocks.listMilestones.mock.calls.length).toBeGreaterThan(
+        callsBefore,
+      );
+    });
+    // 勾选清空 ⇒ 按钮不见了
+    await vi.waitFor(() => {
+      expect(
+        Array.from(document.querySelectorAll('button')).some(
+          (button) => button.textContent?.trim() === '批量删除',
+        ),
+      ).toBe(false);
+    });
+  });
+
+  it('删除失败 ⇒ 不刷新 + 勾选保留', async () => {
+    setup();
+    mocks.deleteMilestones.mockRejectedValue(new Error('boom'));
+    const { getByText } = await renderList();
+    await waitForRows(2);
+
+    const callsBefore = mocks.listMilestones.mock.calls.length;
+
+    selectAllCheckbox()?.click();
+    await getByText('批量删除').click();
+    await vi.waitFor(() => {
+      expect(document.querySelector('.ant-popconfirm')).toBeTruthy();
+    });
+    popconfirmOkButton()?.click();
+
+    await vi.waitFor(() => {
+      expect(mocks.deleteMilestones).toHaveBeenCalled();
+    });
+    expect(mocks.listMilestones.mock.calls.length).toBe(callsBefore);
+    await expect.element(getByText('批量删除')).toBeVisible();
+  });
+
+  it('没有 `:delete` 权限 ⇒ 「批量删除」按钮不渲染', async () => {
+    setup();
+    mocks.hasPermission.mockImplementation(
+      (code: string) => code !== 'module_pm_project:pm_milestone:delete',
+    );
+    await renderList();
+    await waitForRows(2);
+
+    selectAllCheckbox()?.click();
+
+    await vi.waitFor(() => {
+      expect(
+        Array.from(document.querySelectorAll('button')).some(
+          (button) => button.textContent?.trim() === '批量删除',
+        ),
+      ).toBe(false);
+    });
+    expect(
+      Array.from(document.querySelectorAll('button')).some(
+        (button) => button.textContent?.replace(/\s/g, '') === '批量删除',
+      ),
+    ).toBe(false);
   });
 });

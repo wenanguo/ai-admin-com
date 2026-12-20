@@ -120,8 +120,17 @@ export function ProjectListView(): React.ReactElement {
     // ⚠️ 写操作后要**重新取全量**（本地筛选的数据源变了），
     //    而不是刷 ProTable（刷了也只是把同一份数据重新切一遍）。
     reload: dataset.reload,
-  });
+    /*
+      **批量删除**（issue #472）—— **可选**：不给就没有多选、也没有按钮。
 
+      ⚠️ 权限码与**单条删除同一个**（`…:delete`）⇒ 没有它 ⇒ 按钮**整个不渲染**。
+      ⚠️ 项目是**本地切片** ⇒ 刷新用 `dataset.reload`（与上面同一个口径）。
+    */
+    batch: {
+      deletePerm: 'module_pm_project:pm_project:delete',
+      entityName: '项目',
+    },
+  });
 
   // 字典选项:表格标签(DictTag 内部也用它)与搜索下拉(valueEnum)共用,
   // useDictOptions 有模块级缓存,这里两个类型只发一次请求
@@ -400,6 +409,11 @@ export function ProjectListView(): React.ReactElement {
         columns={[...columns, ...columnsWithTransition]}
         request={requestLocal}
         /*
+          ⚠️ **多选是可选能力**（issue #472）：勾选框（表头 + 行）由共享脚手架给
+            ⇒ 四个 PM 列表**同一份**实现。
+        */
+        rowSelection={crud.rowSelection}
+        /*
           `__v` 是**数据集的版本号**（react-query 的 dataUpdatedAt）：
           数据集变了（写操作后重新取数）⇒ ProTable 重跑一次本地切片 ⇒ 表格立刻是新的。
           ⚠️ 它不在可搜索字段的白名单里 ⇒ 不会被当成筛选条件（见 filterProjects）。
@@ -457,6 +471,11 @@ export function ProjectListView(): React.ReactElement {
             onDownloadTemplate={handleDownloadTemplate}
             testIdPrefix="project"
           />,
+          /*
+            「批量删除」（issue #472）—— **勾选后才出现**；
+            没有 `:delete` 权限 ⇒ **整个按钮不渲染**。
+          */
+          crud.batchDeleteButton,
           <Button
             key="create"
             type="primary"
