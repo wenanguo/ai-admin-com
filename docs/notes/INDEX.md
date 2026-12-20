@@ -1,6 +1,6 @@
 # 交接笔记总索引（`docs/notes/`）
 
-> 103 篇交接笔记按 **milestone 的「代」** 分在 5 个子目录里（`v0/` `v1/` `v2/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
+> 104 篇交接笔记按 **milestone 的「代」** 分在 5 个子目录里（`v0/` `v1/` `v2/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
 > ⚠️ **note 的正文一字未改**（只搬了家 + 改了链接）⇒ 摘要、决策记录、坑，都以 note 原文为准。
 
 ## 目录结构
@@ -9,7 +9,7 @@
 | ---- | ---- | ---- |
 | [`v0/`](v0/) | 23 | v0.9 |
 | [`v1/`](v1/) | 26 | v1.0 / v1.1 / v1.2 / v1.3 / v1.4 |
-| [`v2/`](v2/) | 48 | v2.0 – v2.31（32 个） |
+| [`v2/`](v2/) | 49 | v2.0 – v2.32（33 个） |
 | [`v6/`](v6/) | 3 | v6.1 |
 | [`_未归档/`](_未归档/) | 3 | 取不到 milestone 的（见下） |
 
@@ -262,6 +262,10 @@
 ### v2.31 · 移动端侧栏抽屉遮罩层
 
 - **2026-12-20** · [移动端侧栏抽屉遮罩层：升 pro-components 到 ≥3.1.15-4（issue #441）](v2/2026-12-20-移动端侧栏抽屉遮罩层.md) · issue #441 · PR （本单） —— 手机模式下侧栏抽屉的遮罩层失效 / 侧栏和底层混在一起 ⇒ 根因是 `@ant-design/pro-components` 钉在 3.1.14-7 ⇒ **抬到 `^3.1.15-4`（实装 3.1.15-9）**拿库级修法（`SiderMenu/index.js` 新增 `rootClassName="ant-pro-drawer-sider-root"` + 配套 CSS `position: fixed`）⇒ 新增 `frontend/e2e/mobile-drawer-mask.spec.ts`（窄屏 390×844：抽屉 fixed / 遮罩层铺满且不透明 / 侧栏不透明且盖在遮罩层之上 / 底层滚动时不跟着跑 / lock 里每个实例逐字节核）⇒ ⭐ 记下**为什么不能抄上游那两条 CSS**：3.1.14-7 的 DOM 上**没有** `ant-pro-drawer-sider-root` ⇒ 抄了**选不中任何元素**。
+
+### v2.32 · 测试可靠性
+
+- **2026-12-20** · [uuid 随机红：单测定位不再依赖 DOM id（issue #453）](v2/2026-12-20-uuid随机红-测试不依赖DOM-id.md) · issue #453 · PR （本单） —— pro-components 3.1.15-9 把 `nanoid()`（= `crypto.randomUUID()`）当作 antd `<Form name>` ⇒ antd 拼出的字段 DOM id 变成 `<uuid>_xxx` ⇒ **凡是「按 id 拼 CSS」的定位都绑在了一个每次渲染都变的 uuid 上** ⇒ 把 `page.elementLocator(元素)` / `userEvent.fill(元素, …)` 全换成**按 label / role 的 locator**（`internal:label=` / `internal:role=`）⇒ **功能代码零改动** · ⭐ 记下**实测修正**：lock 里的 vitest 5.0.5 对「首字符是数字」的 id 会退到 `[id="…"]` 并转义 ⇒ **不会**抛 `is not a valid selector` ⇒ 40 次并跑里抓到的**真·随机红**是 `TaskModalForm` 的**三列布局断言**（`ProFormSelect` 等字典回来才渲染 ⇒ 三个下拉顺序不固定 ⇒ 量位置时布局还没定）⇒ 加 `waitForThreeSelects()` 钉死。
 
 ### v6.1.0 · L1 清理与修 bug
 

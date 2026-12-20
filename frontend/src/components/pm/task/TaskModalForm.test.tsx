@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { waitForSubmitButtonReady } from '@root/tests/modal-submit';
 import type {
@@ -120,6 +120,34 @@ function rangeInputs(): HTMLInputElement[] {
     document.querySelectorAll<HTMLInputElement>(
       '.ant-modal .ant-picker-range input',
     ),
+  );
+}
+
+/**
+ * 等「类型 / 状态 / 优先级」三个下拉**都渲染出来**（再量位置）。
+ *
+ * ⚠️ **为什么必须等**（issue #453 · 修 DOM id 依赖时顺带钉死的竞态）：
+ * - `#441` 把 pro-components 升到 3.1.15-9 后，`ProFormSelect` 要等 `request`
+ *   （字典）回来才把 Select 渲染出来 ⇒ **三个下拉回来的顺序不固定**
+ *   ⇒ 谁最后回来谁就排在 `Row` 的最后 ⇒ 「三个字段在同一行」那条断言会**随机红**
+ *   （实测：并跑 40 次里偶发一次「状态」掉到第二行）。
+ * - ⇒ 这里等三个下拉**都**出现（仍然必须出现，不是放宽断言）⇒ 量位置时布局已定。
+ *
+ * ⚠️ 定位全部走 DOM 的 `label` 文案 ⇒ **不碰 DOM id**（uuid 每次渲染都不同）。
+ */
+async function waitForThreeSelects(): Promise<void> {
+  await vi.waitFor(
+    () => {
+      for (const label of ['类型', '状态', '优先级']) {
+        expect(
+          formItem(label)?.querySelector<HTMLInputElement>(
+            'input[role="combobox"]',
+          ),
+          `「${label}」的下拉要渲染出来`,
+        ).toBeTruthy();
+      }
+    },
+    { timeout: 10_000 },
   );
 }
 
@@ -339,6 +367,8 @@ describe('任务弹窗：类型/状态/优先级一行三列（issue #327）', (
 
   it('三个字段在同一行、三个等宽的列', async () => {
     await renderTask();
+    // ⚠️ 等三个下拉都渲染出来（布局才定 ⇒ 量位置才准）⇒ 见 waitForThreeSelects()
+    await waitForThreeSelects();
 
     const type = gridCell('类型');
     const status = gridCell('状态');
@@ -381,6 +411,8 @@ describe('任务弹窗：类型/状态/优先级一行三列（issue #327）', (
 
   it('负责人落到下一行（三列占满了一整行）', async () => {
     await renderTask();
+    // ⚠️ 等三个下拉都渲染出来（布局才定 ⇒ 量位置才准）⇒ 见 waitForThreeSelects()
+    await waitForThreeSelects();
 
     const type = gridCell('类型');
     const assignee = gridCell('负责人');
@@ -893,7 +925,17 @@ describe('任务弹窗：编辑时保留历史预估工时（issue #376）', () 
       // 手改工时（编辑态可手改 ⇒ 不是只读）
       const input = formItem('预估工时')?.querySelector<HTMLInputElement>('input');
       expect(input, '预估工时要有输入框').toBeTruthy();
-      await userEvent.fill(input as HTMLInputElement, '20');
+      // ⚠️ **按 label 定位，不碰 DOM id**（issue #453）：
+      //    工时输入框的 id 是 `<uuid>_estimate_hours`（uuid = pro-components 的
+      //    `nanoid()` ⇒ 每次渲染都不同）⇒ 之前的 `userEvent.fill(元素, …)` 内部会走
+      //    `elementLocator`（把 id 拼进 CSS）⇒ 那是一条**绑在 uuid 上**的定位 ⇒ 删掉。
+      //    `page.getByLabelText('预估工时')` 解析成 `internal:label=` ⇒ 与 uuid 无关。
+      const hours = page.getByLabelText('预估工时', { exact: true });
+      // 当场断言按 label 命中的**就是**上面那个输入框（定位歪了立刻炸）
+      expect(hours.element(), '按 label 定位到的就是「预估工时」那个输入框').toBe(
+        input,
+      );
+      await hours.fill('20');
 
       await vi.waitFor(() => {
         expect(digitValue('预估工时'), '工时要变成手改的值').toBe('20');
