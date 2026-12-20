@@ -1567,17 +1567,17 @@
 
 > 📌 **一条不能忘的教训**：#447/#459 那对「同一份代码时绿时红」⇒ **100% flaky** ⇒ 根因是 **#459 那个真实的布局缺陷**（可用高度被冻结在挂载那一刻）⇒ ⇒ **#447 单独存在时它在 Linux CI 上是「已知红」的**（它把 bug 显影出来）⇒ ⇒ **两条必须按「#459 先合、#447 后合」的顺序认定**（本轮落地的正是这个顺序：`804d412` 先、`143b303` 后）。
 
-## v2.33 · 协同能力线（评论 + 会议记录）
+## v2.33 · 协同能力线（评论 + 会议记录）　✅ 已完成（2026-12-21 收工 · milestone #53 已归档）
 
-### G42 · 协同能力（评论 + 会议记录）　`v2.33 · 协同能力（评论 + 会议记录）`（milestone #53）　**状态：🟢 已开单（2026-12-19 · 人拍板「按你的建议来」）**
+### G42 · 协同能力（评论 + 会议记录）　`v2.33 · 协同能力（评论 + 会议记录）`（milestone #53 · 已关闭归档）　**状态：✅ 已完成（2026-12-21 收工）**
 
 - **due**：2027-01-05
 - **起因**：PM 对「整体产品线路」全量盘点 ⇒ **v2.1–v2.32 共 32 个版本已把「界面体验」抠得很细** ⇒ ⇒ 继续抠细节边际收益下降 ⇒ ⇒ 往后更值得做**补产品能力** ⇒ ⇒ 按「**后端已就绪、产品侧零页面**」这个硬标准筛出两块
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
-| #470 | **任务评论**：挂在任务上的评论区（**并把通知中心的 `mention` 接上**） | 中 | 低 | 🟢 **ready** |
-| #471 | **会议记录**：挂在项目详情页的一个页签 | 中 | 低 | 🟢 **ready** |
+| #470 | **任务评论**：挂在任务上的评论区（**并把通知中心的 `mention` 接上**） | 中 | 低 | ✅ **已完成**（PR #478 `ea09656`） |
+| #471 | **会议记录**：挂在项目详情页的一个页签 | 中 | 低 | ✅ **已完成**（PR #480 `6d7b425`） |
 
 #### ⭐ #470 的真正价值：**它是通知中心的一处「功能链断点」**
 
@@ -1610,16 +1610,30 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 
 - **草稿**：`docs/pm/drafts/2026-12-19-协同能力与批量操作.md`（两条 issue 的正文原文）
 
-## v2.34 · 列表批量操作与仓库清理线
+### ✅ 本单收工（2026-12-21 · milestone #53 归档）
 
-### G43 · 列表批量操作与仓库清理　`v2.34 · 列表批量操作与仓库清理`（milestone #54）　**状态：🟢 已开单（2026-12-19 · 人拍板「按你的建议来」）**
+#470 已合（PR #478 · squash `ea09656`）· #471 已合（PR #480 · squash `6d7b425`；交接文档补注 PR #481 `dc12cf1`）⇒ ⇒ **milestone #53 已归档**。
+
+⭐ **PM 独立验收（三条硬口径逐条核，不只看「合了没合」）**：
+
+| 验收标准 | 核法 | 结论 |
+| -------- | ---- | ---- |
+| ⭐ **#470 的 mention 真的能出条目**（发了 @ 自己的评论 ⇒ 通知中心真多一条「评论」类通知 ⇒ 点它跳回那条任务） | Playwright 真浏览器跑 `e2e/pm-task-comments.spec.ts`（**2 条全过** · 含那条 ⭐ 用例）；且通知 feed 的 mock 是**从评论仓按 `mentions.user_ids` 推导**的（与后端 `notify/service.py:_safe_extract_mentioned_user_ids` 同一套判定）⇒ **不是写死的条目**；e2e 断言到「标签是评论」+「点它 URL 变成 `/pm/task?task_id=<id>`」 | ✅ |
+| ⭐ **详情抽屉的「输入框数为 0」那条断言一个字没动**（#359 立的口径） | `git show --stat ea09656 -- frontend/src/components/pm/task/TaskDetailDrawer.test.tsx frontend/src/components/pm/task/TaskDetailDrawer.tsx` ⇒ **空**（PR #478 没碰这两个文件）⇒ 那条断言仍在 main 上（`TaskDetailDrawer.test.tsx:174`）· 该文件最近一次改动是 `7057b53`（v2.28 #417）⇒ **评论做的是独立面板，不是进抽屉** | ✅ |
+| ⭐ **#471 的 `attendees` 与 #470 的 `mentions` 用的是同一套写法**（`{"user_ids": [...]}` ⇒ **不是数组** · 数组会被后端 422） | 读码：`components/pm/meeting/meetingPayload.ts:78` 调的是**同一个** `toMentionsPayload`（`services/api/pm/mentionShape.ts`）⇒ `attendees: {user_ids:[…]}`；`services/api/pm/meeting.ts:83` 的类型就是 `MentionsPayload`（与 mentions 同类型）⇒ e2e 也钉住「⛔ attendees 发出去的是**对象**」 | ✅ |
+| 会议记录页签的四条行为 | Playwright 真浏览器 `e2e/pm-meeting-tab.spec.ts` **4 条全过**：只列当前项目且按会议时间倒序 · 能新增且 attendees 发对象 · 删除走共用二次确认文案 · **没有 `…:create` 权限 ⇒「新增」按钮整个不渲染**（不是 disabled） | ✅ |
+| 评论列表不分页 | e2e `pm-task-comments.spec.ts` 的「评论列表**不分页**（一次全取；没有翻页控件）」那条通过 | ✅ |
+
+## v2.34 · 列表批量操作与仓库清理线　✅ 已完成（2026-12-21 收工 · milestone #54 已归档）
+
+### G43 · 列表批量操作与仓库清理　`v2.34 · 列表批量操作与仓库清理`（milestone #54 · 已关闭归档）　**状态：✅ 已完成（2026-12-21 收工）**
 
 - **due**：2026-12-30
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
-| #472 | **四个 PM 列表的批量删除**（纯前端 · **不做批量改状态**） | 小 | 低 | 🟢 **ready** |
-| #473 | **清远端三个僵尸分支**（纯删除 · 不动 `archive/ai-legacy-v1.5`） | 小 | 低 | 🟢 **ready** |
+| #472 | **四个 PM 列表的批量删除**（纯前端 · **不做批量改状态**） | 小 | 低 | ✅ **已完成**（PR #476 `e581972`） |
+| #473 | **清远端三个僵尸分支**（纯删除 · 不动 `archive/ai-legacy-v1.5`） | 小 | 低 | ✅ **已完成**（PR #475 `6744f67`） |
 
 #### ⚠️ #472 为什么**只做批量删除**、不做批量改状态
 
@@ -1631,6 +1645,19 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 `archive/ai-legacy-v1.5`（AI 产品线成果的备份）**谁都不许删** ⇒ ⇒ 本单只删三个无人认领、内容已被取代的分支。
 
 - **草稿**：`docs/pm/drafts/2026-12-19-协同能力与批量操作.md`（两条 issue 的正文原文）
+
+### ✅ 本单收工（2026-12-21 · milestone #54 归档）
+
+#472 已合（PR #476 · squash `e581972`）· #473 已合（PR #475 · squash `6744f67`）⇒ ⇒ **milestone #54 已归档**。
+
+⭐ **PM 独立验收**：
+
+| 验收标准 | 核法 | 结论 |
+| -------- | ---- | ---- |
+| ⭐ **#472 没有接后端那个坏的 `status/batch`** | 全仓 grep `frontend/src/services/api/pm` + `components/pm` + `pages/module_pm` ⇒ **零处**接 `status/batch` / 批量改状态（`services/api/system/*` 里那批 `status/batch` 是**系统管理模块的既有代码** · 本仓 PM 侧一行没碰）⇒ 前端只做**批量删除**（后端 `DELETE` 本来就收 ids 数组） | ✅ |
+| ⭐ **CrudTable 的多选是可选能力**（系统管理模块的既有页面**一行未改**） | 读码 `components/CrudTable/index.tsx`：`rowSelection` 默认 **`undefined`** · `actions.batch` 不给 ⇒ `enabled=false` ⇒ **连勾选框都不渲染**；PR #476 的 diff 里**没有 `pages/module_system/**` 任何文件** ⇒ 系统管理模块那些页面**一行未改**、行为一模一样 | ✅ |
+| ⭐ **#473 的备份 ref 铁律未破** | `git ls-remote --heads origin` ⇒ 只剩 **`main`（`dc12cf1`）** + **`archive/ai-legacy-v1.5`（`0ac3ef74`）**；`git ls-remote --tags origin` ⇒ `ai-legacy-v1.5` = `52739ba6` + `^{}` = `0ac3ef74` ⇒ **tag 与分支都在** ⇒ 备份 ref **没被删** | ✅ |
+| 批量删除的七条行为 | Playwright 真浏览器 `e2e/pm-bulk-delete.spec.ts` **7 条全过**：勾选后才出现「批量删除」/ 未勾选不出现 · 二次确认文案带数量且**发出去的是裸数组** · 删除成功 ⇒ 刷新 + 清空勾选 + 回到有效页 · 删除失败 ⇒ 不刷新 + 保留勾选 · **没有 `:delete` 权限 ⇒ 按钮整个不渲染** · 删完最后一页最后一条 ⇒ 回到上一页（不停在空页上） | ✅ |
 
 ## 变更记录
 
@@ -1732,3 +1759,5 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2026-12-04 | **v2.8 收工**（milestone #28 归档 · #288 已关 · PR #290 `4b416a8`）⇒ **PM 独立验收**：① `deploy.yml` 已从 `.github/workflows/` 消失（**12 个其它 workflow 完好**）② 新守卫 `deploy-gone.static.cjs` **20 项全过** ③ **⭐ 守卫确实会红**（把 `deploy.yml` 放回 main 上跑 ⇒ 报 3 项失败：「它又回来了」+ cname + all-blocks）④ 必过 5 个 context **全绿**（`build` 来自 coverage CI） |
 | 2026-12-18 | **v2.28 收工**（milestone #48 归档 · #417 #418 #422 全关 · PR #420 `7057b53` + PR #424 `a8d870b` + PR #426 `ab3f5c9`）⇒ **甘特与列表的「入口 / 交互形态」已统一**（**甲**：甘特操作列补「详情」按钮 · 与列表同名同序 · 点条形仍能开详情不退化）· **乙**：三个操作按钮改成 antd 链接按钮观感（颜色走 token · **列表侧也给了同一 hover 底色** —— antd v6 链接按钮 hover 默认无底色）· **丙**：删除二次确认的**文案与按钮语义**抽成共用常量（`components/CrudTable/deleteConfirmText.ts`）⇒ 列表与甘特逐字一致（形态仍不同 = dhtmlx 限制 · 按拍板**只统一文案**）· **己**：抽屉提示改成视图无关（「数据来自当前视图快照」/「所在视图（列表 / 看板 / 甘特）」）⇒ ⇒ **丁（#418）**：搜索与筛选状态提升到三视图之上（`TaskWorkspace` 挂 `SharedTaskFiltersProvider` · Provider 常驻 ⇒ 切视图不丢条件）⇒ 甘特接入**同一个** `TaskToolbar`（**「按项目筛选」下拉已删** · 能力并进面板「所属项目」）· 看板也接上同款工具栏 ⇒ 过滤**只有一处**（三视图共用同一份 `filterTasks` + 同一份数据集）⇒ 条件落在 **URL query**（只写已生效条件 · 保留 `view`）⇒ 刷新后仍在⇒ ⇒ **#422**：**关掉 dhtmlx 自带编辑器**（`details_on_dblclick=false` · `drag_lightbox=false` · `lightbox.sections=[]` + `onBeforeLightbox` 一律堵死 · **不用 CSS 隐藏**）⇒ **单击条形 = 看只读详情抽屉**（改任务只从操作列「编辑」进）⇒ ⭐ **抖动点击零写回**（实测根因：dhtmlx 拖拽起手条件是「按住 > 50ms **或** 移动 > 20px」且按**天**取整 ⇒ 人手任何带抖动的点击都会把任务挪一天并触发整对象 PUT ⇒ 处置 = `onBeforeTaskChanged` 里按「按下 → 松手总位移 < 8px」取消这次改动）⇒ **真拖拽改期不退化**⇒ ⇒ **PM 独立验收**：static 守卫 **26 个全过**（新增 `gantt-actions` · `gantt-lightbox` · `task-shared-filters` 三条）· 前端单测 **79 文件 / 720 用例**全过 · **Playwright 真浏览器 31 passed**（甘特 18 + 共享筛选 7 + 自带编辑器 6） |
 | 2026-12-19 | **v2.29 收工**（milestone #49 归档 · #429 #430 全关 · PR #432 `b9bb58e` + PR #438 `6ab10fb`）⇒ **仓库卫生线收尾**：**甲组 A（workflow 触发条件）**：`.github/workflows/antd-cli.yml` 与 `react-doctor.yml` 的 `on.push.branches` 从 `master` 改成 **`main`**（远端只有 `main` ⇒ 改前这两条**永远不触发**）⇒ ⇒ **甲组 B（删僵尸 workflow）**：`emoji-helper.yml` 已删（本仓从无 release ⇒ `release: published` 从未触发过 ⇒ 从未成功执行）⇒ ⇒ **甲组 C16（v6.1.0 升级项核对）**：上游 33 条逐条核对 ⇒ **25 条已完成 + 7 条本仓不适用 + 还欠 1 条**（`1.4-#11597 移动端抽屉遮罩层` ⇒ 已另开 **v2.31 · issue #441**）⇒ ⇒ 新增静态守卫 `scripts/e2e/workflow-triggers.static.cjs`（66 项断言）+ 补齐 `deploy-gone.static.cjs` 名单缺口 ⇒ ⇒ **PM 独立验收**：static 守卫 `workflow-triggers` **66 项全过** · `notes-links` **12 项全过** · `directory-structure` **165 项全过** · 远端 `master` 分支 **0 条** · 代码/配置/CI 里 `emoji-helper` **0 命中** |
+| 2026-12-21 | **v2.33 收工**（#470 PR #478 `ea09656` · #471 PR #480 `6d7b425` + 交接文档 PR #481 `dc12cf1` ⇒ ⇒ milestone **#53 归档**）⇒ ⇒ **PM 独立验收（逐条读代码 + Playwright 真浏览器，不只看「合了没合」）**：⭐ **#470 的 mention 真的能出条目**（e2e `pm-task-comments.spec.ts`：发一条 @ 自己的评论 ⇒ 通知中心真多一条「评论」类通知 ⇒ 点它跳回那条任务；且通知 feed 是**从评论仓按 `mentions.user_ids` 推导**的 ⇒ 与后端同一套判定 ⇒ 不是写死的条目）✓ · ⭐ **#359 那条「详情抽屉输入框数为 0」的断言一个字没动**（PR #478 的 diff 里 `TaskDetailDrawer.tsx` 与它的测试**都是空** ⇒ 断言仍在 main 上 ⇒ 评论做的是**独立面板**不是进抽屉）✓ · ⭐ **#471 的 `attendees` 与 #470 的 `mentions` 是同一套写法**（都走**同一个** `toMentionsPayload` ⇒ `{"user_ids":[…]}` ⇒ 不是数组 ⇒ 不会 422）✓ · 会议记录页签 e2e **4 条全过**（含「无 create 权限 ⇒ 新增按钮整个不渲染」）✓ · 评论列表不分页那条 ✓ ⇒ ⇒ 📌 **两条都纯前端**（未动 AiAdmin 那个仓 · 未加菜单 · 未碰后端契约） |
+| 2026-12-21 | **v2.34 收工**（#472 PR #476 `e581972` · #473 PR #475 `6744f67` ⇒ ⇒ milestone **#54 归档**）⇒ ⇒ **PM 独立验收**：⭐ **#472 没接后端那个坏的 `status/batch`**（PM 侧三处目录 grep **零命中**；system 模块那批是既有代码 · 没碰）✓ · ⭐ **CrudTable 的多选是可选能力**（`rowSelection` 默认 `undefined` ⇒ 不给 `actions.batch` 就**连勾选框都不渲染**；PR #476 的 diff 里**没有 `pages/module_system/**` 任何文件** ⇒ 系统管理模块既有页面**一行未改**）✓ · ⭐ **#473 的备份 ref 铁律未破**（远端只剩 `main` + `archive/ai-legacy-v1.5`；tag `ai-legacy-v1.5` = `52739ba6` + `^{}` = `0ac3ef74` ⇒ 都在）✓ · 批量删除 e2e **7 条全过**（含「发出去的是裸数组」「无 :delete 权限 ⇒ 按钮不渲染」「删完最后一条 ⇒ 回上一页」）✓ ⇒ ⇒ 📌 **两条都不碰后端**（批量改状态仍是那个坏接口 · 修它得去 AiAdmin 那个仓 ⇒ 按人 2026-12-20 的决定**继续挂着**） |
