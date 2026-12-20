@@ -61,6 +61,14 @@ export const MEETING_ORDER_BY = JSON.stringify([
 
 const requestMeetings = toProTableRequest<MeetingOut>(listMeetings);
 
+/**
+ * 列定义 —— **模块作用域**（不在组件里建）。
+ *
+ * ⚠️ react-doctor 的 `prefer-module-scope-static-value`：组件里建的话每次渲染都是
+ *    一个**新数组** ⇒ 看起来每次都变 ⇒ 会破掉 memo 化的子组件。
+ */
+const MEETING_COLUMNS: ProColumns<MeetingOut>[] = meetingColumns();
+
 /** 会议记录列表界面的 props */
 export interface MeetingListViewProps {
   /**
@@ -128,15 +136,13 @@ function MeetingTable({
     detailPerm: MEETING_QUERY_PERMISSION,
   });
 
-  const columns: ProColumns<MeetingOut>[] = [...meetingColumns()];
-
   return (
     <>
       <ProTable<MeetingOut>
         headerTitle="会议记录"
         rowKey="id"
         actionRef={crud.actionRef}
-        columns={[...columns, ...operationColumns]}
+        columns={[...MEETING_COLUMNS, ...operationColumns]}
         request={requestMeetings}
         cardProps={embedded ? false : undefined}
         /*
