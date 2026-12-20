@@ -177,6 +177,35 @@ export function useContentHeight<T extends HTMLElement>(options?: {
     const observer = new ResizeObserver(() => measure());
     observer.observe(scrollParent);
     observer.observe(element);
+    /*
+     * ⚠️⚠️ **还要观察内容区里的那些盒子**（issue #459）
+     *
+     * ## 为什么（**这是实测抓到的真 bug**）
+     *
+     * 「可用高度」是**从内容区的顶边量到视图容器**算出来的 ⇒ 它**依赖视图容器
+     * 上面的布局**（内容区内边距 + 页面头部 + 卡片边框 + 卡片 body 内边距 +
+     * 页签栏高 …）。
+     *
+     * ⚠️ **问题**：上面那些盒子会**在挂载之后才长高**（实测：项目详情页顶部
+     *   的「我的统计」卡区，数据到了以后才长出最终高度 ⇒ Linux 上 **+6px**）
+     *   ⇒ 而**内容区自己的尺寸没变** ⇒ 只观察 `scrollParent` **不会触发**
+     *   ⇒ ⇒ **可用高度被冻结在挂载那一刻算出来的值上**（实测 **570px**）
+     *   ⇒ ⇒ 而正确值是 **564px**（重新量就是它）
+     *   ⇒ ⇒ **内容区比容器高 6px ⇒ 多出一条 6px 的滚动条**
+     *   ⇒ ⇒ 而且**永远不会自己好**（实测：150 个采样点、15 秒，一个点都没回 0）。
+     *
+     * ## 为什么改这里就能修好
+     *
+     * - 观察**内容区的直接子节点**（页面头部 / 外层卡片 / 页脚 …）
+     *   ⇒ 任何一个长高 ⇒ ResizeObserver 触发 ⇒ `measure()` 重算
+     *   ⇒ ⇒ 可用高度回到 **564px** ⇒ 视图容器缩 6px ⇒ **内容区正好装下 ⇒ 溢出 0**；
+     * - ⚠️ **不会死循环**：`available` 只依赖视图容器**上方/下方**的空间，
+     *   **不依赖视图容器自己的高度** ⇒ 重算出来是同一个值 ⇒ React 直接 bail
+     *   ⇒ 不再改 DOM ⇒ 不再触发 ⇒ 收敛。
+     */
+    for (const child of Array.from(scrollParent.children)) {
+      observer.observe(child);
+    }
     return () => observer.disconnect();
   }, [element, measure]);
 
