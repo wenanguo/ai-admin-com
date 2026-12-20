@@ -4003,3 +4003,29 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
   - 要修得**在 AiAdmin 那个仓提 PR**（那是另一个仓 ⇒ 本仓的规矩里属**高风险口径** ⇒ 需主人明确授权）
   - `archive/ai-legacy-v1.5`（备份 ref）**不许动**（与这条无关，但同属「不许擅自动的东西」清单）
 - 📌 **修法（留给将来 whoever 要修时看）**：① 改 `status` → `status_code`（并给 `status_code` 另开一份 schema）② 或把「批量设可用状态」与「批量改业务状态」**拆成两个端点**（前者照抄系统模块的语义，后者才是 PRD-v2 想要的那个）
+
+### 2026-12-21 · **v2.33 + v2.34 收工**（四条全合 · milestone #53 + #54 归档）
+
+- **合了什么**：#470（PR #478 · squash `ea09656`）· #471（PR #480 · squash `6d7b425` · 交接文档补注 PR #481 `dc12cf1`）· #472（PR #476 · squash `e581972`）· #473（PR #475 · squash `6744f67`）⇒ ⇒ **milestone #53（v2.33 协同能力）与 #54（v2.34 批量操作与清理）均已归档**
+- **落了什么**：
+  - **#470 任务评论** ⇒ 新增 `services/api/pm/comment.ts` + `services/api/pm/mentionShape.ts`（`mentions` 形状唯一切换点）+ `components/pm/task/TaskCommentsPanel.tsx`（**独立面板** ⛔ 不动 `TaskDetailDrawer`）+ `CrudTable` 的 `extraActions` 插槽 + `TaskListView` 的「评论」入口 ⇒ ⇒ **通知中心的 `mention` 这一类第一次真的不再是空的**（v2.30 #435 那块拼图缺的最后一环补上了）
+  - **#471 会议记录** ⇒ 新增 `services/api/pm/meeting.ts` + `components/pm/meeting/`（列表 ProTable + 增改弹窗 + 只读详情抽屉）+ `pages/module_pm/project/detail.tsx` 的「会议记录」页签 ⇒ ⇒ **不显示** `audio_url` / `transcript_url` / `ai_summary` / `ai_action_items`（本仓没有上传通道 · AI 线已删）
+  - **#472 四个 PM 列表批量删除** ⇒ `CrudTable` 新增**可选**的 batch 配置（不传就**连勾选框都不渲染**）+ 任务/里程碑/项目/风险四个列表接入多选与「批量删除」+ 共用二次确认文案
+  - **#473 清远端僵尸分支** ⇒ 删掉远端**五条**僵尸分支（`orca/feat396` / `agent/task-list-filter` / `dependabot/github_actions/github-actions-1a71fd9623` / `diag/447-linux-height` / `diag/447-linux-stable`）⇒ ⇒ **零产品代码改动**
+- **查证（三条硬口径 · 逐条读代码 + 真浏览器，不只看「合了没合」）**：
+  1. ⭐ **#470 的 mention 真的能出条目** —— `e2e/pm-task-comments.spec.ts` 的 ⭐ 用例**全过**：发一条 @ 了自己的评论 ⇒ 通知中心**真多一条** `mention` 条目（标签「评论」）⇒ 点它 URL 变成 `/pm/task?task_id=<id>`；且通知 feed 的 mock 是**从评论仓按 `mentions.user_ids` 推导**的（与后端 `notify/service.py:_safe_extract_mentioned_user_ids` 同一套判定）⇒ **不是写死的条目**
+  2. ⭐ **#359 那条「详情抽屉输入框数为 0」的断言一个字没动** —— `git show --stat ea09656 -- frontend/src/components/pm/task/TaskDetailDrawer.test.tsx frontend/src/components/pm/task/TaskDetailDrawer.tsx` ⇒ **空**（PR #478 没碰这两个文件）⇒ 断言仍在 main 上（`TaskDetailDrawer.test.tsx:174`）· 该文件最近一次改动是 `7057b53`（v2.28 #417）⇒ **评论做的是独立面板，不是进抽屉**
+  3. ⭐ **#471 的 `attendees` 与 #470 的 `mentions` 是同一套写法** —— `components/pm/meeting/meetingPayload.ts:78` 调的是**同一个** `toMentionsPayload`（`services/api/pm/mentionShape.ts`）⇒ `attendees: {user_ids:[…]}`；`services/api/pm/meeting.ts:83` 的类型就是 `MentionsPayload` ⇒ **不是数组** ⇒ 不会 422
+  4. ⭐ **#472 没接后端那个坏的 `status/batch`** —— PM 侧三处目录（`services/api/pm` + `components/pm` + `pages/module_pm`）grep **零命中**（`services/api/system/*` 里那批是**系统管理模块的既有代码** · 本仓 PM 侧一行没碰）
+  5. ⭐ **CrudTable 的多选是可选能力** —— `rowSelection` 默认 `undefined` · `actions.batch` 不给 ⇒ `enabled=false` ⇒ **连勾选框都不渲染**；PR #476 的 diff 里**没有 `pages/module_system/**` 任何文件** ⇒ **系统管理模块的既有页面一行未改**
+  6. ⭐ **#473 的备份 ref 铁律未破** —— `git ls-remote --heads origin` ⇒ 只剩 `main`（`dc12cf1`）+ `archive/ai-legacy-v1.5`（`0ac3ef74`）；`git ls-remote --tags origin` ⇒ `ai-legacy-v1.5` = `52739ba6` + `^{}` = `0ac3ef74` ⇒ **tag 与分支都在**
+- **PM 独立验收数据**：
+  - 前端单测：**111 文件 / 957 用例全过**（连跑两轮）· PM 相关 **619 用例连跑 3 轮全过**
+  - Playwright 真浏览器：**264 passed**（全量 · 含新增三条 spec 的 13 条：`pm-task-comments` 2 + `pm-meeting-tab` 4 + `pm-bulk-delete` 7）
+  - static 守卫：`notes-links` **12 项全过** · `directory-structure` **165 项全过** · `node scripts/pm/check-queue.cjs` ⇒ ✅ 全部 issue 满足「已开单」三条件
+  - ⚠️ **一条要记住的坑（与 v2.13 记的是同一个）**：本机 `frontend/node_modules` 是 **12 月 1 日的旧装**（`@ant-design/pro-components` 实装 **3.1.14-7** · 而 lock/`package.json` 要求 `^3.1.15-4` ⇒ 3.1.15-9）⇒ 首跑 e2e 时 **13 条新用例红 + 3 条 #441 的抽屉用例红** ⇒ ⇒ **根因不在代码**：① `dist/` 是旧的（12 月 18 日）⇒ 必须先 `npm run build`（e2e 跑的是**生产构建**）② 依赖也是旧的 ⇒ `npm install @ant-design/pro-components@3.1.15-9 --no-save` 后重跑 ⇒ **264 全过** ⇒ ⇒ **判据**：e2e 红了先查「dist 是不是旧的」与「node_modules 是不是旧的」，再谈代码
+  - ⚠️ **一次未定位到具体用例的偶发红**：全量 vitest 首跑有 **1 条红**（未捕获到是哪条）· 紧接两轮全量 **111 文件 / 957 用例全绿** ⇒ 记为 flaky，**未归因到这四单**（这四单的单测在 PM 相关 619 用例上连跑 3 轮全绿）
+- **📌 仍然成立的边界**：
+  - 本仓（前端）**一律不接** `pm_*/status/batch`（那个后端端点写的是不存在的列）⇒ 要修得**在 AiAdmin 那个仓提 PR**（人 2026-12-20 已拍板「先不修，挂着」）
+  - `archive/ai-legacy-v1.5`（备份 ref）**不许动**（本轮 #473 核过：在）
+  - `docs/pm/log.md` 是**只增不改**的账本（本次只追加了一节）
