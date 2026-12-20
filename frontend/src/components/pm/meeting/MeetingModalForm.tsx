@@ -8,7 +8,7 @@ import {
 } from '@ant-design/pro-components';
 import dayjs from 'dayjs';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { loadAssigneeOptions } from '@/components/pm/columns/assigneeOptions';
 import {
   MODAL_FORM_DATE_PICKER_STYLE,
@@ -78,15 +78,16 @@ const MeetingModalForm: React.FC<MeetingModalFormProps> = ({
    * ⚠️ 下拉的候选来自 `listUsers`（远程搜索）⇒ 选中后 antd 只把 **value（id）**
    *    交给表单 ⇒ 名字得**自己记**（`fieldProps.onChange` 的第二个参数
    *    就是选中的那些选项，带 label）⇒ 否则列表里只能显示 id。
+   *
+   * ⚠️ 用 **ref** 而不是 state：它**只在提交那一刻被读**（不需要触发重渲染）
+   *    ⇒ state 会被 react-doctor 判成「State only used in handlers」。
    */
-  const [attendeeNames, setAttendeeNames] = useState<Record<number, string>>(
-    {},
-  );
+  const attendeeNames = useRef<Record<number, string>>({});
 
   /* 编辑时把记录里的名字灌进来（记录里存的是 `user_names`） */
   useEffect(() => {
     if (!open) return;
-    setAttendeeNames(attendeeNameMap(record?.attendees));
+    attendeeNames.current = attendeeNameMap(record?.attendees);
   }, [open, record?.id, record?.attendees]);
 
   return (
@@ -127,7 +128,7 @@ const MeetingModalForm: React.FC<MeetingModalFormProps> = ({
               ? dayjs(values.meeting_time).format(DATE_TIME_FORMAT)
               : null,
           },
-          { projectId: record?.project_id ?? projectId, attendeeNames },
+          { projectId: record?.project_id ?? projectId, attendeeNames: attendeeNames.current },
         );
         // 成功提示由请求层统一弹(后端信封里的 msg),这里返回 true/false 决定是否关闭弹窗
         return onSubmit(payload);
@@ -176,15 +177,13 @@ const MeetingModalForm: React.FC<MeetingModalFormProps> = ({
               | undefined,
           ) => {
             const options = Array.isArray(option) ? option : option ? [option] : [];
-            setAttendeeNames((prev) => {
-              const next = { ...prev };
-              for (const item of options) {
-                if (typeof item?.value !== 'number') continue;
-                if (item.label) next[item.value] = item.label;
-                else delete next[item.value];
-              }
-              return next;
-            });
+            const next = { ...attendeeNames.current };
+            for (const item of options) {
+              if (typeof item?.value !== 'number') continue;
+              if (item.label) next[item.value] = item.label;
+              else delete next[item.value];
+            }
+            attendeeNames.current = next;
           },
         }}
         request={loadAssigneeOptions}
