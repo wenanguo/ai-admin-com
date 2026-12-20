@@ -263,6 +263,10 @@
 
 - **2026-12-20** · [移动端侧栏抽屉遮罩层：升 pro-components 到 ≥3.1.15-4（issue #441）](v2/2026-12-20-移动端侧栏抽屉遮罩层.md) · issue #441 · PR （本单） —— 手机模式下侧栏抽屉的遮罩层失效 / 侧栏和底层混在一起 ⇒ 根因是 `@ant-design/pro-components` 钉在 3.1.14-7 ⇒ **抬到 `^3.1.15-4`（实装 3.1.15-9）**拿库级修法（`SiderMenu/index.js` 新增 `rootClassName="ant-pro-drawer-sider-root"` + 配套 CSS `position: fixed`）⇒ 新增 `frontend/e2e/mobile-drawer-mask.spec.ts`（窄屏 390×844：抽屉 fixed / 遮罩层铺满且不透明 / 侧栏不透明且盖在遮罩层之上 / 底层滚动时不跟着跑 / lock 里每个实例逐字节核）⇒ ⭐ 记下**为什么不能抄上游那两条 CSS**：3.1.14-7 的 DOM 上**没有** `ant-pro-drawer-sider-root` ⇒ 抄了**选不中任何元素**。
 
+### v2.32 · 测试可靠性
+
+- **2026-12-20** · [uuid 随机红：单测定位不再依赖 DOM id（issue #453）](v2/2026-12-20-uuid随机红-测试不依赖DOM-id.md) · issue #453 · PR （本单） —— pro-components 3.1.15-9 把 `nanoid()`（= `crypto.randomUUID()`）当作 antd `<Form name>` ⇒ antd 拼出的字段 DOM id 变成 `<uuid>_xxx` ⇒ **凡是「按 id 拼 CSS」的定位都绑在了一个每次渲染都变的 uuid 上** ⇒ 把 `page.elementLocator(元素)` / `userEvent.fill(元素, …)` 全换成**按 label / role 的 locator**（`internal:label=` / `internal:role=`）⇒ **功能代码零改动** · ⭐ 记下**实测修正**：lock 里的 vitest 5.0.5 对「首字符是数字」的 id 会退到 `[id="…"]` 并转义 ⇒ **不会**抛 `is not a valid selector` ⇒ 40 次并跑里抓到的**真·随机红**是 `TaskModalForm` 的**三列布局断言**（`ProFormSelect` 等字典回来才渲染 ⇒ 三个下拉顺序不固定 ⇒ 量位置时布局还没定）⇒ 加 `waitForThreeSelects()` 钉死。
+
 ### v6.1.0 · L1 清理与修 bug
 
 - **2026-11-16** · [项目目录结构清理](v6/2026-11-16-dir-cleanup.md) · issue #55 · PR #62 —— 把仓库整理成「一处一个真相」—— 指引只留一份、上游 Ant Design Pro 遗留全部归档、现状文档与实际目录一致。

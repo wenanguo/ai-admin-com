@@ -15,7 +15,7 @@
  *    弹窗关没关），jsdom 没有布局引擎 ⇒ 本仓的 vitest 跑的是 browser mode。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { useState } from 'react';
 import { waitForSubmitButtonReady } from '@root/tests/modal-submit';
@@ -113,9 +113,20 @@ async function openStatusDropdown(): Promise<void> {
     expect(el, '「目标状态」里要有下拉输入框').toBeTruthy();
     return el as HTMLInputElement;
   }, { timeout: 10_000 });
+  // ⚠️ **按 role 定位，不碰 DOM id**（issue #453）：
+  //    #441 把 pro-components 升到 3.1.15-9 ⇒ 它拿 `nanoid()`（= crypto.randomUUID()）
+  //    当作 antd `<Form name>` ⇒ antd 用它拼字段 id（`<uuid>_status_code`）
+  //    ⇒ DOM id 每次渲染都不同 ⇒ 任何「按 id 拼 CSS」的定位都绑在 uuid 上。
+  //    ⇒ 这里用 `page.getByRole('combobox')`（= `internal:role=combobox`）⇒ 与 uuid 无关。
+  const combo = page.getByRole('combobox');
+  // 当场断言 role 命中的**就是**「目标状态」那个下拉输入框（定位歪了立刻炸）
+  expect(
+    combo.element(),
+    '弹窗里唯一的 combobox 就是「目标状态」的下拉输入框',
+  ).toBe(input);
   // ⚠️ 用 Playwright 的 click（antd v6 的下拉靠 pointer 事件打开，
   //    DOM 层的 `.click()` 打开不了）
-  await page.elementLocator(input).click({ timeout: 20_000 });
+  await combo.click({ timeout: 20_000 });
 
   await vi.waitFor(
     () => {
@@ -136,9 +147,13 @@ async function pickStatus(text: string): Promise<void> {
   await vi.waitFor(() => {
     expect(dropdownOption(text), `下拉里要有「${text}」`).toBeTruthy();
   });
-  await page
-    .elementLocator(dropdownOption(text) as HTMLElement)
-    .click({ timeout: 20_000 });
+  // ⚠️ **DOM 层的 click，不碰 DOM id**（issue #453）：
+  //    antd 的候选项（`.ant-select-item-option`）的 id 也带 uuid 前缀
+  //    ⇒ 之前的 `page.elementLocator(候选项)` 是「按 id 拼 CSS」的定位 ⇒ 删掉。
+  //    这里打的是**上面当场断言过的那一个可见候选** ⇒ 与 DOM id 无关。
+  const option = dropdownOption(text) as HTMLElement;
+  expect(option, `下拉里要有「${text}」这个候选`).toBeTruthy();
+  option.click();
   await vi.waitFor(() => {
     expect(
       document.querySelector(
@@ -300,7 +315,13 @@ describe('项目状态推进弹窗（issue #436）', () => {
       const textarea = formItem('变更原因')?.querySelector<HTMLTextAreaElement>(
         'textarea',
       );
-      await userEvent.fill(textarea as HTMLTextAreaElement, '客户催交付');
+      expect(textarea, '「变更原因」里要有文本域').toBeTruthy();
+      // ⚠️ **按 label 定位，不碰 DOM id**（issue #453）：
+      //    文本域的 id 是 `<uuid>_reason` ⇒ 之前的 `userEvent.fill(元素, …)`
+      //    内部会走 `elementLocator`（按 id 拼 CSS）⇒ 删掉。
+      //    `page.getByLabelText('变更原因')` 解析成 `internal:label=` ⇒ 与 uuid 无关，
+      //    命中的**就是**文本域本身（label 引擎走 `element.labels` 关联）。
+      await page.getByLabelText('变更原因').fill('客户催交付');
 
       await waitForSubmitButtonReady();
       await page.getByRole('button', { name: /确\s*[定认]/ }).click({
