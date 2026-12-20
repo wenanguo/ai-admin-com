@@ -1,6 +1,6 @@
 # 交接笔记总索引（`docs/notes/`）
 
-> 107 篇交接笔记按 **milestone 的「代」** 分在 5 个子目录里（`v0/` `v1/` `v2/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
+> 108 篇交接笔记按 **milestone 的「代」** 分在 5 个子目录里（`v0/` `v1/` `v2/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
 > ⚠️ **note 的正文一字未改**（只搬了家 + 改了链接）⇒ 摘要、决策记录、坑，都以 note 原文为准。
 
 ## 目录结构
@@ -9,7 +9,7 @@
 | ---- | ---- | ---- |
 | [`v0/`](v0/) | 23 | v0.9 |
 | [`v1/`](v1/) | 26 | v1.0 / v1.1 / v1.2 / v1.3 / v1.4 |
-| [`v2/`](v2/) | 52 | v2.0 – v2.32（33 个） |
+| [`v2/`](v2/) | 53 | v2.0 – v2.34（34 个） |
 | [`v6/`](v6/) | 3 | v6.1 |
 | [`_未归档/`](_未归档/) | 3 | 取不到 milestone 的（见下） |
 
@@ -286,3 +286,7 @@
 
 > ⚠️ **新 note 放哪**：先看它属于哪个 milestone 的**代** ⇒ 放 `docs/notes/<代>/<日期>-<主题>.md`；归属还没定 ⇒ 先放 `_未归档/`。
 > ⇒ 放完**补一行到本索引**（守卫 `scripts/e2e/notes-links.static.cjs` 会盯着「索引与实际文件一一对应」）。
+
+### v2.34 · 列表批量操作与仓库清理
+
+- **2026-12-20** · [清远端三个僵尸分支（issue #473）](v2/2026-12-20-清远端僵尸分支.md) · issue #473 · PR （本单） —— 纯仓库清理（**零代码改动**）⇒ 逐个核对后删掉 `agent/task-list-filter`（6 个未合 commit = 任务列表搜索/筛选的**早期版本**，已被 main 上的 `useTaskFilters` + `TaskFilterPopover` + `TaskToolbar` + `filterTasks` 取代，v2.28 #418 又把它提升为三视图共享 + 落 URL）与 `dependabot/github_actions/github-actions-1a71fd9623`（1 个 commit = CI 依赖 bump，未进 main，dependabot 会再提）⇒ `orca/feat396` 动手前远端已无此 ref（#396 已合 · PR #405）⇒ 只核对记录 ⇒ ⭐ **`archive/ai-legacy-v1.5` 与 tag `ai-legacy-v1.5` 没动**（备份 ref 铁律：那是那套 schema 的唯一完整副本）⇒ main 删前删后逐字相同（`20ba892`）⇒ 范围外发现：远端还剩 `diag/447-linux-height` / `diag/447-linux-stable` 两条诊断分支（属 #447/#459 的证据，清不清由 PM 定）。
