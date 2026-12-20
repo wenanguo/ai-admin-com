@@ -3910,3 +3910,28 @@ name: curFormKey.current,        // ← 进了 antd Form 的 name
   | ⛔ 没抄 CSS 兜底 | `global.less` / `global.style.ts` 里无 `ant-pro-drawer-sider-root` ⇒ 走的是**库级修法** | ✅ |
 - 📌 **一条源码级硬证据**（PM 解包比对得出）：**3.1.15-9 给 Drawer 加了 `rootClassName: ant-pro-drawer-sider-root`，3.1.14-7 完全没有** ⇒ ⇒ **旧版的 DOM 上根本没有那个 class** ⇒ ⇒ 上游那两条 CSS PR（#11837 / #11842）**即使抄进来也选不中任何元素** ⇒ ⇒ **升依赖是唯一能让那条规则生效的途径**（库级修法 = 加 class + 加规则，两件事配套）。
 - 📌 **收工 automation 已更新**：监控清单从 #441/#447/#453 改成 **#441/#447/#459/#462**（#453 已合并不再列入但收工数据要写进去）⇒ 否则 #447 一合它就会**提前归档 milestone #52**（而 #459 / #462 还在途）。
+
+### 2026-12-20 · **v2.32 收工**（测试可靠性线 #447 #453 #459 #462 全合 · milestone #52 归档）
+
+- **落了什么**：四条全合 ⇒ ⇒ **milestone #52 已归档** ⇒ ⇒ 这条线整线收尾
+  | issue | 内容 | 实现 PR | squash 提交号 |
+  | ----- | ---- | ------- | ------------- |
+  | #447 | 项目详情页页签的 e2e 高度断言在 CI 上不稳定 | PR #458 | `143b303` |
+  | #459 | 项目详情页内容区溢出量时 0 时 6px（真实布局缺陷） | PR #465 | `804d412` |
+  | #462 | NotifyBell 单测「全部已读」随机红 | PR #467 | `e67432f` |
+  | #453 | uuid 随机红（测试不再依赖 DOM id） | PR #456 | `12180a9` |
+  ⇒ ⇒ 合并顺序与 PM 拍板一致：**#459 先合（`804d412`）、#447 后合（`143b303`）** —— #447 的 e2e 在 #459 修好之前**在 Linux CI 上是「已知红」的**（它把那个 6px 显影出来）⇒ ⇒ 两条一起合进 main 后，main 上那两条既有断言**自然变绿**
+- **查证**（PM 独立核对，**不只看「合了没合」**）：
+  | 验收标准 | 核法 | 结论 |
+  | -------- | ---- | ---- |
+  | ⭐ **#447 阈值一行未动** | `git show 143b303`：`toBeLessThanOrEqual(1)` → `toBeLessThanOrEqual(CONTENT_OVERFLOW_THRESHOLD_PX)`，而该常量 `= 1` ⇒ **判定口径与断言口径都还是 1**；`toBe(0)` → `toBe(0)` ⇒ **值一行未动** | ✅ |
+  | ⭐ **#447 / #459 既有 e2e 未删** | 四个 PR 的 diff 里**唯一的 `^-.*test(` 行是 prettier 换行重排**（`test('独立页：留白没变…', async ({ page }) => {`）⇒ **没有一条用例被删** | ✅ |
+  | ⭐ **#459 改的是布局计算、不是阈值** | `useContentHeight.ts` 只加了「**观察 `scrollParent` 的直接子节点**」⇒ 内容区上方那些**挂载后才长高**的盒子也会触发 `ResizeObserver` ⇒ 可用高度不再**冻结在挂载那一刻**（实测 570px → 正确的 564px）⇒ 溢出 0 ⇒ **不是「放宽阈值」糊过去** | ✅ |
+  | ⭐ **#453 / #462 不再依赖 DOM id** | 全仓扫 `frontend/src/**/*.test.tsx`：`elementLocator(` **零处真实调用**（只余注释说明）、按 id 拼的 `querySelector` **零处** ⇒ 4 个受影响文件（`ProjectTransitionModal` / `TaskModalForm` / `MembersTab` / `user/ModalForm`）全部改按 label / role 定位 ⇒ ⇒ **没有 mock / 固定 uuid** | ✅ |
+  | ⭐ **#462 等的是「未读数徽标已更新」** | `NotifyBell.test.tsx`：`await expect.poll(() => badgeCount()?.textContent ?? null).toBe('2')` **先等徽标变成 2**，再点「全部已读」，并额外等 `notify-read-all` **变为 enabled** ⇒ **不再等「条目文字可见」** ⇒ 正是 PM 开单时判的那个根因 | ✅ |
+  | ⭐ **#441 库级修法仍在位**（承上轮，本轮复核） | lock 里**只有 1 个实例** `3.1.15-9`（≥ `3.1.15-4`）⇒ 从 lock 的 `resolved` 地址取 tarball 实查：sha512 与 lock 的 `integrity` **逐字节一致** ⇒ `es/layout/components/SiderMenu/style/index.js` 里那条 `drawer-sider-root … position: 'fixed'` **在** | ✅ |
+  | ⭐ **main 上 CI 绿** | main HEAD `3caf0b6`：**CI / e2e CI / coverage CI / 前端抗 flaky（连跑 10 轮）** 全部 **success** ⇒ 那两条时绿时红的既有断言（`project-detail-tab-gap` / `task-tab-layout`）**在 CI 上已经稳定变绿** | ✅ |
+- ⚠️ **顺手修了两处文档损坏**（本轮收工时查出来的，**上一轮 v2.31 收工 PR #464 留下的**）：
+  ① **roadmap.md 被整份重复粘贴了一遍** —— PR #464 的 diff 是 `1445 insertions+`，把**整份 roadmap 又贴了一次**（文件里出现**两份完整文档**，且第一份在 v2.31 验收表的第二行中间被**截断**）⇒ ⇒ 本 PR 已按 `3be6e22`（损坏提交的父提交）为基线**重建**，只保留一份，并补回 v2.31 的收工小节与变更记录行
+  ② **v2.32 段里 #459 的说明块也被重复粘贴**（第二份还**丢了行内代码** ⇒ 出现「采样 」「run 」「```」这种空壳）⇒ ⇒ 已删掉第二份，保留完整的那份
+  ⇒ ⇒ 📌 **教训**：收工回写改 roadmap 这种长文档时，**要按「基线重建 + 精确替换」来做**，不要整段粘贴 ⇒ 否则下一次收工会再坏一次
