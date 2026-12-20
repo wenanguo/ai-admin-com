@@ -3862,3 +3862,38 @@ name: curFormKey.current,        // ← 进了 antd Form 的 name
 #### ⚠️ 一条产品现状（不是任何单引入的）
 
 **当前 main 上那两条断言在 CI 上就是时绿时红的**（已合并的 #455 / #457 / #436 都撞上过）⇒ ⇒ **#459 才是真正止血的那一条**。
+
+### 2026-12-20 · **v2.32 再追加一条**（#462 · NotifyBell「全部已读」随机红 —— 正在卡合并）
+
+- **起因**：PM 合自己的纯文档 PR 时被 `build`（main 的 required check）挡住 ⇒ ⇒ 查日志查出**同 SHA `adadaad4` 的 push 事件红、pull_request 事件绿** ⇒ ⇒ **又一个 flaky**
+- milestone **#52** `v2.32 · 测试可靠性`
+
+| # | 需求 | 规模 | 风险 | 状态 |
+| -- | ---- | ---- | ---- | ---- |
+| **#462** | **NotifyBell 单测「全部已读」随机红**（未读数未更新时按钮 `disabled` · 点不生效 · **正在卡合并**） | 小 | 低 | 🟢 **ready** |
+
+#### ⭐ 根因（PM 已定位到源码级）
+
+```tsx
+// frontend/src/components/notify/NotifyPanel.tsx:54-63
+<Button disabled={unreadCount === 0} onClick={onReadAll} data-testid="notify-read-all">
+```
+
+⇒ **未读数还是 0 时按钮是 `disabled` 的 ⇒ 点它 `onClick` 不触发 ⇒ `readAllNotify` 永不被调用 ⇒ 断言拿到 0**
+⇒ 而失败用例的前置只等「**条目文字可见**」⇒ ⇒ **「条目可见」≠「`unreadCount` 已更新」** ⇒ ⇒ 中间有**竞态窗口** ⇒ push 事件负载不同 ⇒ 更容易撞上 ⇒ ⇒ **「push 红 / PR 绿」**
+⇒ **同文件里已有正确写法可抄**：另一个用例（「显示后端给的未读数」）用的是 `expect.poll(() => badgeCount()?.textContent ?? null).toBe('2')` ⇒ ⇒ 等未读数徽标变成 2 再点
+
+⚠️ **`expect.element` 其实会轮询重试**（内部走 `n.poll`）⇒ ⇒ 问题**不在**「它不重试」⇒ ⇒ 而在**等错了状态** ⇒ ⇒ 修法不是换断言 API，是**等对的状态**。
+
+#### ⚠️ 为什么这条优先级高
+
+- **`build` 是 main 的 required checks 之一**（`body-check` `tsc` `lint` `e2e` `build`）⇒ ⇒ **它飘红时任何 PR 都合不进去** ⇒ ⇒ PM 自己的一个纯文档 PR 就被它挡过一轮（rerun 后绿、重新开 PR 才合上）
+- 它是 **#435（通知中心 · PR #439）带来的**（`NotifyBell.test.tsx` 是那个单新增的）⇒ ⇒ **不是任何在途单引入的**
+
+#### 📌 与 #453 的区别（别混）
+
+| | #453 | #462 |
+| - | ----- | ----- |
+| 性质 | **定位**依赖 DOM id（`elementLocator` 把 id 拼进 CSS） | **等错了状态**（按钮 disabled） |
+| 修法 | 改成按 role/语义定位 | 改成等未读数徽标更新后再点 |
+| 共同方向 | **断言要等对的东西** | 同 |
