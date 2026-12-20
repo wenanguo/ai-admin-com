@@ -18,6 +18,7 @@ import ProjectTransitionModal, {
 } from '@/components/pm/project/ProjectTransitionModal';
 import { renderJsonTags } from '@/components/pm/JsonTags';
 import { MilestoneListView } from '@/components/pm/milestone/MilestoneListView';
+import { MeetingListView } from '@/components/pm/meeting/MeetingListView';
 import { RiskListView } from '@/components/pm/risk/RiskListView';
 import { TaskWorkspace } from '@/components/pm/task/TaskWorkspace';
 import { getProjectDetail, type ProjectOut } from '@/services/api/pm/project';
@@ -100,7 +101,7 @@ function dateRange(start?: string | null, end?: string | null): string {
 /**
  * 项目详情页 —— 路由 /pm/project/:id(菜单里没有这一项,从列表页进)。
  *
- * 五个 tab:概览/里程碑/任务/风险/成员(评论 tab v1 不做)。
+ * 六个 tab:概览/里程碑/任务/风险/会议记录/成员(评论 tab v1 不做)。
  * antd Tabs 默认懒挂载:面板首次激活才渲染 ⇒ 各 tab 的数据在首次
  * 打开时才拉,进页面只发 detail 一个业务请求;切走的面板保持挂载,
  * 切回不重拉
@@ -270,6 +271,20 @@ const ProjectDetail: React.FC = () => {
             key: 'risks',
             label: '风险',
             children: <RiskListView projectId={projectId} embedded />,
+          },
+          {
+            /*
+              **「会议记录」页签**（issue #471）——
+
+              会议记录**天然有 `project_id`** ⇒ 挂在项目详情页是最自然的落点
+              ⇒ ⇒ 不用后端加菜单 ⇒ 纯前端。
+
+              ⚠️ 权限门控在 `MeetingListView` 里做（没有 `…:query` 权限
+                ⇒ 页签里是**空态提示**，不是白屏）。
+            */
+            key: 'meetings',
+            label: '会议记录',
+            children: <MeetingListView projectId={projectId} embedded />,
           },
           {
             key: 'members',
