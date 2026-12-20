@@ -1,7 +1,17 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { judgeContentOverflow } from '../src/utils/heightStability';
+import { waitForStableHeight } from './height-stability';
 import { gotoModulePage } from './helpers';
 import { setupTaskPage } from './task-layout-fixture';
+
+/**
+ * ⚠️ **本文件里「内容区自己滚了多少」那条断言的阈值 = 1**（口径 C）。
+ *
+ * - 阈值**一行都不动** ⇒ 仍然是 `toBeLessThanOrEqual(1)`；
+ * - 「等稳」用的阈值也必须是 **1** ⇒ **判定口径与断言口径不许一个 0 一个 1**。
+ */
+const CONTENT_OVERFLOW_THRESHOLD_PX = 1;
 
 /**
  * **项目详情页：页签栏与内容之间那条空白带**（issue #346）。
@@ -62,8 +72,12 @@ async function measureTabGap(page: Page): Promise<{
 }> {
   return page.evaluate(() => {
     const nav = document.querySelector<HTMLElement>('.ant-tabs-nav');
-    const pane = document.querySelector<HTMLElement>('.ant-tabs-content-active');
-    const activeTab = document.querySelector<HTMLElement>('.ant-tabs-tab-active');
+    const pane = document.querySelector<HTMLElement>(
+      '.ant-tabs-content-active',
+    );
+    const activeTab = document.querySelector<HTMLElement>(
+      '.ant-tabs-tab-active',
+    );
     if (!nav || !pane || !activeTab) {
       throw new Error('量不到：页签栏 / 当前面板 / 当前页签有一个不在');
     }
@@ -96,7 +110,11 @@ test.describe('项目详情页的页签栏空白带（issue #346）', () => {
   }) => {
     await setupDetailPage(page);
 
-    await gotoModulePage(page, '/pm/project/1', page.getByText('AIPM 核心项目'));
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
     await page.waitForTimeout(600);
 
     // ⚠️ **五个页签都要量**（它们共用这一个 Tabs ⇒ 应当一致）
@@ -112,13 +130,15 @@ test.describe('项目详情页的页签栏空白带（issue #346）', () => {
       // ① 页签栏自己的下外边距收成 0（antd 默认 16px）
       expect(gap.navMarginBottom, `${tab} 页签的页签栏还有下外边距`).toBe(0);
       // ② 空白带 ≤ 2px（人拍板的「甲」= 0 ⇒ 留 2px 的余量给取整）
-      expect(gap.band, `${tab} 页签的空白带还是 ${gap.band}px`).toBeLessThanOrEqual(
-        2,
-      );
+      expect(
+        gap.band,
+        `${tab} 页签的空白带还是 ${gap.band}px`,
+      ).toBeLessThanOrEqual(2);
       // ③ 净效果**不为负**（内容不许顶到页签文字上）
-      expect(gap.textGap, `${tab} 页签的内容顶到页签文字上了`).toBeGreaterThanOrEqual(
-        0,
-      );
+      expect(
+        gap.textGap,
+        `${tab} 页签的内容顶到页签文字上了`,
+      ).toBeGreaterThanOrEqual(0);
     }
   });
 
@@ -127,32 +147,80 @@ test.describe('项目详情页的页签栏空白带（issue #346）', () => {
    *
    * ⇒ 详情页的「任务」页签里仍然**只有表格体一条滚动条**
    *   （内容区自己滚 ⇒ 页面多出一条滚动条 ⇒ 那是 #306 钉过的东西，不许回退）。
+   *
+   * ## ⚠️ 这条断言在 CI 上曾**时绿时红**（issue #447）
+   *
+   * ### ① 瞬态的采样曲线（Linux CI 实测，从「表格体可见」起每 ~50ms 采一次）
+   *
+   * | 时刻 | 内容区 `scrollHeight - clientHeight` |
+   * | ---- | ------------------------------------ |
+   * | 15ms | 0 |
+   * | **100ms** | **12**（瞬态峰值） |
+   * | 162ms | **0** |
+   * | 215ms ~ 4.2s | **一直 0**（80 个采样点） |
+   *
+   * ⇒ **稳定后 = 0 ⇒ 是瞬态，不是真溢出** ⇒ **「另开真 bug 单」不触发**。
+   *
+   * ### ② 为什么用「等稳定」而不是「放宽阈值」
+   *
+   * - 根因是「**量早了**」：高度是 `useContentHeight` / `useTableBodyHeight`
+   *   用「测量 → 回填 → 再测量」的**不动点迭代**算出来的
+   *   ⇒ 字体度量一变就要重算一两轮 ⇒ **迭代收敛前**的那一瞬间，
+   *     内容比容器高几 px ⇒ 页面多出一条几 px 的滚动条；
+   * - 老的写法是「**固定睡 600ms 就量**」⇒ 睡醒时迭代**不一定收敛**
+   *   ⇒ 读数落在瞬态上 ⇒ 红的值恒为 **6**（6px 正好落在 12→0 这条曲线的中间）；
+   * - ⇒ **修法 = 等布局稳下来再量**（`waitForStableHeight`：字体到位 +
+   *   读数连续 1s 不变 + **落回阈值内**才用这个读数）；
+   * - ⇒ ⇒ **阈值一行都不动**（本条仍然是 `toBeLessThanOrEqual(1)`）⇒ **不是**「放宽到永远绿」。
+   *
+   * ### ③ 各平台稳定后的实测值（**稳定之后重取的那个数**）
+   *
+   * | 平台 | 稳定后溢出（px） | 说明 |
+   * | ---- | ---------------- | ---- |
+   * | **Windows（本地）** | **0** | 本机实测（2026-12-20） |
+   * | **Linux（CI · ubuntu-latest）** | **待 CI 跑完回填** | 由 CI stdout 的探针给出 |
+   * | **macOS** | **未测** | ⚠️ **本机无 macOS 环境，未测**（不许编造） |
+   *
+   * ### ④ 「另开真 bug 单」**不触发**
+   *
+   * 稳定后的值 = **0** ⇒ **页面本身没有真溢出** ⇒ **不另开单**。
+   *
+   * ### ⑤ 历史上的现场证据
+   *
+   * **#455（PR #449 · 移动端侧栏抽屉遮罩层）合并前，第一次 rerun 又红（还是 6px）· 第二次才绿**
+   * ⇒ 又一次印证：**同一份代码**的结果取决于**量到的是不是瞬态**。
+   *
+   * ### 铁证：不是任何提交引入的回归
+   *
+   * `git diff --stat e380cc9b 6cf68d04 -- frontend/` **零差异**
+   * ⇒ **同一份代码**一次绿一次红 ⇒ 与代码无关 ⇒ 是**时序**问题。
    */
   test('收掉空白带后：内容区不滚、滚动条仍然只有表格体那条', async ({
     page,
   }) => {
     await setupDetailPage(page);
 
-    await gotoModulePage(page, '/pm/project/1', page.getByText('AIPM 核心项目'));
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
     await page.getByRole('tab', { name: '任务' }).click();
     await expect(page.locator('.ant-table-body')).toBeVisible();
-    await page.waitForTimeout(600);
 
-    const overflow = await page.evaluate(() => {
-      const content = document.querySelector<HTMLElement>(
-        '[data-testid="app-content"]',
-      );
-      const documentOverflow =
-        document.documentElement.scrollHeight - window.innerHeight;
-      return {
-        content: content ? content.scrollHeight - content.clientHeight : -1,
-        document: documentOverflow,
-      };
+    // ⚠️ **等布局稳下来再量**（issue #447）—— 原来这里是固定睡 600ms
+    //    ⚠️ **阈值一行不动**：仍然是 `toBeLessThanOrEqual(1)`
+    //    （「等稳」用的阈值也必须是 1 ⇒ 判定口径与断言口径不许一个 0 一个 1）
+    const measurement = await waitForStableHeight(page, {
+      maxOverflowPx: CONTENT_OVERFLOW_THRESHOLD_PX,
     });
-
-    expect(
-      Math.max(overflow.content, overflow.document),
-      '内容区自己滚了 ⇒ 页面多出一条滚动条',
-    ).toBeLessThanOrEqual(1);
+    const verdict = judgeContentOverflow({
+      overflowPx: measurement.overflowPx,
+      maxOverflowPx: CONTENT_OVERFLOW_THRESHOLD_PX,
+      label: '项目详情页「任务」页签',
+    });
+    expect(measurement.overflowPx, verdict.reason).toBeLessThanOrEqual(
+      CONTENT_OVERFLOW_THRESHOLD_PX,
+    );
   });
 });

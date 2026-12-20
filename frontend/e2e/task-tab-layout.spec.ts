@@ -1,7 +1,23 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import {
+  type ContentOverflowJudgement,
+  judgeContentOverflow,
+} from '../src/utils/heightStability';
+import {
+  type ContentOverflowMeasurement,
+  waitForStableHeight,
+} from './height-stability';
 import { gotoModulePage } from './helpers';
 import { setupTaskPage } from './task-layout-fixture';
+
+/**
+ * ⚠️ **本文件里「内容区自己滚了多少」那条断言的阈值 = 0**（口径 C）。
+ *
+ * - 阈值**一行都不动** ⇒ 仍然是 `toBe(0)`；
+ * - 「等稳」用的阈值也必须是 **0** ⇒ **判定口径与断言口径不许一个 0 一个 1**。
+ */
+const CONTENT_OVERFLOW_THRESHOLD_PX = 0;
 
 /**
  * **任务页的布局守卫**（issue #306）—— 「只有一个滚动容器」+「白底包含关系」。
@@ -62,22 +78,79 @@ async function scrollingContainers(page: Page): Promise<string[]> {
   });
 }
 
-/** 页面/内容区**自己滚了多少**（0 = 不滚 ⇒ 没有第二条滚动条）。 */
-async function pageOverflow(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const content = document.querySelector('[data-testid="app-content"]');
-    const contentOverflow = content
-      ? content.scrollHeight - content.clientHeight
-      : 0;
-    const documentOverflow =
-      document.documentElement.scrollHeight - window.innerHeight;
-    return Math.max(contentOverflow, documentOverflow);
+/**
+ * 页面/内容区**自己滚了多少** ⇒ 判定「有没有多出一条滚动条」。
+ *
+ * ## ⚠️ 这条判定在 CI 上曾**时绿时红**（issue #447）
+ *
+ * ### ① 瞬态的采样曲线（Linux CI 实测，从「表格体可见」起每 ~50ms 采一次）
+ *
+ * | 时刻 | 内容区 `scrollHeight - clientHeight` |
+ * | ---- | ------------------------------------ |
+ * | 15ms | 0 |
+ * | **100ms** | **12**（瞬态峰值） |
+ * | 162ms | **0** |
+ * | 215ms ~ 4.2s | **一直 0**（80 个采样点） |
+ *
+ * ⇒ **稳定后 = 0 ⇒ 是瞬态，不是真溢出** ⇒ **「另开真 bug 单」不触发**。
+ *
+ * ### ② 为什么用「等稳定」而不是「放宽阈值」
+ *
+ * - 根因是「**量早了**」：高度是 `useContentHeight` / `useTableBodyHeight`
+ *   用「测量 → 回填 → 再测量」的**不动点迭代**算出来的
+ *   ⇒ 字体度量一变就要重算一两轮 ⇒ **迭代收敛前**的那一瞬间，
+ *     内容比容器高几 px ⇒ 页面多出一条几 px 的滚动条；
+ * - 老的写法是「**固定睡 600ms 就量**」⇒ 睡醒时迭代**不一定收敛**
+ *   ⇒ 读数落在瞬态上 ⇒ 红的值恒为 **6**（6px 正好落在 12→0 这条曲线的中间）；
+ * - ⇒ **修法 = 等布局稳下来再量**（`waitForStableHeight`：字体到位 +
+ *   读数连续 1s 不变 + **落回阈值内**才用这个读数）；
+ * - ⇒ ⇒ **阈值一行都不动**（本文件仍然是 `toBe(0)`）⇒ **不是**「放宽到永远绿」。
+ *
+ * ### ③ 各平台稳定后的实测值（**稳定之后重取的那个数**）
+ *
+ * | 平台 | 稳定后溢出（px） | 说明 |
+ * | ---- | ---------------- | ---- |
+ * | **Windows（本地）** | **0** | 本机实测（2026-12-20） |
+ * | **Linux（CI · ubuntu-latest）** | **待 CI 跑完回填** | 由 CI stdout 的探针给出 |
+ * | **macOS** | **未测** | ⚠️ **本机无 macOS 环境，未测**（不许编造） |
+ *
+ * ### ④ 「另开真 bug 单」**不触发**
+ *
+ * 稳定后的值 = **0** ⇒ **页面本身没有真溢出** ⇒ **不另开单**。
+ *
+ * ### ⑤ 历史上的现场证据
+ *
+ * **#455（PR #449 · 移动端侧栏抽屉遮罩层）合并前，第一次 rerun 又红（还是 6px）· 第二次才绿**
+ * ⇒ 又一次印证：**同一份代码**的结果取决于**量到的是不是瞬态**。
+ *
+ * ### 铁证：不是任何提交引入的回归
+ *
+ * `git diff --stat e380cc9b 6cf68d04 -- frontend/` **零差异**
+ * ⇒ **同一份代码**一次绿一次红 ⇒ 与代码无关 ⇒ 是**时序**问题。
+ */
+async function pageOverflow(page: Page): Promise<ContentOverflowJudgement> {
+  const measurement = await waitForStableHeight(page, {
+    maxOverflowPx: CONTENT_OVERFLOW_THRESHOLD_PX,
+  });
+  return judgeContentOverflow({
+    overflowPx: measurement.overflowPx,
+    maxOverflowPx: CONTENT_OVERFLOW_THRESHOLD_PX,
+    label: '任务页',
   });
 }
 
-/** 等布局稳定下来（高度是量出来的 ⇒ 要等它量完）。 */
-async function waitForStableLayout(page: Page): Promise<void> {
-  await page.waitForTimeout(600);
+/**
+ * 等布局稳定下来（高度是量出来的 ⇒ 要等它量完）。
+ *
+ * ⚠️ **issue #447**：原来是「固定睡 600ms」⇒ 睡醒时**不动点迭代不一定收敛**
+ *   ⇒ 正好踩在瞬态上 ⇒ 现在改成「**等到稳**」。
+ */
+async function waitForStableLayout(
+  page: Page,
+): Promise<ContentOverflowMeasurement> {
+  return waitForStableHeight(page, {
+    maxOverflowPx: CONTENT_OVERFLOW_THRESHOLD_PX,
+  });
 }
 
 /** 项目详情页外层那张白底（`Card`）—— 用 `:has(.ant-tabs)` 认准它。 */
@@ -145,13 +218,19 @@ test.describe('任务页的布局（issue #306）', () => {
   }) => {
     await setupTaskPage(page);
 
-    await gotoModulePage(page, '/pm/project/1', page.getByText('AIPM 核心项目'));
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
     await page.getByRole('tab', { name: '任务' }).click();
     await expect(page.locator('.ant-table-body')).toBeVisible();
     await waitForStableLayout(page);
 
     // ① 页面/内容区**自己不滚**（改之前这里多出 25px ⇒ 第二条滚动条）
-    expect(await pageOverflow(page)).toBe(0);
+    //    ⚠️ **阈值一行不动**：仍然是 `toBe(0)`（issue #447：等稳，不是放宽）
+    const overflow = await pageOverflow(page);
+    expect(overflow.overflowPx, overflow.reason).toBe(0);
 
     // ② 整页**只有一条**滚动条 ⇒ 而且必须是**表格体**那条
     const scrollers = await scrollingContainers(page);
@@ -198,7 +277,9 @@ test.describe('任务页的布局（issue #306）', () => {
     await waitForStableLayout(page);
 
     // ① 页面/内容区**自己不滚**
-    expect(await pageOverflow(page)).toBe(0);
+    //    ⚠️ **阈值一行不动**：仍然是 `toBe(0)`（issue #447：等稳，不是放宽）
+    const overflow = await pageOverflow(page);
+    expect(overflow.overflowPx, overflow.reason).toBe(0);
 
     // ② 会滚的元素**最多一个**，而且只能是表格体
     //    （独立页没有外层 `Card` ⇒ 白底不会错位）
@@ -223,7 +304,11 @@ test.describe('任务页的布局（issue #306）', () => {
   }) => {
     await setupTaskPage(page);
 
-    await gotoModulePage(page, '/pm/project/1', page.getByText('AIPM 核心项目'));
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
     await page.getByRole('tab', { name: '任务' }).click();
 
     for (const view of ['看板', '甘特'] as const) {
@@ -239,7 +324,9 @@ test.describe('任务页的布局（issue #306）', () => {
       await waitForStableLayout(page);
 
       // 页面/内容区不滚（改之前看板这里多出 374px ⇒ 界面自己滚）
-      expect(await pageOverflow(page)).toBe(0);
+      // ⚠️ **阈值一行不动**：仍然是 `toBe(0)`（issue #447：等稳，不是放宽）
+      const overflow = await pageOverflow(page);
+      expect(overflow.overflowPx, overflow.reason).toBe(0);
 
       // 详情页里不该有白卡（三个视图一致）
       expect(
@@ -272,7 +359,11 @@ test.describe('项目详情页的页签留白（issue #336）', () => {
   test('详情页：左右留白 ≤ 32px、底部留白也收窄', async ({ page }) => {
     await setupTaskPage(page);
 
-    await gotoModulePage(page, '/pm/project/1', page.getByText('AIPM 核心项目'));
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
     await page.getByRole('tab', { name: '任务' }).click();
     await expect(page.locator('.ant-table-body')).toBeVisible();
     await waitForStableLayout(page);
@@ -293,7 +384,11 @@ test.describe('项目详情页的页签留白（issue #336）', () => {
   test('详情页：三个视图都不套白卡（三个视图一致）', async ({ page }) => {
     await setupTaskPage(page);
 
-    await gotoModulePage(page, '/pm/project/1', page.getByText('AIPM 核心项目'));
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
 
     /*
       ⚠️ **断言要限定在「当前那个页签」里**：
@@ -317,9 +412,10 @@ test.describe('项目详情页的页签留白（issue #336）', () => {
     // ② 任务页签（列表 / 看板 / 甘特）
     await page.getByRole('tab', { name: '任务' }).click();
     await expect(active.locator('.ant-table-body')).toBeVisible();
-    expect(await active.locator('.ant-pro-card').count(), '列表不该有白卡').toBe(
-      0,
-    );
+    expect(
+      await active.locator('.ant-pro-card').count(),
+      '列表不该有白卡',
+    ).toBe(0);
 
     for (const view of ['看板', '甘特'] as const) {
       await active
@@ -341,12 +437,15 @@ test.describe('项目详情页的页签留白（issue #336）', () => {
     // ③ 风险页签
     await page.getByRole('tab', { name: '风险' }).click();
     await expect(active.getByTestId('risk-filter-button')).toBeVisible();
-    expect(await active.locator('.ant-pro-card').count(), '风险页签不该有白卡').toBe(
-      0,
-    );
+    expect(
+      await active.locator('.ant-pro-card').count(),
+      '风险页签不该有白卡',
+    ).toBe(0);
   });
 
-  test('独立页：留白没变（仍有白卡 · 不许被这次改动波及）', async ({ page }) => {
+  test('独立页：留白没变（仍有白卡 · 不许被这次改动波及）', async ({
+    page,
+  }) => {
     await setupTaskPage(page);
 
     await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
