@@ -178,10 +178,11 @@ export function TaskCommentsPanel({
     (ids: number[]) => {
       setMentioned((previous) => {
         const byId = new Map(previous.map((item) => [item.id, item]));
+        // ⛔ 别在循环里 `find`（react-doctor 的 `js-index-maps`）⇒ 先建索引
+        const nameById = new Map(userOptions.map((item) => [item.value, item.label]));
         for (const id of ids) {
           if (!byId.has(id)) {
-            const option = userOptions.find((item) => item.value === id);
-            byId.set(id, { id, name: option?.label ?? String(id) });
+            byId.set(id, { id, name: nameById.get(id) ?? String(id) });
           }
         }
         return ids.map((id) => byId.get(id) ?? { id, name: String(id) });
@@ -513,7 +514,8 @@ function CommentMarkdown({ content }: { content: string }): React.ReactElement {
  *    保证「先发的在上面」（后端若已正序 ⇒ 这里不动它）。
  */
 function sortByTime(comments: CommentOut[]): CommentOut[] {
-  return [...comments].sort((a, b) => {
+  // ⚠️ 用 `toSorted`（不改原数组）—— react-doctor 的 `js-tosorted-immutable`
+  return comments.toSorted((a, b) => {
     const left = a.created_time ? dayjs(a.created_time).valueOf() : 0;
     const right = b.created_time ? dayjs(b.created_time).valueOf() : 0;
     if (!Number.isFinite(left) || !Number.isFinite(right)) return 0;
