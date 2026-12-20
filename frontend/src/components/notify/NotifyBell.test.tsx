@@ -103,13 +103,19 @@ describe('顶栏通知铃铛（issue #435）', () => {
       data: { ...FEED, items: [], unread_count: 0 },
     });
 
-    await render(
+    const screen = await render(
       <App>
         <NotifyBell enabled />
       </App>,
     );
 
     await expect.poll(() => mocks.getNotifyFeed.mock.calls.length).toBe(1);
+    // ⚠️ issue #462：**等「feed 已经落到 state 上」再断言「没有徽标」**
+    //    （面板出空态 = 后端那份 feed 已经被应用）
+    //    ⇒ 否则这条断言可能在数据还没到的时候
+    //    「因为徽标本来就没渲染」而**空过**（等错了状态）。
+    await userEvent.click(screen.getByTestId('notify-bell'));
+    await expect.element(page.getByText('暂无通知')).toBeVisible();
     // ⚠️ antd 的 Badge：count 为 0 时**整个徽标都不渲染**
     expect(badgeCount()).toBeNull();
   });
@@ -150,8 +156,19 @@ describe('顶栏通知铃铛（issue #435）', () => {
       </App>,
     );
 
+    // ⚠️ issue #462：**等「未读数徽标已是 2」再开面板**
+    //    （面板里的「全部已读」按钮是 `disabled={unreadCount === 0}` 的
+    //    ⇒ 未读数还没落到 DOM 上时点它 ⇒ 按钮是 disabled ⇒ 点击不触发
+    //    ⇒ `readAllNotify` 永不被调用 ⇒ 那条断言随机红。）
+    await expect
+      .poll(() => badgeCount()?.textContent ?? null)
+      .toBe('2');
+
     await userEvent.click(screen.getByTestId('notify-bell'));
     await expect.element(page.getByText('任务 #12 需求分析')).toBeVisible();
+    // ⚠️ 再等一个「按钮已经不是 disabled」的可观察口径
+    //    （= 面板里那份 feed 的 unread_count 已经是 2 了）
+    await expect.element(page.getByTestId('notify-read-all')).toBeEnabled();
 
     await userEvent.click(page.getByTestId('notify-read-all'));
 
