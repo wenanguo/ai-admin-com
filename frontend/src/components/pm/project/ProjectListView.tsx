@@ -26,7 +26,7 @@
  * ⚠️ 取数有上限（10 页 × 100 条 = 1000 条）⇒ 被截断时页面**显式提示**，
  *    不静默（见下面的 ProjectTruncationNotice）。
  */
-import { PlusOutlined } from '@ant-design/icons';
+import { DashboardOutlined, PlusOutlined } from '@ant-design/icons';
 import { type ProColumns, ProTable } from '@ant-design/pro-components';
 import { Link, useAccess } from '@umijs/max';
 import { Button } from 'antd';
@@ -476,6 +476,22 @@ export function ProjectListView(): React.ReactElement {
             没有 `:delete` 权限 ⇒ **整个按钮不渲染**。
           */
           crud.batchDeleteButton,
+          /*
+            **「工作台」入口**（issue #490）——
+
+            ⚠️ **侧边栏没有这个入口**（菜单由后端下发 ⇒ 那条菜单在 AiAdmin 那个仓）
+              ⇒ ⇒ 前端自带入口：这里一个 + 项目详情页一个回链
+              ⇒ ⇒ 直接访问 `/pm/dashboard` 也能渲染。
+            ⚠️ 用 `Link`（不是 `history.push`）⇒ 与项目名称那一列同款做法。
+          */
+          <Link key="dashboard" to="/pm/dashboard">
+            <Button
+              data-testid="project-dashboard-entry"
+              icon={<DashboardOutlined />}
+            >
+              工作台
+            </Button>
+          </Link>,
           <Button
             key="create"
             type="primary"

@@ -1,4 +1,4 @@
-import { useAccess, useParams } from '@umijs/max';
+import { Link, useAccess, useParams } from '@umijs/max';
 import {
   Button,
   Card,
@@ -178,6 +178,16 @@ const ProjectDetail: React.FC = () => {
         <Space size="middle" wrap>
           <span>{project?.name ?? (loading ? '加载中…' : '项目详情')}</span>
           {project?.code ? <span>编码 {project.code}</span> : null}
+          {/*
+            **回工作台的链接**（issue #490）——
+
+            ⚠️ **侧边栏没有工作台入口**（菜单由后端下发 ⇒ 那条菜单在 AiAdmin 那个仓）
+              ⇒ ⇒ 前端自带入口：项目列表页工具栏一个 + 这里一个回链。
+            ⚠️ 用 `Link`（不是 `history.push`）⇒ 刷新 / 新标签页打开都对。
+          */}
+          <Link data-testid="pm-project-back-to-dashboard" to="/pm/dashboard">
+            ← 工作台
+          </Link>
         </Space>
       }
       /*
