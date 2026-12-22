@@ -29,7 +29,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const NOTES_DIR = path.join(ROOT, 'docs', 'notes');
 
 /** 归并后的**期望结构**：根上只留索引、模板与截图，其余按「代」分子目录。 */
-const EXPECTED_ROOT_ENTRIES = ['INDEX.md', 'TEMPLATE.md', 'assets', 'v0', 'v1', 'v2', 'v6', '_未归档'];
+const EXPECTED_ROOT_ENTRIES = ['INDEX.md', 'TEMPLATE.md', 'assets', 'v0', 'v1', 'v2', 'v3', 'v6', '_未归档'];
 
 /** 扫描时跳过的目录（依赖 / 生成物 / 本地一次性脚本 ⇒ 不是人写的链接）。 */
 const SKIP_DIRS = new Set([
@@ -149,11 +149,11 @@ console.log('① docs/notes/ 的结构（根上只留索引 / 模板 / 截图，
   const actual = [...entries].sort();
   const expected = [...EXPECTED_ROOT_ENTRIES].sort();
   check(
-    'docs/notes/ 根目录 = INDEX.md + TEMPLATE.md + assets/ + 5 个子目录',
+    'docs/notes/ 根目录 = INDEX.md + TEMPLATE.md + assets/ + 6 个子目录',
     JSON.stringify(actual) === JSON.stringify(expected),
     `实际：${actual.join(' / ')}`,
   );
-  for (const dir of ['v0', 'v1', 'v2', 'v6', '_未归档']) {
+  for (const dir of ['v0', 'v1', 'v2', 'v3', 'v6', '_未归档']) {
     check(`docs/notes/${dir}/ 存在且是目录`, fs.existsSync(path.join(NOTES_DIR, dir)));
   }
   for (const file of ['INDEX.md', 'TEMPLATE.md']) {

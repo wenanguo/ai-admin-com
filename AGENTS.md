@@ -10,6 +10,7 @@
 | 目录 | 是什么 | 技术栈 |
 | ---- | ------ | ------ |
 | `frontend/` | 前端（管理后台） | Umi Max 4 · React 19 · antd 6 · ProComponents 3 |
+| `ai/` | **AI 服务**（独立包 · issue #483 · 真调模型 · `POST /chat` + `GET /health`） | Node（ESM `.mjs`）· dsh `0.2.2-rc.5` · 自己的 `DSH_HOME`（**不碰 `~/.dsh`**） |
 | `scripts/agent/` | 派活器与它的 dsh 插件（`dsh-plugin/`） | Node（`.cjs`） |
 
 ⚠️ **AI 服务（`backend/ai/`）已在 v2.0 删除**（issue #238 · PR #240）⇒
@@ -28,7 +29,7 @@ husky / lint-staged / commitlint 都用 `frontend/node_modules/.bin/` 里的二�
 
 1. **不直落 main** ⇒ 一个 issue 一个分支（`feat/<短号>-<关键词>`），完工提 PR。
 2. **接手的会话先读 [`docs/notes/INDEX.md`](docs/notes/INDEX.md)** —— 上一棒做到哪、**为什么这么定**。
-   （notes 按 milestone 的**代**分在 `docs/notes/{v0,v1,v2,v6,_未归档}/` 五个子目录里 ⇒ 索引里有全部分组与入口。）
+   （notes 按 milestone 的**代**分在 `docs/notes/{v0,v1,v2,v3,v6,_未归档}/` 六个子目录里 ⇒ 索引里有全部分组与入口。）
    做一条就更新对应的 note（模板：[`docs/notes/TEMPLATE.md`](docs/notes/TEMPLATE.md)）。
 3. **规模分级**（`docs/process.md` §3）：小改动不写设计文档；大改造才写 spec + plan。
 4. **改动要有测试**；端到端行为要有**入库的**验收脚本（`scripts/e2e/`）。

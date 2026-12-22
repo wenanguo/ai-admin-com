@@ -1,0 +1,21 @@
+{
+  "$comment": [
+    "dsh 版本锁 —— ai/ 包的**唯一** dsh 版本出处（issue #483）。",
+    "规矩（沿用归档尖峰的 dsh-versions.lock.json）：",
+    "1. 全部**精确版本**（不带 ^ / ~）⇒ npm 的 latest dist-tag 在 dsh 上是坏的（多条发布线混用）。",
+    "2. 同一条发布线：0.2.2-rc.5。",
+    "3. 升级 = **单独一条 issue** ⇒ 不顺手升；升之前重跑 scripts/e2e/ai-chat-service.cjs（真调模型）。",
+    "4. 改动本文件 ⇒ 必须同步改 ai/README.md 的版本表 + ai/package.json 的依赖。"
+  ],
+  "lockedAt": "2026-12-22",
+  "releaseLine": "0.2.2-rc.5",
+  "packages": {
+    "@deepseek-ai/dsh": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.5"
+  },
+  "profilePlugins": {
+    "$comment": "装进 dsh profile 的插件（profile 是独立 pnpm 工程 ⇒ 必须 pnpm add 进去，loader 才认得 ⇒ 否则静默不加载）。",
+    "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.5"
+  }
+}
