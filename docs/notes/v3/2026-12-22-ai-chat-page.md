@@ -41,6 +41,7 @@
 | **路由**故意**不写** `name`** | 侧边栏菜单**由后端下发**（`src/app.tsx` 的 `menuDataRender` 用的是后端菜单）⇒ ⇒ 前端自造一个 name 只会多一个**没有 i18n 文案**的菜单项 | 多一个 i18n 缺键的菜单项（要么显示原始 key，要么得再动两个 locale 文件 ⇒ 违反「前端只碰三处」） |
 | **页面文案硬编码中文**（不引 i18n key） | issue 明写「前端只碰三处」⇒ 加 i18n 要动 `src/locales/{zh-CN,en-US}/menu.ts` ⇒ **那就是第 4、5 处** ⇒ ⇒ 要国际化**另起一条单** | v3.0 阶段英文环境看到中文 ⇒ 可接受（v1 内部工具）⇒ 但**别忘**这条欠账 |
 | **`ai/` 的单测**加了**带路径过滤的 CI job**（独立 workflow 文件） | `npm run test:ai`（41 条）**不在任何 workflow 里** ⇒ CI 上**从不跑** ⇒ `ai/` 这个新模块**没有单测覆盖**（只有两条 static 守卫钉住「版本锁漂移」与「凭据入库」）⇒ ⇒ 而单测**不 spawn 真 dsh**（`bootstrap.test.mjs` 用打桩的假二进制应答 `--dump-config`）⇒ 纯进程内 ~337 ms ⇒ ⇒ 成本很低 | `ai/` 以后**改了代码但 CI 不报** ⇒ 回归全靠人肉 |
+| **CI job 跑在 `windows-latest`（不是 ubuntu）** | `ai/` 模块**按 Windows 设计**（`DSH_HOME` 默认落在 **D 盘**）⇒ ⇒ 在 Linux 上 `path.isAbsolute('D:/dsh-ai-home')` 是 **false** ⇒ ⇒ `config.mjs` 直接抛「DSH_HOME 必须是绝对路径」⇒ ⇒ **config 那几条单测必红** | 这条 job 在 ubuntu 上**永远红** ⇒ ⇒ 大家会以为「单测坏了」⇒ 其实是**跑错了操作系统** |
 
 ## v3.0 的已知边界（★ 不是 bug · 是既定的范围）
 
@@ -84,3 +85,4 @@ npm run test:ai
 - ⛔ **`ai/` 是独立包** ⇒ 跑它的单测前**必须** `cd ai && npm ci`（否则 `ERR_MODULE_NOT_FOUND`）。
 - ⚠️ **Node 24 不认 `node --test <目录>`** ⇒ 它把目录当成 glob 命中了目录**自己** ⇒ `Cannot find module '.../ai/test'` ⇒ **一条测试都没跑就红**（目录搜索是 Node 26 才有的行为 · nodejs/node#64637）⇒ ⇒ 一律给**文件 glob**（`node --test ai/test/*.test.mjs`）⇒ 仓根的 `npm run test:ai` 已按这个口径改过。
 - ⚠️ **「glob 写错 ⇒ 0 条测试却 exit 0」**是最阴的坑 ⇒ ⇒ CI 里额外加了一步「数一遍测试文件数」⇒ 别把那个检查删了。
+- ⚠️ **`ai/` 的单测只能在 Windows 上跑**（`DSH_HOME` 默认 `D:/dsh-ai-home` ⇒ Linux 上 `isAbsolute` 为 false ⇒ `config.mjs` 抛错）⇒ ⇒ CI job 用 `windows-latest`（与 `ci.yml` 的 build 矩阵一致）。
