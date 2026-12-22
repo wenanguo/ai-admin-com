@@ -9,7 +9,9 @@
 
 ## 状态
 
-**进行中**（PR #504 已提，CI 与 review 待跑；**未合并**、issue #493 **未关闭** —— 合并由协调者做）。
+**已合并**（2026-12-22 合并进 `main`，squash 提交 `d5dfdc6`；PR #504 · issue #493 已随之关闭）。
+
+> 合并前：实现 + 单测 + 静态守卫全绿，CI 全绿、无未解决 review thread（macOS 那条只是 runner 排队，非 required check），由协调者合并。
 
 ## 已完成
 
