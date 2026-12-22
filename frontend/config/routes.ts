@@ -156,7 +156,20 @@ export default [
         component: './module_pm/project',
       },
       {
-        // 详情页只在路由里注册(菜单里没有这一项,入口在列表页的**项目名称**链接):
+        // PM 工作台（PMO 视角 · issue #490）：KPI + 健康度 + 项目进度概览
+        //
+        // ⚠️ **故意不写 `name`**：侧边栏菜单**由后端下发**（src/app.tsx 的
+        //    menuDataRender 只保留后端下发且前端注册过的路径）
+        //    ⇒ ⇒ 写一个 name 只会多出一个**没有 i18n 文案**的菜单项
+        //    ⇒ ⇒ 后端下发 `route_path=/pm/dashboard` 的菜单后，它自然会出现。
+        //
+        // ⚠️ **直接访问 `/pm/dashboard` 能渲染**（不依赖侧边栏）
+        //    ⇒ 入口另有两条（项目列表页工具栏 + 项目详情页回链）。
+        path: '/pm/dashboard',
+        component: './module_pm/dashboard',
+      },
+      {
+        // 项目详情页只在路由里注册(菜单里没有这一项,入口在列表页的**项目名称**链接):
         // /pm/project/<id> 进;项目 id 是路径参数,页面里用 useParams 读
         path: '/pm/project/:id',
         name: 'pmProjectDetail',

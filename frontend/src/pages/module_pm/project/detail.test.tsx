@@ -12,6 +12,11 @@ vi.mock('@umijs/max', () => ({
   useParams: () => ({ id: '1' }),
   useAccess: () => ({ hasPermission: mocks.hasPermission }),
   useModel: () => ({ initialState: {}, setInitialState: vi.fn() }),
+  /*
+    ⚠️ issue #490：详情页标题栏里多了一个「← 工作台」回链（`Link`）
+       ⇒ mock 里也得有它，否则渲染那一格时元素类型是 undefined ⇒ 整页炸掉。
+  */
+  Link: (props: { children?: unknown }) => props.children,
 }));
 
 vi.mock('@/services/api/pm/project', () => ({
