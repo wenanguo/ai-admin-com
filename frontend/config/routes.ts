@@ -50,6 +50,21 @@ export default [
     component: './Welcome',
   },
   {
+    /*
+     * AI 聊天页（issue #484）—— **一条独立的顶层路由**。
+     *
+     * ⛔ **不挂在 PM 任何页面里** ⇒ PM 四域**零改动**（本条只动路由表这一处）。
+     *
+     * ⚠️ **故意不写 `name`** ⇒ 侧边栏的菜单项**由后端下发**
+     *    （`src/app.tsx` 的 `menuDataRender` 用的是后端菜单，不是路由表的 name）
+     *    ⇒ ⇒ 写一个前端自造的 name 只会多一个**没有 i18n 文案**的菜单项。
+     *    ⇒ ⇒ 后端那条菜单（另一个仓）下发后，这条路径就能进侧边栏了。
+     */
+    path: '/ai',
+    icon: 'comment',
+    component: './ai',
+  },
+  {
     path: '/system',
     name: 'system',
     icon: 'setting',

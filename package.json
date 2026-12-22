@@ -11,7 +11,7 @@
     "lint": "npm --prefix frontend run lint",
     "test": "npm --prefix frontend run test",
     "test:agent": "node --test scripts/agent/*.test.cjs",
-    "test:ai": "node --test ai/test/",
+    "test:ai": "node --test ai/test/*.test.mjs",
     "test:frontend": "npm --prefix frontend run test",
     "e2e": "npm --prefix frontend run e2e",
     "e2e:web": "node scripts/e2e/web-container.cjs",

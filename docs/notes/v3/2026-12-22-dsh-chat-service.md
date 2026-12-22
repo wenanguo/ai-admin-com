@@ -37,9 +37,18 @@
 
 ## 怎么验
 
+> ⚠️ **先装依赖**：`ai/` 是**独立包**（有自己的 `package-lock.json`）⇒ **不在仓根 `npm ci` 的覆盖范围内** ⇒ ⇒ 从**干净 main** 直接跑下面任何一条都会 **`ERR_MODULE_NOT_FOUND`**（找不到 `ai/node_modules` 里的包）⇒ ⇒ **必须先 `cd ai && npm ci`**。
+
 ```bash
+# ⭐ 先装 ai/ 自己的依赖（独立包 ⇒ 仓根的 npm ci 管不到它）
+cd ai && npm ci && cd ..
+
 # 单测（41 条）
-node --test ai/test/
+# ⚠️ **给文件 glob，不要给目录** ⇒ Node 24 **不认** `node --test ai/test/`
+#    （它把目录当成 glob 命中了目录自己 ⇒ `Cannot find module '.../ai/test'`
+#    ⇒ **一条测试都没跑就红**）⇒ 目录搜索是 Node 26 才有的行为（nodejs/node#64637）。
+#    ⇒ 仓根的 `npm run test:ai` 已按这个口径改成 `node --test ai/test/*.test.mjs`。
+node --test ai/test/*.test.mjs
 
 # 端到端（⭐ 真调模型 · 要凭据 · 会先快照 ~/.dsh 与 dispatch home ⇒ 跑完必须零变化）
 node scripts/e2e/ai-chat-service.cjs
@@ -51,6 +60,9 @@ node scripts/e2e/ai-no-secrets.static.cjs
 # 全部 static 守卫
 npm run e2e:static
 ```
+
+⚠️ **`ERR_MODULE_NOT_FOUND` 不是 bug** —— 是「忘了 `cd ai && npm ci`」⇒
+   仓根的 `npm ci` 只装**前端**的依赖（`frontend/` 自己一套）⇒ `ai/` 是**另一个包**。
 
 ## 坑与提醒
 
