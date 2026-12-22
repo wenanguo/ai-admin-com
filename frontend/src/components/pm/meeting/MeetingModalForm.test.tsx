@@ -152,11 +152,38 @@ describe('MeetingModalForm 的字段', () => {
     expect(titleInput?.value).toBe('需求评审会');
 
     // 参会人回填成「张三」（名字，不是 id）
-    await vi.waitFor(() => {
-      expect(document.querySelector('.ant-modal')?.textContent ?? '').toContain(
-        '张三',
-      );
-    });
+    //
+    // ⚠ **为什么这么等**（issue #509：这条用例**既有**的随机红 · 根因就在这里）：
+    //
+    // 「张三」**不是表单自己算出来的** —— 它是 `ProFormSelect` 把 `listUsers` 的
+    // **远程候选**渲染成 label 的结果 ⇒ pro-components 3.1.15+ **要等 `request`
+    // 回来才把下拉（连同 label）渲染出来** ⇒ 「候选什么时候回来」**不固定**：
+    //   - 同一个文件里前一个用例已经把**同一个 key** 拉过 ⇒ SWR 缓存命中 ⇒ 立刻就有；
+    //   - 没命中 ⇒ 要等 `debounceTime`(300ms) 的防抖 + 一次往返（机器越忙越久）。
+    // ⇒ 原写法把 **`vi.waitFor` 的 1s 默认预算**押在这条管线上 ⇒
+    //   CI / 并行跑 / 机器忙时会被突破 ⇒ **同一份代码随机红**（已实证：机器一忙就红，
+    //   失败点正是这一条 `toContain('张三')`）。
+    // ⇒ 修法：**先等「因」（远程候选真的被请求），再等「果」（名字真的渲染出来）**
+    //   —— 两个都是**条件式**等待（不是 sleep、不是重试、不是放宽断言），
+    //   预算沿用仓库既有惯例（`{ timeout: 10_000 }`，见 `TaskModalForm.test.tsx` /
+    //   `ProjectModalForm.test.tsx` 的同一族修法 · issue #453）。
+    await vi.waitFor(
+      () => {
+        expect(
+          mocks.listUsers,
+          '远程候选（listUsers）没被请求 ⇒ 下拉渲染不出来',
+        ).toHaveBeenCalled();
+      },
+      { timeout: 10_000 },
+    );
+    await vi.waitFor(
+      () => {
+        expect(document.querySelector('.ant-modal')?.textContent ?? '').toContain(
+          '张三',
+        );
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it('编辑提交 ⇒ 载荷是**整对象**（后端 UpdateSchema 继承 CreateSchema）且 attendees 是**对象**', async () => {
