@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeDelayRate,
+  computeEffortCompletion,
   computeHealth,
   computeMilestoneAchievement,
   computeTaskCompletion,
@@ -8,6 +9,7 @@ import {
   HEALTH_OVERDUE_GRACE_DAYS,
   KPI_DEFINITIONS,
   pickNearestMilestone,
+  PROJECT_PROGRESS_DEFINITIONS,
 } from './health';
 
 /**
@@ -310,5 +312,140 @@ describe('KPI 口径文案常量（KPI_DEFINITIONS）', () => {
     expect(KPI_DEFINITIONS.taskCompletion.caliber).toContain('done');
     expect(KPI_DEFINITIONS.milestoneAchievement.caliber).toContain('截止日');
     expect(KPI_DEFINITIONS.redProjects.caliber).toContain('30%');
+  });
+});
+
+/**
+ * **估时完成率**（issue #491 新增 · PRD §6.4 + 需求人员的定稿）。
+ *
+ * 钉死四件事（需求人员点名的四种情形）：
+ *
+ * 1. **正常态**：分母**只算 done 任务**的估时 ⇒ 衡量「已交付任务的估时兑现度」；
+ * 2. **兜底态**：`Σ done estimate_hours == 0` ⇒ 分母换成
+ *    `done 任务数 × 项目均值`，**分子不变**；
+ * 3. **项目内一个估时都没有** ⇒ 该指标**无值**（`null`）⇒ 界面显示「—」
+ *    ⇒ **不显示 0**、**不许静默除零**；
+ * 4. **done 任务数为 0** ⇒ 同样**无值**。
+ *
+ * ⚠️ **「项目均值」的准确定义**：项目内**有估时（> 0）**的任务（含未 done 的）
+ *    的 `estimate_hours` 平均值 ⇒ **零估时的任务不进均值池**。
+ */
+describe('估时完成率（computeEffortCompletion）', () => {
+  /** 造一个任务 */
+  function task(
+    statusCode: string,
+    estimate: number | null,
+    actual: number | null,
+  ): {
+    status_code: string;
+    estimate_hours: number | null;
+    actual_hours: number | null;
+  } {
+    return {
+      status_code: statusCode,
+      estimate_hours: estimate,
+      actual_hours: actual,
+    };
+  }
+
+  it('正常态：分母只算 done 任务的估时（未 done 的估时不进分母）', () => {
+    const result = computeEffortCompletion([
+      task('done', 10, 8),
+      task('done', 30, 42),
+      task('in_progress', 100, null), // ⛔ 未 done ⇒ 它的估时**不进分母**
+    ]);
+
+    expect(result.doneCount).toBe(2);
+    expect(result.totalCount).toBe(3);
+    expect(result.actualHours).toBe(50);
+    expect(result.estimateHours).toBe(40);
+    expect(result.usedProjectAverage).toBe(false);
+    expect(result.projectAverageEstimate).toBeNull();
+    // 42 > 40 ⇒ 超出预估 5% ⇒ 率可以 > 1
+    expect(result.rate).toBeCloseTo(1.25);
+  });
+
+  it('兜底态：done 估时全为 0 ⇒ 分母 = done 任务数 × 项目均值（分子不变）', () => {
+    const result = computeEffortCompletion([
+      task('done', 0, 5),
+      task('done', 0, 3),
+      task('pending', 10, null),
+      task('pending', 20, null),
+    ]);
+
+    // ⭐ 均值池 = **有估时（> 0）**的任务 ⇒ [10, 20] ⇒ 均值 15
+    //    （done 那批零估时任务**不进池** ⇒ 否则均值被 0 拉低）
+    expect(result.usedProjectAverage).toBe(true);
+    expect(result.projectAverageEstimate).toBeCloseTo(15);
+    // 分母 = 15 × 2 = 30；分子 = 8（不变）
+    expect(result.estimateHours).toBeCloseTo(30);
+    expect(result.actualHours).toBe(8);
+    expect(result.rate).toBeCloseTo(8 / 30);
+  });
+
+  it('项目内一个估时都没有 ⇒ 无值（null，不显示 0）', () => {
+    const result = computeEffortCompletion([
+      task('done', 0, 4),
+      task('pending', 0, null),
+    ]);
+
+    expect(result.usedProjectAverage).toBe(true);
+    expect(result.projectAverageEstimate).toBe(0);
+    expect(result.estimateHours).toBe(0);
+    expect(result.rate).toBeNull();
+  });
+
+  it('done 任务数为 0 ⇒ 无值（null）', () => {
+    const result = computeEffortCompletion([
+      task('pending', 10, null),
+      task('in_progress', 20, null),
+    ]);
+
+    expect(result.doneCount).toBe(0);
+    expect(result.rate).toBeNull();
+  });
+
+  it('空任务集合 ⇒ 无值（null）', () => {
+    const result = computeEffortCompletion([]);
+
+    expect(result.totalCount).toBe(0);
+    expect(result.doneCount).toBe(0);
+    expect(result.rate).toBeNull();
+  });
+
+  it('全部 done ⇒ 率 = 实际之和 / 估时之和（不走兜底）', () => {
+    const result = computeEffortCompletion([
+      task('done', 4, 4),
+      task('done', 6, 3),
+    ]);
+
+    expect(result.usedProjectAverage).toBe(false);
+    expect(result.rate).toBeCloseTo(7 / 10);
+  });
+});
+
+describe('项目进度页签的口径文案（PROJECT_PROGRESS_DEFINITIONS）', () => {
+  it('四张卡都有标题与口径说明', () => {
+    const keys = [
+      'taskCompletion',
+      'effortCompletion',
+      'milestoneAchievement',
+      'health',
+    ] as const;
+
+    for (const key of keys) {
+      const definition = PROJECT_PROGRESS_DEFINITIONS[key];
+      expect(definition.title.length).toBeGreaterThan(0);
+      expect(definition.caliber.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('估时完成率的口径写明「按已交付任务算」与兜底（不许让人误读成全项目工时完成率）', () => {
+    expect(PROJECT_PROGRESS_DEFINITIONS.effortCompletion.caliber).toContain(
+      '已交付',
+    );
+    expect(PROJECT_PROGRESS_DEFINITIONS.effortCompletion.caliber).toContain(
+      '兜底',
+    );
   });
 });
