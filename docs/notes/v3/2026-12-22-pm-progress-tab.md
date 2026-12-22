@@ -4,23 +4,25 @@
 
 ## 目标
 
-- **关联**：issue #491 · PR （本单）
+- **关联**：issue #491 · PR #501
 - **一句话**：项目详情页多一个「**进度**」页签 ⇒ 四个指标（**任务完成率** · **估时完成率** · **里程碑达成率** · **项目健康度**）⇒ ⭐ **口径全部复用 #490 的共享模块**（`@/components/pm/progress/health`）⇒ **纯前端 · 只读 · 不碰后端仓**。
 
 ## 状态
 
-进行中（实现 + 单测 + 静态守卫已落地；PR 已开，等 CI 与 review）。
+**已合并**（2026-12-22 合并进 `main`，squash 提交 `02a1e26`；PR #501 · issue #491 已随之关闭）。
+
+> 合并前：实现 + 单测 + 静态守卫全绿，CI 全绿、无未解决 review thread（macOS 那条只是 runner 排队，非 required check），由协调者合并。
 
 ## 已完成
 
 | 提交 | 做了什么 |
 | ---- | -------- |
-| （本单） | `frontend/src/components/pm/progress/health.ts` —— ⭐ **共享口径模块**里**新增 `computeEffortCompletion`**（估时完成率 + 项目均值兜底）⇒ **不另建文件** ⇒ 保持「一份口径」；顺手**修掉头部那段过时注释**（「红灯判据与延期率用同一套算法 / 同一个集合」⇒ 改成**两个集合的分工**：宽限 0 的集合用于比率 / 宽限 3 天的集合用于红灯单信号）；新增 `PROJECT_PROGRESS_DEFINITIONS`（**单项目口径**的四条口径小字 ⇒ 与 `KPI_DEFINITIONS` 的**全局口径**分开写） |
-| （本单） | `frontend/src/components/pm/progress/progressData.ts` —— 取数装配（**任务与里程碑都按 `project_id` 取** ⇒ 翻完页 + 10 页上限保护）⇒ **只调 `list*`**（⛔ 不发任何写请求）⇒ 取数失败 ⇒ 该指标 `null` ⇒ 界面「—」（不显示 0） |
-| （本单） | `frontend/src/components/pm/progress/ProgressTab.tsx` —— 页签 UI（四个指标各一张卡 + 卡下方口径小字 + 健康度三档徽章 + 判据 + 最近里程碑 + 剩余估时（**当前值，非燃尽**）+ 口径说明区） |
-| （本单） | `frontend/src/pages/module_pm/project/detail.tsx` —— 详情页**最后**加一个「进度」页签（`key: 'progress'`）⇒ **前几个页签的 key 与顺序一字不动** |
-| （本单） | 单测：`health.test.ts`（新增 `computeEffortCompletion` 的 6 条 + 口径文案 2 条）· `progressData.test.ts`（8 条，**含「#491 与 #490 逐项相等」那条**）· `ProgressTab.test.tsx`（11 条）· `detail.test.tsx`（新增 2 条） |
-| （本单） | `scripts/e2e/progress-health-single-source.static.cjs` —— **30 条**静态断言（⭐ 「实现只在 `health.ts` 一处」+ 页签在最后 + 无燃尽图 + 只读） |
+| `02a1e26` | `frontend/src/components/pm/progress/health.ts` —— ⭐ **共享口径模块**里**新增 `computeEffortCompletion`**（估时完成率 + 项目均值兜底）⇒ **不另建文件** ⇒ 保持「一份口径」；顺手**修掉头部那段过时注释**（「红灯判据与延期率用同一套算法 / 同一个集合」⇒ 改成**两个集合的分工**：宽限 0 的集合用于比率 / 宽限 3 天的集合用于红灯单信号）；新增 `PROJECT_PROGRESS_DEFINITIONS`（**单项目口径**的四条口径小字 ⇒ 与 `KPI_DEFINITIONS` 的**全局口径**分开写） |
+| `02a1e26` | `frontend/src/components/pm/progress/progressData.ts` —— 取数装配（**任务与里程碑都按 `project_id` 取** ⇒ 翻完页 + 10 页上限保护）⇒ **只调 `list*`**（⛔ 不发任何写请求）⇒ 取数失败 ⇒ 该指标 `null` ⇒ 界面「—」（不显示 0） |
+| `02a1e26` | `frontend/src/components/pm/progress/ProgressTab.tsx` —— 页签 UI（四个指标各一张卡 + 卡下方口径小字 + 健康度三档徽章 + 判据 + 最近里程碑 + 剩余估时（**当前值，非燃尽**）+ 口径说明区） |
+| `02a1e26` | `frontend/src/pages/module_pm/project/detail.tsx` —— 详情页**最后**加一个「进度」页签（`key: 'progress'`）⇒ **前几个页签的 key 与顺序一字不动** |
+| `02a1e26` | 单测：`health.test.ts`（新增 `computeEffortCompletion` 的 6 条 + 口径文案 2 条）· `progressData.test.ts`（8 条，**含「#491 与 #490 逐项相等」那条**）· `ProgressTab.test.tsx`（11 条）· `detail.test.tsx`（新增 2 条） |
+| `02a1e26` | `scripts/e2e/progress-health-single-source.static.cjs` —— **30 条**静态断言（⭐ 「实现只在 `health.ts` 一处」+ 页签在最后 + 无燃尽图 + 只读） |
 
 **下一步（#493 会接着改同一个详情页）**：
 
