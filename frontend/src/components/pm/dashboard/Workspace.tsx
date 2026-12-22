@@ -37,6 +37,16 @@ function percent(rate: number): string {
 }
 
 /**
+ * 点行 ⇒ 进项目详情。
+ *
+ * ⚠️ **放在模块作用域**（不进组件体内）：它不用任何 state ⇒ 放组件里每次渲染都会重建
+ * ⇒ 会打断 memo 化的子组件（React Doctor 的 `prefer-module-scope-pure-function`）。
+ */
+function openProject(id: number): void {
+  history.push(`/pm/project/${id}`);
+}
+
+/**
  * 由快照拼出四张 KPI 卡的取值。
  *
  * ⚠️ **取数失败 ⇒ `null`** ⇒ 界面显示「—」（**不显示 0**）。
@@ -101,11 +111,6 @@ export function Workspace({ load }: WorkspaceProps): React.ReactElement {
   const { snapshot, loading } = useDashboardData(load);
   const items = buildKpiItems(snapshot);
   const errors = snapshot?.errors ?? [];
-
-  /** 点行 ⇒ 进项目详情 */
-  const openProject = (id: number) => {
-    history.push(`/pm/project/${id}`);
-  };
 
   return (
     <div data-testid="pm-dashboard" className="flex flex-col gap-4">
