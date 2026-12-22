@@ -673,6 +673,12 @@ export function TaskListView({
         title={
           commentRecord?.title ? `评论 · ${commentRecord.title}` : '评论'
         }
+        /*
+          ⭐ **测试 id 前缀**（issue #493）—— 泛化后**任务侧的 id 一个字没变**
+          （`task-comments-panel` / `task-comment-item` …）
+          ⇒ ⇒ **既有 e2e 脚本 `frontend/e2e/pm-task-comments.spec.ts` 不用改**。
+        */
+        testIdPrefix="task"
       />
       {/*
         ⚠️ **载入指示只留 ProTable 自带的那一个**（issue #66）。

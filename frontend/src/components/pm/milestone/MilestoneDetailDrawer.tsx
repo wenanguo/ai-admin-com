@@ -107,6 +107,7 @@ export function MilestoneDetailDrawer({
           targetId={record?.id}
           title={record?.name ? `评论 · ${record.name}` : '评论'}
           testId="milestone-comment-entry"
+          panelTestIdPrefix="milestone"
         />
       }
       buildItems={(row): DescriptionsProps['items'] => [

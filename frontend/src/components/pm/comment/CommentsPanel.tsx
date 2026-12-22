@@ -141,6 +141,18 @@ export interface CommentsPanelProps {
    * ⚠️ 内嵌形态下 `open` / `onClose` **无意义**（页面自己管显隐）。
    */
   embedded?: boolean;
+  /**
+   * **测试 id 的前缀**（默认空串）。
+   *
+   * ⭐ **为什么有它**：任务侧（issue #470）的**既有 e2e 脚本**
+   *   （`frontend/e2e/pm-task-comments.spec.ts`）靠 `task-comments-panel` /
+   *   `task-comment-item` 这些 id 定位 ⇒ ⇒ 任务侧传 `testIdPrefix="task"`
+   *   ⇒ ⇒ **既有 e2e 脚本一个字不用改**（泛化**不改变**任务侧行为）。
+   *
+   * - 不传 ⇒ `comments-panel` / `comment-item` / `comment-send` …
+   * - 传 `'task'` ⇒ `task-comments-panel` / `task-comment-item` …
+   */
+  testIdPrefix?: string;
 }
 /** 被 @ 的用户（id + 名字） */
 interface MentionedUser {
@@ -163,6 +175,7 @@ export function CommentsPanel({
   onClose,
   title = '评论',
   embedded = false,
+  testIdPrefix = '',
 }: CommentsPanelProps): React.ReactElement | null {
   // ⛔ **白名单**：不受支持的目标类型 ⇒ 一个请求都不发（连面板都不渲染）
   if (!isSupportedTargetType(targetTypeCode)) return null;
@@ -175,18 +188,22 @@ export function CommentsPanel({
    */
   const active = embedded ? true : open === true;
 
+  /** 测试 id 前缀（带连字符；不传 ⇒ 空串） */
+  const tp = testIdPrefix ? `${testIdPrefix}-` : '';
+
   const body = (
     <CommentsPanelBody
       active={active}
       targetTypeCode={targetTypeCode}
       targetId={targetId ?? null}
+      testIdPrefix={testIdPrefix}
     />
   );
 
   if (embedded) {
     return (
-      <div data-testid="comments-panel-embedded">
-        <div data-testid="comments-panel">{body}</div>
+      <div data-testid={`${tp}comments-panel-embedded`}>
+        <div data-testid={`${tp}comments-panel`}>{body}</div>
       </div>
     );
   }
@@ -199,7 +216,7 @@ export function CommentsPanel({
       title={title}
       destroyOnHidden
     >
-      <div data-testid="comments-panel">{body}</div>
+      <div data-testid={`${tp}comments-panel`}>{body}</div>
     </Drawer>
   );
 }
@@ -212,6 +229,8 @@ interface CommentsPanelBodyProps {
   targetTypeCode: CommentTargetTypeCode;
   /** 目标 id（null ⇒ 不取数） */
   targetId: number | null;
+  /** 测试 id 的前缀（默认空串） */
+  testIdPrefix: string;
 }
 
 /**
@@ -223,7 +242,11 @@ function CommentsPanelBody({
   active,
   targetTypeCode,
   targetId,
+  testIdPrefix,
 }: CommentsPanelBodyProps): React.ReactElement {
+  /** 测试 id 前缀（带连字符；不传 ⇒ 空串） */
+  const tp = testIdPrefix ? `${testIdPrefix}-` : '';
+
   const access = useAccess();
   const { initialState } = useModel('@@initialState');
   const currentUserId = initialState?.currentUser?.id;
@@ -426,7 +449,7 @@ function CommentsPanelBody({
   return (
     <>
       {/* 列表 */}
-      <div data-testid="comments-list">
+      <div data-testid={`${tp}comments-list`}>
         {loading && comments.length === 0 ? (
           <div style={{ padding: 24, textAlign: 'center' }}>
             <Spin />
@@ -449,7 +472,7 @@ function CommentsPanelBody({
             return (
               <div
                 key={commentId ?? `${comment.created_time ?? ''}-${comment.content}`}
-                data-testid="comment-item"
+                data-testid={`${tp}comment-item`}
                 data-comment-id={commentId ?? undefined}
                 style={{
                   padding: '12px 0',
@@ -464,13 +487,13 @@ function CommentsPanelBody({
                     marginBottom: 4,
                   }}
                 >
-                  <strong data-testid="comment-author">
+                  <strong data-testid={`${tp}comment-author`}>
                     {comment.created_by?.name ??
                       comment.created_by?.username ??
                       '未知用户'}
                   </strong>
                   <span
-                    data-testid="comment-time"
+                    data-testid={`${tp}comment-time`}
                     style={{ fontSize: 12, color: 'rgba(0, 0, 0, 0.45)' }}
                   >
                     {formatTime(comment.created_time)}
@@ -480,7 +503,7 @@ function CommentsPanelBody({
                     <Button
                       type="link"
                       size="small"
-                      data-testid="comment-edit"
+                      data-testid={`${tp}comment-edit`}
                       onClick={() => handleStartEdit(comment)}
                     >
                       编辑
@@ -497,7 +520,7 @@ function CommentsPanelBody({
                         type="link"
                         size="small"
                         danger
-                        data-testid="comment-delete"
+                        data-testid={`${tp}comment-delete`}
                       >
                         删除
                       </Button>
@@ -506,7 +529,7 @@ function CommentsPanelBody({
                 </div>
 
                 {/* 内容：Markdown 渲染（⛔ 不用 dangerouslySetInnerHTML） */}
-                <div data-testid="comment-content">
+                <div data-testid={`${tp}comment-content`}>
                   {editing ? null : (
                     <CommentMarkdown content={comment.content ?? ''} />
                   )}
@@ -515,22 +538,22 @@ function CommentsPanelBody({
                 {/* @ 了谁 */}
                 {mentionNames.length > 0 ? (
                   <div
-                    data-testid="comment-mentions"
+                    data-testid={`${tp}comment-mentions`}
                     style={{ marginTop: 4, display: 'flex', gap: 4 }}
                   >
                     {mentionNames.map((name) => (
-                      <Tag key={name} data-testid="comment-mention" bordered={false}>
+                      <Tag key={name} data-testid={`${tp}comment-mention`} bordered={false}>
                         @{name}
                       </Tag>
                     ))}
                   </div>
                 ) : mentionIds.length > 0 ? (
                   <div
-                    data-testid="comment-mentions"
+                    data-testid={`${tp}comment-mentions`}
                     style={{ marginTop: 4, display: 'flex', gap: 4 }}
                   >
                     {mentionIds.map((id) => (
-                      <Tag key={id} data-testid="comment-mention" bordered={false}>
+                      <Tag key={id} data-testid={`${tp}comment-mention`} bordered={false}>
                         #{id}
                       </Tag>
                     ))}
@@ -540,7 +563,7 @@ function CommentsPanelBody({
                 {/* 编辑态：内容与 @ 的人就在下面那块输入区里改 */}
                 {editing ? (
                   <div
-                    data-testid="comment-editing-hint"
+                    data-testid={`${tp}comment-editing-hint`}
                     style={{ fontSize: 12, color: 'rgba(0, 0, 0, 0.45)' }}
                   >
                     正在编辑这条评论 ⇒ 在下方改完点「保存」
@@ -554,7 +577,7 @@ function CommentsPanelBody({
 
       {/* 输入区：没有 create 权限 ⇒ 整个不渲染（只读列表） */}
       {canCreate ? (
-        <div data-testid="comment-editor" style={{ marginTop: 16 }}>
+        <div data-testid={`${tp}comment-editor`} style={{ marginTop: 16 }}>
           <Input.TextArea
             value={content}
             onChange={(event) => setContent(event.target.value)}
@@ -563,7 +586,7 @@ function CommentsPanelBody({
             aria-label="评论内容"
           />
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <div data-testid="comment-mention-select" style={{ flex: 1 }}>
+            <div data-testid={`${tp}comment-mention-select`} style={{ flex: 1 }}>
               <Select
                 mode="multiple"
                 showSearch
@@ -582,7 +605,7 @@ function CommentsPanelBody({
                 <Button onClick={handleCancelEdit}>取消</Button>
                 <Button
                   type="primary"
-                  data-testid="comment-save"
+                  data-testid={`${tp}comment-save`}
                   loading={submitting}
                   onClick={handleSaveEdit}
                 >
@@ -592,7 +615,7 @@ function CommentsPanelBody({
             ) : (
               <Button
                 type="primary"
-                data-testid="comment-send"
+                data-testid={`${tp}comment-send`}
                 loading={submitting}
                 onClick={handleSend}
               >

@@ -114,6 +114,7 @@ export function MeetingDetailDrawer({
           targetId={record?.id}
           title={record?.title ? `评论 · ${record.title}` : '评论'}
           testId="meeting-comment-entry"
+          panelTestIdPrefix="meeting"
         />
       }
     >

@@ -39,6 +39,13 @@ export interface CommentEntryProps {
   testId?: string;
   /** 按钮大小 */
   size?: 'small' | 'middle';
+  /**
+   * **面板**测试 id 的前缀（默认空串）。
+   *
+   * ⚠️ 叫 `panelTestIdPrefix` 而不是 `testIdPrefix` ⇒ **不与 `DetailDrawer`
+   *    自己的 `testIdPrefix` 混淆**（两个都在同一个抽屉里出现）。
+   */
+  panelTestIdPrefix?: string;
 }
 
 /**
@@ -52,6 +59,7 @@ export function CommentEntry({
   title = '评论',
   testId = 'comment-entry',
   size = 'small',
+  panelTestIdPrefix = '',
 }: CommentEntryProps): React.ReactElement | null {
   const access = useAccess();
   const canQuery = access.hasPermission(PM_COMMENT_PERMS.query);
@@ -73,6 +81,7 @@ export function CommentEntry({
         targetId={targetId}
         onClose={() => setOpen(false)}
         title={title}
+        testIdPrefix={panelTestIdPrefix}
       />
     </>
   );

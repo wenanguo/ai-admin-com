@@ -117,6 +117,7 @@ export function RiskDetailDrawer({
           targetId={record?.id}
           title={record?.title ? `评论 · ${record.title}` : '评论'}
           testId="risk-comment-entry"
+          panelTestIdPrefix="risk"
         />
       }
       buildItems={(row): DescriptionsProps['items'] => [

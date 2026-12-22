@@ -419,6 +419,29 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
     expect(document.querySelector('[data-testid="comments-panel"]')).toBeNull();
   });
 
+  it('⭐ 测试 id 前缀：传 \'task\' ⇒ id 变成 task-comments-panel（**既有 e2e 脚本靠它定位**）', async () => {
+    render(
+      <CommentsPanel
+        open
+        targetTypeCode="task"
+        targetId={12}
+        onClose={() => {}}
+        testIdPrefix="task"
+      />,
+    );
+
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="task-comments-panel"]'),
+        '任务侧的测试 id 变了 ⇒ 既有 e2e 脚本会红',
+      ).toBeTruthy();
+    });
+    expect(
+      document.querySelector('[data-testid="comments-panel"]'),
+      '不该同时出现两个面板 id',
+    ).toBeNull();
+  });
+
   it('内嵌形态（页签里用）：不套抽屉，内容照样在，请求参数照样对', async () => {
     render(<CommentsPanel embedded targetTypeCode="project" targetId={3} />);
 
