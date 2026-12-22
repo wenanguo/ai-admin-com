@@ -4,23 +4,25 @@
 
 ## 目标
 
-- **关联**：issue #492 · PR #（本单）
+- **关联**：issue #492 · PR #496
 - **一句话**：任务页多一个**树视图**（`?view=tree`）⇒ 按 `parent_id` 把任务摊成树 ⇒ **孤儿任务当根、环不死循环、超过 3 层缩进显示不隐藏** ⇒ 与列表 / 看板 / 甘特**同一份数据、同一份过滤、同一套工具栏、同一个切换器**。
 
 ## 状态
 
-**已完成**（组件 + 纯函数 + 单测 + 静态守卫全绿；**PR 只开不合并** ⇒ 等 PM 合并）。
+**已合并**（2026-12-22 合并进 `main`，squash 提交 `864ddf9`；PR #496 · issue #492 已随之关闭）。
+
+> 合并前：组件 + 纯函数 + 单测 + 静态守卫全绿，CI 全绿（macOS 那条只是 runner 排队，非 required check），无 review 意见，由协调者合并。
 
 ## 已完成
 
 | 提交 | 做了什么 |
 | ---- | -------- |
-| `（本单）` | `frontend/src/components/pm/task/buildTaskTree.ts` —— **纯函数**：`buildTaskTree(tasks)` 组树（孤儿 / 环 ⇒ 当根）、`flattenTaskTree(tree, { expandedKeys })` 摊平成一行行（`level = min(depth, 3)` ⇒ 超出部分缩进显示、不隐藏）· `TASK_TREE_MAX_DEPTH = 3` |
-| `（本单）` | `frontend/src/components/pm/task/TaskTreeView.tsx` —— **第 4 个视图**：标题 / 状态 / 负责人 / 优先级 / 估时 / 子任务计数（**与列表同一口径**）· 展开 / 收起（**默认展开第一层**）· 批量删除（文案与列表**逐字一致**，共用 `deleteConfirmText.ts`）· 三条「不静默」提示（超 3 层 / 孤儿 / 成环） |
-| `（本单）` | `frontend/src/components/pm/task/TaskViewSwitcher.tsx` —— `TaskView` 加 `'tree'` · `VIEW_OPTIONS` 加第 4 项（`ApartmentOutlined` · 文案「树」）· **前三个选项的文案一个字没动**（e2e 靠它们定位） |
-| `（本单）` | `frontend/src/components/pm/task/TaskWorkspace.tsx` —— `parseTaskView()` 认 `'tree'`（⇒ 刷新与 `?view=tree` 深链接都留在树视图）· 挂载 `<TaskTreeView>` |
-| `（本单）` | `frontend/src/components/pm/task/buildTaskTree.test.ts`（10 条）· `TaskTreeView.test.tsx`（14 条）· `TaskViewSwitcher.test.tsx`（+2 条）· `TaskWorkspace.test.tsx`（+3 条）—— **既有测试一条没删** |
-| `（本单）` | `scripts/e2e/task-view-switcher.static.cjs` —— 守卫加 4 项（`'tree'` 选项 / 树视图的切换器落点 / 工作台接上了树视图 / `parseTaskView` 认 `'tree'`）⇒ **改断言，不删断言** |
+| `864ddf9` | `frontend/src/components/pm/task/buildTaskTree.ts` —— **纯函数**：`buildTaskTree(tasks)` 组树（孤儿 / 环 ⇒ 当根）、`flattenTaskTree(tree, { expandedKeys })` 摊平成一行行（`level = min(depth, 3)` ⇒ 超出部分缩进显示、不隐藏）· `TASK_TREE_MAX_DEPTH = 3` |
+| `864ddf9` | `frontend/src/components/pm/task/TaskTreeView.tsx` —— **第 4 个视图**：标题 / 状态 / 负责人 / 优先级 / 估时 / 子任务计数（**与列表同一口径**）· 展开 / 收起（**默认展开第一层**）· 批量删除（文案与列表**逐字一致**，共用 `deleteConfirmText.ts`）· 三条「不静默」提示（超 3 层 / 孤儿 / 成环） |
+| `864ddf9` | `frontend/src/components/pm/task/TaskViewSwitcher.tsx` —— `TaskView` 加 `'tree'` · `VIEW_OPTIONS` 加第 4 项（`ApartmentOutlined` · 文案「树」）· **前三个选项的文案一个字没动**（e2e 靠它们定位） |
+| `864ddf9` | `frontend/src/components/pm/task/TaskWorkspace.tsx` —— `parseTaskView()` 认 `'tree'`（⇒ 刷新与 `?view=tree` 深链接都留在树视图）· 挂载 `<TaskTreeView>` |
+| `864ddf9` | `frontend/src/components/pm/task/buildTaskTree.test.ts`（10 条）· `TaskTreeView.test.tsx`（14 条）· `TaskViewSwitcher.test.tsx`（+2 条）· `TaskWorkspace.test.tsx`（+3 条）—— **既有测试一条没删** |
+| `864ddf9` | `scripts/e2e/task-view-switcher.static.cjs` —— 守卫加 4 项（`'tree'` 选项 / 树视图的切换器落点 / 工作台接上了树视图 / `parseTaskView` 认 `'tree'`）⇒ **改断言，不删断言** |
 
 **下一步（具体到文件与命令）**：
 
