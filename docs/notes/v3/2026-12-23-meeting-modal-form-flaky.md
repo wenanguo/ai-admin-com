@@ -9,7 +9,9 @@
 
 ## 状态
 
-**已完成**（PR #514 已开 · 等 CI 与 review；**不合并**（合并由协调者做）· **不关 issue #509**）。
+**已合并**（2026-12-23 合并进 `main`，squash 提交 `1789ef8`；PR #514 · issue #509 已随之关闭）。
+
+> 合并前：根因已定位并**确定性复现**（慢 mock ⇒ 修前必红、修后必绿）· 连跑 25 次（无负载）+ 20 次（有负载）全绿 · 既有断言期望值一字未动 · 无 skip / retry · 组件与业务行为一字未改 · CI 全绿、无未解决 review thread，由协调者合并。
 
 ## 已完成
 
@@ -17,7 +19,7 @@
 | ---- | -------- |
 | `45340d1` | `frontend/src/components/pm/meeting/MeetingModalForm.test.tsx` —— ⭐ **只改「参会人回填成张三」那一条的等待逻辑**：先 `await vi.waitFor(() => expect(mocks.listUsers).toHaveBeenCalled(), { timeout: 10_000 })`（等**因**：远程候选真的被请求），再 `await vi.waitFor(() => expect(...textContent).toContain('张三'), { timeout: 10_000 })`（等**果**：名字真的渲染出来）⇒ ⛔ **既有断言的期望值一个字没动**（`toContain('张三')` 原样）· ⛔ **没有 skip / retry** · ⛔ **组件（`MeetingModalForm.tsx`）一字未改** |
 
-**下一步（收尾）**：PR #514 的 CI 全绿 + 无未解决 review thread ⇒ 由协调者合并（**开发 agent 不合并、不关 issue**）。
+**下一步（收尾）**：无 —— PR #514 已合并、issue #509 已关闭。⚠️ **范围外的发现**：整仓另有 4 个**同族** flaky（`ProjectTransitionModal` / 角色权限弹窗 / AI 对话页 / 项目筛选面板 ⇒ 都是 `testTimeout(15s)` 被打满）⇒ 建议**另开单**（同属 v3.2 · 测试可靠性线）。
 
 ## 根因（★ 最值钱的部分）
 
