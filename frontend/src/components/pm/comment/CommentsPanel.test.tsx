@@ -105,7 +105,7 @@ function items(): HTMLElement[] {
 
 /** 渲染面板并等列表出来（任务侧口径：`target_type_code='task'` + `target_id=12`） */
 async function renderPanel() {
-  const view = render(
+  const view = await render(
     <CommentsPanel
       open
       targetTypeCode="task"
@@ -377,7 +377,7 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
 
   for (const item of CASES) {
     it(`${item.code} ⇒ 请求里带 target_type_code=${item.code} + target_id=${item.id}`, async () => {
-      render(
+            await render(
         <CommentsPanel
           open
           targetTypeCode={item.code}
@@ -399,7 +399,7 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
   }
 
   it('⛔ 不在白名单里的目标类型（document）⇒ **一个请求都不发**', async () => {
-    render(
+        await render(
       <CommentsPanel
         open
         targetTypeCode="document"
@@ -420,7 +420,7 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
   });
 
   it('⭐ 测试 id 前缀：传 \'task\' ⇒ id 变成 task-comments-panel（**既有 e2e 脚本靠它定位**）', async () => {
-    render(
+        await render(
       <CommentsPanel
         open
         targetTypeCode="task"
@@ -443,7 +443,7 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
   });
 
   it('内嵌形态（页签里用）：不套抽屉，内容照样在，请求参数照样对', async () => {
-    render(<CommentsPanel embedded targetTypeCode="project" targetId={3} />);
+    await render(<CommentsPanel embedded targetTypeCode="project" targetId={3} />);
 
     await vi.waitFor(() => {
       expect(items().length).toBe(2);
