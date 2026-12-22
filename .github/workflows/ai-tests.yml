@@ -57,5 +57,18 @@ jobs:
       #    （它是**独立包** ⇒ 从干净 main 直接跑 `node --test ai/test/` 会
       #    `ERR_MODULE_NOT_FOUND`）。
       - run: npm ci
-      # 41 条单测（不 spawn 真 dsh · 打桩的假二进制 · ~337 ms）。
-      - run: node --test test/
+      # ⚠️ **必须给「文件 glob」，不能给目录** ⇒ ⇒ Node 24 **不认**
+      #    `node --test test/`（它把目录当成 glob 命中了目录自己 ⇒
+      #    `Cannot find module '.../ai/test'` ⇒ **一条测试都没跑就红**）
+      #    ⇒ ⇒ 目录搜索是 Node 26 才有的行为（nodejs/node#64637）
+      #    ⇒ ⇒ 这里给**文件 glob**（`test/*.test.mjs`）⇒ 任何 Node ≥ 22.6 都认。
+      - run: node --test "test/*.test.mjs"
+      # ⚠️ 「glob 写错 ⇒ **0 条测试却 exit 0**」是最阴的坑 ⇒ ⇒ 显式数一遍文件。
+      - name: 确认测试文件在位（防「glob 写错 ⇒ 静默 0 条」）
+        run: |
+          count=$(ls test/*.test.mjs | wc -l)
+          echo "测试文件数：$count"
+          if [ "$count" -lt 1 ]; then
+            echo "✗ 没找到测试文件 ⇒ glob 写错了？"
+            exit 1
+          fi

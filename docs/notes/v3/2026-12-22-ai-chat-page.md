@@ -63,6 +63,11 @@ node scripts/e2e/ai-no-direct-backend.static.cjs
 # 全部 static 守卫
 npm run e2e:static
 
+# ai/ 模块的单测（41 条）—— ⚠️ 两个前提：
+#   ① ai/ 是**独立包** ⇒ 先 `cd ai && npm ci`（否则 ERR_MODULE_NOT_FOUND）
+#   ② **给文件 glob，不要给目录** ⇒ Node 24 不认 `node --test ai/test/`
+npm run test:ai
+
 # 本地手动试（要先起 ai/ 模块 · 见上一条 note 的「怎么验」）
 #   cd ai && npm ci && node src/start.mjs
 #   然后另开一个终端：cd frontend && npm run dev
@@ -77,3 +82,5 @@ npm run e2e:static
 - ⚠️ **vitest browser 的 `expect.element` 只支持一小部分 matcher**（`toBeVisible` / `toBeInTheDocument` / `toBeDisabled` …）⇒ **`toContainText` 不存在**（会报 `Invalid Chai property`）⇒ ⇒ 断言「某段文字不存在」要用 `page.getByTestId(…).query()?.textContent` 自己查。
 - ⚠️ **`getByText(/没有/…)` 找不到元素时会抛错**（不是「断言失败」）⇒ ⇒ 「**不该**出现某段文字」这类断言别用 `getByText` + `.not` ⇒ 用 `query()?.textContent`。
 - ⛔ **`ai/` 是独立包** ⇒ 跑它的单测前**必须** `cd ai && npm ci`（否则 `ERR_MODULE_NOT_FOUND`）。
+- ⚠️ **Node 24 不认 `node --test <目录>`** ⇒ 它把目录当成 glob 命中了目录**自己** ⇒ `Cannot find module '.../ai/test'` ⇒ **一条测试都没跑就红**（目录搜索是 Node 26 才有的行为 · nodejs/node#64637）⇒ ⇒ 一律给**文件 glob**（`node --test ai/test/*.test.mjs`）⇒ 仓根的 `npm run test:ai` 已按这个口径改过。
+- ⚠️ **「glob 写错 ⇒ 0 条测试却 exit 0」**是最阴的坑 ⇒ ⇒ CI 里额外加了一步「数一遍测试文件数」⇒ 别把那个检查删了。
