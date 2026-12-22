@@ -19,7 +19,7 @@
 | `（本单）` | `frontend/src/components/pm/task/TaskTreeView.tsx` —— **第 4 个视图**：标题 / 状态 / 负责人 / 优先级 / 估时 / 子任务计数（**与列表同一口径**）· 展开 / 收起（**默认展开第一层**）· 批量删除（文案与列表**逐字一致**，共用 `deleteConfirmText.ts`）· 三条「不静默」提示（超 3 层 / 孤儿 / 成环） |
 | `（本单）` | `frontend/src/components/pm/task/TaskViewSwitcher.tsx` —— `TaskView` 加 `'tree'` · `VIEW_OPTIONS` 加第 4 项（`ApartmentOutlined` · 文案「树」）· **前三个选项的文案一个字没动**（e2e 靠它们定位） |
 | `（本单）` | `frontend/src/components/pm/task/TaskWorkspace.tsx` —— `parseTaskView()` 认 `'tree'`（⇒ 刷新与 `?view=tree` 深链接都留在树视图）· 挂载 `<TaskTreeView>` |
-| `（本单）` | `frontend/src/components/pm/task/buildTaskTree.test.ts`（11 条）· `TaskTreeView.test.tsx`（14 条）· `TaskViewSwitcher.test.tsx`（+2 条）· `TaskWorkspace.test.tsx`（+3 条）—— **既有测试一条没删** |
+| `（本单）` | `frontend/src/components/pm/task/buildTaskTree.test.ts`（10 条）· `TaskTreeView.test.tsx`（14 条）· `TaskViewSwitcher.test.tsx`（+2 条）· `TaskWorkspace.test.tsx`（+3 条）—— **既有测试一条没删** |
 | `（本单）` | `scripts/e2e/task-view-switcher.static.cjs` —— 守卫加 4 项（`'tree'` 选项 / 树视图的切换器落点 / 工作台接上了树视图 / `parseTaskView` 认 `'tree'`）⇒ **改断言，不删断言** |
 
 **下一步（具体到文件与命令）**：
