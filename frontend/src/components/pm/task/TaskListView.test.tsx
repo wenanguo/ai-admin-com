@@ -25,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   listUsers: vi.fn(),
   /** 批量删除调它（issue #472）—— 删除接口的入参是**裸数组** */
   deleteTasks: vi.fn(),
+  /** 评论列表（issue #493 的评论面板） */
+  listComments: vi.fn(),
   /**
    * 权限白名单（**null = 全给**）。
    *
@@ -71,6 +73,14 @@ vi.mock('@/services/api/system/user', () => ({
   listUsers: mocks.listUsers,
 }));
 
+// 评论 service（issue #493）—— 打桩才能断言**请求体**
+vi.mock('@/services/api/pm/comment', () => ({
+  listComments: mocks.listComments,
+  createComment: vi.fn(),
+  updateComment: vi.fn(),
+  deleteComments: vi.fn(),
+}));
+
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
 import { TaskListView } from './TaskListView';
 
@@ -98,6 +108,7 @@ function setup() {
     },
   });
   mocks.listMilestones.mockResolvedValue({ data: { items: [], total: 0 } });
+  mocks.listComments.mockResolvedValue({ data: { items: [] } });
   mocks.listUsers.mockResolvedValue({ data: { items: [] } });
   mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
     data:
@@ -654,5 +665,63 @@ describe('TaskListView 的批量删除（issue #472）', () => {
         (button) => button.textContent?.replace(/\s/g, '') === '批量删除',
       ),
     ).toBe(false);
+  });
+});
+
+/**
+ * **任务列表的「评论」入口**（issue #470 建立 · issue #493 泛化后不变）。
+ *
+ * 钉死两件事：
+ * 1. 点「评论」⇒ 请求里带 `target_type_code='task'` + `target_id=任务 id`
+ *    （泛化后**任务侧行为一个字没变**）；
+ * 2. ⛔ 没有评论查询权限 ⇒ **入口整个不渲染**（不是 disabled）。
+ */
+describe('TaskListView 的「评论」入口（issue #493 · 任务侧行为不变）', () => {
+  async function waitForRows() {
+    await vi.waitFor(() => {
+      expect(
+        document.querySelectorAll('.ant-table-tbody tr.ant-table-row').length,
+      ).toBe(3);
+    });
+  }
+
+  /** 第一行的「评论」按钮 */
+  function firstRowCommentButton(): HTMLButtonElement | undefined {
+    return Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '.ant-table-tbody tr.ant-table-row button',
+      ),
+    ).find((button) => button.textContent?.trim() === '评论');
+  }
+
+  it('点「评论」⇒ 按 target_type_code=task + target_id 取评论', async () => {
+    setup();
+    await renderList();
+    await waitForRows();
+
+    const button = firstRowCommentButton();
+    expect(button, '操作列里没有「评论」按钮').toBeTruthy();
+    button?.click();
+
+    await vi.waitFor(() => {
+      expect(mocks.listComments).toHaveBeenCalled();
+    });
+    expect(mocks.listComments).toHaveBeenCalledWith({
+      target_type_code: 'task',
+      target_id: 1,
+      page_no: 1,
+      page_size: 100,
+    });
+  });
+
+  it('⛔ 没有评论查询权限 ⇒ 「评论」按钮整个不出现', async () => {
+    setup();
+    mocks.grantedPerms = new Set(['module_pm_project:pm_task:query']);
+    await renderList();
+    await waitForRows();
+
+    expect(firstRowCommentButton(), '没权限时不该给一个点不开的「评论」').toBe(
+      undefined,
+    );
   });
 });

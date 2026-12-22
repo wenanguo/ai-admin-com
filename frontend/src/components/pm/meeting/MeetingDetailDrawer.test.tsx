@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
 /**
@@ -13,10 +14,33 @@ import { render } from 'vitest-browser-react';
 
 const mocks = vi.hoisted(() => ({
   getDictDataByType: vi.fn(),
+  /** 评论列表（issue #493 的评论入口） */
+  listComments: vi.fn(),
+  /** 权限白名单（null = 全给） */
+  grantedPerms: null as null | Set<string>,
+}));
+
+vi.mock('@umijs/max', () => ({
+  useAccess: () => ({
+    hasPermission: (perm: string) =>
+      mocks.grantedPerms === null ? true : mocks.grantedPerms.has(perm),
+  }),
+  // 评论面板（issue #493）要拿当前用户 ⇒ 判「是不是自己的评论」
+  useModel: () => ({
+    initialState: { currentUser: { id: 1, name: '管理员' } },
+  }),
 }));
 
 vi.mock('@/services/api/system/dict', () => ({
   getDictDataByType: mocks.getDictDataByType,
+}));
+
+// 评论 service（issue #493）—— 打桩才能断言**请求体**
+vi.mock('@/services/api/pm/comment', () => ({
+  listComments: mocks.listComments,
+  createComment: vi.fn(),
+  updateComment: vi.fn(),
+  deleteComments: vi.fn(),
 }));
 
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
@@ -29,6 +53,8 @@ function setup() {
         ? [{ dict_value: 'planned', dict_label: '待召开', list_class: 'info' }]
         : [],
   }));
+  mocks.listComments.mockResolvedValue({ data: { items: [] } });
+  mocks.grantedPerms = null;
   clearDictOptionsCache();
 }
 
@@ -102,5 +128,70 @@ describe('MeetingDetailDrawer', () => {
     expect(text).not.toContain('录音');
     expect(text).not.toContain('转写');
     expect(text).not.toContain('AI 总结');
+  });
+});
+
+/**
+ * **会议记录详情抽屉 · 评论入口**（issue #493）。
+ *
+ * 钉死两件事：
+ * 1. 点「评论」⇒ 请求里带 `target_type_code='meeting'` + `target_id=会议 id`；
+ * 2. ⛔ 没有评论查询权限 ⇒ **入口整个不渲染**（不是 disabled）。
+ */
+describe('会议记录详情抽屉 · 评论入口（issue #493）', () => {
+  it('点「评论」⇒ 按 target_type_code=meeting + target_id 取评论', async () => {
+    setup();
+    await render(
+      <MeetingDetailDrawer
+        open
+        record={{ id: 3, project_id: 7, title: '需求评审会' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="meeting-detail-drawer"]'),
+      ).toBeTruthy();
+    });
+
+    const entry = document.querySelector<HTMLElement>(
+      '[data-testid="meeting-comment-entry"]',
+    );
+    expect(entry, '抽屉里没有「评论」入口').toBeTruthy();
+
+    await userEvent.click(entry as HTMLElement);
+
+    await vi.waitFor(() => {
+      expect(mocks.listComments).toHaveBeenCalled();
+    });
+    expect(mocks.listComments).toHaveBeenCalledWith({
+      target_type_code: 'meeting',
+      target_id: 3,
+      page_no: 1,
+      page_size: 100,
+    });
+  });
+
+  it('⛔ 没有评论查询权限 ⇒ 入口整个不渲染', async () => {
+    setup();
+    mocks.grantedPerms = new Set([]);
+    await render(
+      <MeetingDetailDrawer
+        open
+        record={{ id: 3, project_id: 7, title: '需求评审会' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="meeting-detail-drawer"]'),
+      ).toBeTruthy();
+    });
+
+    expect(
+      document.querySelector('[data-testid="meeting-comment-entry"]'),
+    ).toBeNull();
   });
 });

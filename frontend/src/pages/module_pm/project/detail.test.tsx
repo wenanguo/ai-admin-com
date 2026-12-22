@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   getProjectDetail: vi.fn(),
   /** 权限判断（可控 ⇒ 能验「没权限时那个按钮**不出现**」） */
   hasPermission: vi.fn<(code: string) => boolean>(),
+  /** 评论列表（issue #493 的「评论」页签） */
+  listComments: vi.fn(),
 }));
 
 vi.mock('@umijs/max', () => ({
@@ -31,6 +33,14 @@ vi.mock('@/services/api/pm/meStats', () => ({
   getMyStats: vi.fn().mockResolvedValue({
     data: { active_tasks: 0, week_done: 0, ai_used: 0 },
   }),
+}));
+
+// 评论 service（issue #493 的「评论」页签）—— 打桩才能断言**请求体**
+vi.mock('@/services/api/pm/comment', () => ({
+  listComments: mocks.listComments,
+  createComment: vi.fn(),
+  updateComment: vi.fn(),
+  deleteComments: vi.fn(),
 }));
 
 // 四个 tab 的内容（里程碑/任务/风险/成员）在本页只测间距 ⇒ 直接打桩，
@@ -338,6 +348,8 @@ describe('项目详情页 · 「进度」页签（issue #491）', () => {
       '里程碑',
       '任务',
       '风险',
+      // ⚠️ issue #493：「评论」插在「风险」之后（既有页签的顺序一字不动）
+      '评论',
       '会议记录',
       '成员',
       '进度',
@@ -355,5 +367,75 @@ describe('项目详情页 · 「进度」页签（issue #491）', () => {
       '「进度」页签没有限定到当前项目',
     ).toBe('1');
     expect(view.element().getAttribute('data-embedded')).toBe('true');
+  });
+});
+
+/**
+ * **「评论」页签**（issue #493）。
+ *
+ * 钉死四件事：
+ * 1. 详情页有 **8 个**页签，「评论」**插在「风险」之后**（既有页签顺序不动）；
+ * 2. 点开「评论」⇒ 请求里的 `target_type_code='project'` + `target_id=项目 id`；
+ * 3. 形态与其它页签一致（**内嵌**，不套抽屉）；
+ * 4. ⛔ 没有 `module_pm_comment:pm_comment:query` ⇒ **页签整个不渲染**。
+ */
+describe('项目详情页 · 「评论」页签（issue #493）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+    mocks.getProjectDetail.mockResolvedValue({
+      data: { id: 1, name: '项目一', code: 'P-001', status_code: 'planning' },
+    });
+    mocks.listComments.mockResolvedValue({ data: { items: [] } });
+  });
+
+  it('8 个页签：「评论」插在「风险」之后、「会议记录」之前', async () => {
+    const { container } = await render(<ProjectDetail />);
+
+    const labels = Array.from(
+      container.querySelectorAll<HTMLElement>('.ant-tabs-tab'),
+    ).map((tab) => tab.textContent?.trim());
+
+    expect(labels).toEqual([
+      '概览',
+      '里程碑',
+      '任务',
+      '风险',
+      '评论',
+      '会议记录',
+      '成员',
+      '进度',
+    ]);
+  });
+
+  it('点开「评论」⇒ 按 target_type_code=project + target_id=项目 id 取评论', async () => {
+    const { getByRole } = await render(<ProjectDetail />);
+
+    await userEvent.click(getByRole('tab', { name: '评论' }));
+
+    await vi.waitFor(() => {
+      expect(mocks.listComments).toHaveBeenCalled();
+    });
+    expect(mocks.listComments).toHaveBeenCalledWith({
+      target_type_code: 'project',
+      target_id: 1,
+      page_no: 1,
+      page_size: 100,
+    });
+  });
+
+  it('⛔ 没有评论查询权限 ⇒ **页签整个不渲染**（不是 disabled）', async () => {
+    mocks.hasPermission.mockImplementation(
+      (code: string) => code !== 'module_pm_comment:pm_comment:query',
+    );
+
+    const { container } = await render(<ProjectDetail />);
+
+    const labels = Array.from(
+      container.querySelectorAll<HTMLElement>('.ant-tabs-tab'),
+    ).map((tab) => tab.textContent?.trim());
+
+    expect(labels).not.toContain('评论');
+    expect(labels).toContain('进度');
   });
 });
