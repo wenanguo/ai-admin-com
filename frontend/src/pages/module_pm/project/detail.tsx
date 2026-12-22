@@ -19,6 +19,7 @@ import ProjectTransitionModal, {
 import { renderJsonTags } from '@/components/pm/JsonTags';
 import { MilestoneListView } from '@/components/pm/milestone/MilestoneListView';
 import { MeetingListView } from '@/components/pm/meeting/MeetingListView';
+import { ProgressTab } from '@/components/pm/progress/ProgressTab';
 import { RiskListView } from '@/components/pm/risk/RiskListView';
 import { TaskWorkspace } from '@/components/pm/task/TaskWorkspace';
 import { getProjectDetail, type ProjectOut } from '@/services/api/pm/project';
@@ -300,6 +301,22 @@ const ProjectDetail: React.FC = () => {
             key: 'members',
             label: '成员',
             children: <MembersTab projectId={projectId} />,
+          },
+          {
+            /*
+              **「进度」页签**（issue #491）——
+
+              ⭐ 四个指标（任务完成率 · 估时完成率 · 里程碑达成率 · 项目健康度）
+                ⇒ **口径全部来自 `@/components/pm/progress/health`**（与 #490 的
+                PM 工作台**同一套** ⇒ 同一个项目两个页面算出同一个数）。
+
+              ⚠️ **放在最后**（前几个页签的 key 与顺序一字不动 ⇒ #493 把第 5 个
+                页签扩成「评论」时，最终顺序 = 概览/里程碑/任务/风险/评论/进度）。
+              ⛔ **只读**：不发任何写请求；⛔ **不做真燃尽图**（缺后端快照表）。
+            */
+            key: 'progress',
+            label: '进度',
+            children: <ProgressTab projectId={projectId} embedded />,
           },
         ]}
       />

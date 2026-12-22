@@ -75,6 +75,20 @@ vi.mock('./MembersTab', () => ({
   MembersTab: () => <div>成员</div>,
 }));
 
+// 「进度」页签（issue #491）—— 同款打桩：桩把 projectId 摊在 DOM 上
+// ⇒ 用例能断言「这个页签**只**算当前项目的指标」。
+vi.mock('@/components/pm/progress/ProgressTab', () => ({
+  ProgressTab: (props: { projectId?: number; embedded?: boolean }) => (
+    <div
+      data-testid="progress-view"
+      data-embedded={String(props.embedded)}
+      data-project-id={String(props.projectId)}
+    >
+      进度
+    </div>
+  ),
+}));
+
 import ProjectDetail from './detail';
 
 /**
@@ -290,6 +304,56 @@ describe('项目详情页 · 「会议记录」页签（issue #471）', () => {
       '会议记录页签没有限定到当前项目',
     ).toBe('1');
     // 与其它页签同一口径：详情页里**不套白卡**
+    expect(view.element().getAttribute('data-embedded')).toBe('true');
+  });
+});
+
+/**
+ * **「进度」页签**（issue #491）。
+ *
+ * 钉死三件事：
+ * 1. 详情页**最后**一个页签是「进度」（⭐ 加在最后 ⇒ 前几个页签不动）；
+ * 2. **前 5 个页签的顺序与文案一字不动**（⭐ #493 会把第 5 个扩成「评论」
+ *    ⇒ 本单只管「进度」在最后）；
+ * 3. 它**只看当前项目**（`projectId` = 路由里的项目 id）且**嵌在页签里**。
+ */
+describe('项目详情页 · 「进度」页签（issue #491）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+    mocks.getProjectDetail.mockResolvedValue({
+      data: { id: 1, name: '项目一', code: 'P-001', status_code: 'planning' },
+    });
+  });
+
+  it('「进度」是最后一个页签，前面的页签顺序与文案一字不动', async () => {
+    const { container } = await render(<ProjectDetail />);
+
+    const labels = Array.from(
+      container.querySelectorAll<HTMLElement>('.ant-tabs-tab'),
+    ).map((tab) => tab.textContent?.trim());
+
+    expect(labels).toEqual([
+      '概览',
+      '里程碑',
+      '任务',
+      '风险',
+      '会议记录',
+      '成员',
+      '进度',
+    ]);
+  });
+
+  it('点开「进度」⇒ 只算当前项目的指标（并嵌在页签里，不套白卡）', async () => {
+    const { getByRole, getByTestId } = await render(<ProjectDetail />);
+
+    await userEvent.click(getByRole('tab', { name: '进度' }));
+
+    const view = getByTestId('progress-view');
+    expect(
+      view.element().getAttribute('data-project-id'),
+      '「进度」页签没有限定到当前项目',
+    ).toBe('1');
     expect(view.element().getAttribute('data-embedded')).toBe('true');
   });
 });
