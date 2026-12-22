@@ -39,4 +39,32 @@ describe('视图切换器（issue #282）', () => {
 
     expect(onChange).toHaveBeenCalledWith('gantt');
   });
+
+  /**
+   * **第四个选项 = 树视图**（issue #492）。
+   *
+   * ⚠️ 前三个选项的**文案一个字都不许改**（e2e 靠它们定位）⇒ 下面的用例
+   *    把「列表 / 看板 / 甘特」**逐字**钉住。
+   */
+  it('四个选项都在（前三个文案不变 + 新增「树」）', async () => {
+    const { container } = await render(
+      <TaskViewSwitcher value="tree" onChange={vi.fn()} />,
+    );
+
+    const labels = Array.from(
+      container.querySelectorAll('.ant-segmented-item'),
+    ).map((item) => item.textContent);
+    expect(labels).toEqual(['列表', '看板', '甘特', '树']);
+  });
+
+  it('点了「树」⇒ onChange 带上 tree（切得过去）', async () => {
+    const onChange = vi.fn();
+    const { getByText } = await render(
+      <TaskViewSwitcher value="list" onChange={onChange} />,
+    );
+
+    await getByText('树').click();
+
+    expect(onChange).toHaveBeenCalledWith('tree');
+  });
 });

@@ -4,16 +4,17 @@ import { useCallback, useRef, useState } from 'react';
 import { TaskBoard } from './TaskBoard';
 import { TaskGantt } from './TaskGantt';
 import { TaskListView } from './TaskListView';
+import { TaskTreeView } from './TaskTreeView';
+import type { TaskView } from './TaskViewSwitcher';
 import {
   parseTaskFilterParams,
   writeTaskFilterParams,
 } from './taskFilterParams';
-import type { TaskFilterValues } from './useTaskFilters';
-import type { TaskView } from './TaskViewSwitcher';
 import { SharedTaskFiltersProvider } from './useSharedTaskFilters';
+import type { TaskFilterValues } from './useTaskFilters';
 
 /**
- * **任务工作台** —— 列表 / 看板 / 甘特三种展现形式，一个页面。
+ * **任务工作台** —— 列表 / 看板 / 甘特 / **树**四种展现形式，一个页面。
  *
  * ## 为什么是一个页面
  *
@@ -23,19 +24,26 @@ import { SharedTaskFiltersProvider } from './useSharedTaskFilters';
  *
  * ## 视图状态放 URL
  *
- * `?view=list|board|gantt` ⇒ 刷新保持、深链接可用、侧边栏「任务」高亮不受影响
+ * `?view=list|board|gantt|tree` ⇒ 刷新保持、深链接可用、侧边栏「任务」高亮不受影响
  * （pathname 还是 `/pm/task`）。
  *
  * ⚠️ 旧地址 `/pm/task/board` / `/pm/task/gantt` 保留成**重定向**
  * （见 config/routes.ts）⇒ 老链接不失效。
  */
 
-/** 三种展现形式（类型跟着切换器走 ⇒ 一处来源） */
+/** 四种展现形式（类型跟着切换器走 ⇒ 一处来源） */
 export type { TaskView };
 
-/** 解析 URL 上的 `view` 参数（认不出来 ⇒ 列表） */
+/**
+ * 解析 URL 上的 `view` 参数（认不出来 ⇒ 列表）。
+ *
+ * ⚠️ **`tree` 也要认**（issue #492）⇒ 否则切到树视图后**刷新就退回列表**、
+ *    `?view=tree` 深链接打不开。
+ */
 export function parseTaskView(raw: string | null): TaskView {
-  if (raw === 'board' || raw === 'gantt' || raw === 'list') return raw;
+  if (raw === 'board' || raw === 'gantt' || raw === 'list' || raw === 'tree') {
+    return raw;
+  }
   return 'list';
 }
 
@@ -113,9 +121,7 @@ export function TaskWorkspace({
     ⚠️ **只在首次挂载解析一次**（`useState` 的惰性初始化）：
     视图切换会改 URL ⇒ 每次都重新解析 ⇒ 用户刚改的条件会被冲掉。
   */
-  const [initialFilters] = useState(() =>
-    parseTaskFilterParams(searchParams),
-  );
+  const [initialFilters] = useState(() => parseTaskFilterParams(searchParams));
 
   /**
    * URL 上的参数**最新值**（写回筛选条件时要用）。
@@ -197,6 +203,14 @@ export function TaskWorkspace({
         ) : null}
         {view === 'gantt' ? (
           <TaskGantt
+            projectId={projectId}
+            view={view}
+            onViewChange={changeView}
+            embedded={embedded}
+          />
+        ) : null}
+        {view === 'tree' ? (
+          <TaskTreeView
             projectId={projectId}
             view={view}
             onViewChange={changeView}

@@ -107,6 +107,29 @@ vi.mock('./TaskGantt', () => ({
   },
 }));
 
+/**
+ * **树视图**（issue #492）—— 这里只关心工作台把它接上（渲染本身由
+ * `TaskTreeView.test.tsx` 把守）⇒ 换成空壳。
+ */
+vi.mock('./TaskTreeView', () => ({
+  TaskTreeView: (props: {
+    view: string;
+    onViewChange: (next: string) => void;
+    embedded?: boolean;
+  }) => {
+    mocks.onViewChange = props.onViewChange;
+    return (
+      <div
+        data-testid="view-tree"
+        data-view={props.view}
+        data-embedded={String(props.embedded)}
+      >
+        树
+      </div>
+    );
+  },
+}));
+
 import { TaskWorkspace } from './TaskWorkspace';
 
 beforeEach(() => {
@@ -263,5 +286,44 @@ describe('TaskWorkspace 认 URL 上的 task_id（issue #435）', () => {
     expect(
       getByTestId('view-list').element().getAttribute('data-focus-task-id'),
     ).toBe('');
+  });
+});
+
+/**
+ * **树视图**（issue #492）—— 第四个视图。
+ *
+ * 钉死两件事：
+ * 1. **`?view=tree` 能打开树视图**（`parseTaskView` 认 `tree`）
+ *    ⇒ 否则切到树视图后**刷新就退回列表**、`?view=tree` 深链接打不开；
+ * 2. **embedded 标记也传下去**（详情页里不套白卡）。
+ */
+describe('TaskWorkspace 认 URL 上的 view=tree（issue #492）', () => {
+  it('?view=tree ⇒ 挂的是树视图', async () => {
+    mocks.searchParams = new URLSearchParams('view=tree');
+
+    const { getByTestId } = await render(<TaskWorkspace />);
+    await expect.element(getByTestId('view-tree')).toBeVisible();
+
+    expect(getByTestId('view-tree').element().getAttribute('data-view')).toBe(
+      'tree',
+    );
+  });
+
+  it('?view=tree ⇒ embedded 也传下去（详情页里不套白卡）', async () => {
+    mocks.searchParams = new URLSearchParams('view=tree');
+
+    const { getByTestId } = await render(<TaskWorkspace embedded />);
+    await expect.element(getByTestId('view-tree')).toBeVisible();
+
+    expect(
+      getByTestId('view-tree').element().getAttribute('data-embedded'),
+    ).toBe('true');
+  });
+
+  it('认不出来的 view ⇒ 退回列表（别挂一个不存在的视图）', async () => {
+    mocks.searchParams = new URLSearchParams('view=nope');
+
+    const { getByTestId } = await render(<TaskWorkspace />);
+    await expect.element(getByTestId('view-list')).toBeVisible();
   });
 });
