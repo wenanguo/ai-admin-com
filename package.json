@@ -11,6 +11,7 @@
     "lint": "npm --prefix frontend run lint",
     "test": "npm --prefix frontend run test",
     "test:agent": "node --test scripts/agent/*.test.cjs",
+    "test:ai": "node --test ai/test/",
     "test:frontend": "npm --prefix frontend run test",
     "e2e": "npm --prefix frontend run e2e",
     "e2e:web": "node scripts/e2e/web-container.cjs",
@@ -23,6 +24,10 @@
     "e2e:ai-residue-gone:static": "node scripts/e2e/ai-residue-gone.static.cjs",
     "e2e:directory-structure:static": "node scripts/e2e/directory-structure.static.cjs",
 
+    "e2e:ai-chat": "node scripts/e2e/ai-chat-service.cjs",
+    "e2e:ai-chat:static": "node scripts/e2e/ai-chat-service.cjs",
+    "e2e:ai-versions-lock:static": "node scripts/e2e/ai-versions-lock.static.cjs",
+    "e2e:ai-no-secrets:static": "node scripts/e2e/ai-no-secrets.static.cjs",
     "e2e:dsh-profile": "node scripts/e2e/dsh-profile-real-pnpm.cjs",
     "biome": "npm --prefix frontend run biome",
     "tsc": "npm --prefix frontend run tsc",
