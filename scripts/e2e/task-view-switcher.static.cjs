@@ -58,6 +58,7 @@ const FILES = {
   workspace: 'frontend/src/components/pm/task/TaskWorkspace.tsx',
   board: 'frontend/src/components/pm/task/TaskBoard.tsx',
   gantt: 'frontend/src/components/pm/task/TaskGantt.tsx',
+  tree: 'frontend/src/components/pm/task/TaskTreeView.tsx',
 };
 
 const failures = [];
@@ -128,6 +129,15 @@ console.log('① 切换器：三个视图共用一个组件（TaskViewSwitcher�
       switcher.includes("'board'") &&
       switcher.includes("'gantt'"),
     '少了某个视图 ⇒ 切不过去',
+  );
+  /*
+    ⚠️ **issue #492 追加**：第 4 个选项 = **树视图**
+    ⇒ 少了它 ⇒ 树视图切不过去（切过去了也回不来）。
+  */
+  check(
+    "TaskViewSwitcher：树视图的选项也在（'tree'）",
+    switcher.includes("'tree'"),
+    "少了 'tree' ⇒ 树视图切不过去",
   );
   check(
     'TaskViewSwitcher：导出了视图类型 TaskView（一处来源）',
@@ -223,6 +233,7 @@ console.log('③ 看板 / 甘特：切换器仍然可见可点（切过去回得
 for (const [label, file] of [
   ['TaskBoard', FILES.board],
   ['TaskGantt', FILES.gantt],
+  ['TaskTreeView', FILES.tree],
 ]) {
   const source = stripComments(read(file));
   /*
@@ -268,10 +279,20 @@ console.log('④ 工作台：不再自己渲染切换器（页面上只有一个
     !workspace.includes('<Segmented'),
     '工作台里还有 Segmented ⇒ 页面上有两个切换器 ⇒ 用户不知道该点哪个',
   );
+  /*
+    ⚠️ **issue #492 追加**：`parseTaskView` 必须认 `'tree'`
+    ⇒ 否则切到树视图后**刷新就退回列表**、`?view=tree` 深链接打不开。
+  */
+  check(
+    "TaskWorkspace：parseTaskView 认 'tree'（刷新与深链接都留在树视图）",
+    /parseTaskView[\s\S]{0,400}?'tree'/.test(workspace),
+    "parseTaskView 不认 'tree' ⇒ 树视图刷新后退回列表",
+  );
   for (const [label, tag] of [
     ['列表', 'TaskListView'],
     ['看板', 'TaskBoard'],
     ['甘特', 'TaskGantt'],
+    ['树', 'TaskTreeView'],
   ]) {
     check(
       `TaskWorkspace：${label}视图接到了 view / onViewChange`,
