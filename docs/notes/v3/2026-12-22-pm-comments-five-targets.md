@@ -23,6 +23,7 @@
 | `72e51c3` | `frontend/src/pages/module_pm/project/detail.tsx` —— ⭐ **新增「评论」页签**（`key: 'comments'`）：**插在「风险」之后、「会议记录」之前** ⇒ 最终 **8 个**页签（概览 / 里程碑 / 任务 / 风险 / **评论** / 会议记录 / 成员 / 进度）⇒ `embedded` 形态 ⇒ ⛔ 没有评论查询权限 ⇒ **页签整个不渲染** |
 | `72e51c3` | `frontend/src/services/api/pm/comment.ts` —— **只改注释**（「本单只做 task」已过时 ⇒ 改成五类）⇒ **一行行为没动** |
 | `72e51c3` | 单测：`components/pm/comment/CommentsPanel.test.tsx`（**由 `components/pm/task/TaskCommentsPanel.test.tsx` 挪/改名**，git 识别为 rename ⇒ **不是删测试**：#470 的 10 条断言一条没删 + #493 新增 6 条）· `TaskListView.test.tsx`（+2）· `MilestoneDetailDrawer.test.tsx`（+2）· `RiskDetailDrawer.test.tsx`（+2）· `MeetingDetailDrawer.test.tsx`（+2）· `pages/module_pm/project/detail.test.tsx`（+3，且 #491 那条「页签顺序」断言**按插入更新**成 8 个） |
+| `ac9edf7` | ⭐ **加 `testIdPrefix`**（默认空串 ⇒ `comments-panel` / `comment-item`）⇒ **任务侧传 `'task'`** ⇒ 任务侧的 id **逐字回到旧值**（`task-comments-panel` / `task-comment-item` / `task-comment-send` …）⇒ ⇒ **既有 e2e 脚本 `frontend/e2e/pm-task-comments.spec.ts` 一个字没改**（⛔ 本单**没改任何 e2e 脚本**）⇒ 另加 1 条单测钉住这个契约 |
 
 **下一步（收尾）**：
 
@@ -37,6 +38,7 @@
 | ---- | ------ | ---------- |
 | ⭐ **组件搬到 `components/pm/comment/CommentsPanel.tsx`（旧文件删掉）**，**不留薄封装** | 需求人员的验收条件：「**不许留两份实现**（否则泛化等于没做）」⇒ ⇒ 留一个只转发 props 的壳 ⇒ 下一个人会以为还有两份 | 两份实现 ⇒ 改一处漏一处 ⇒ 五个目标的评论行为慢慢漂开 |
 | ⭐ **既有测试文件「挪 + 改名」**（`TaskCommentsPanel.test.tsx` ⇒ `comment/CommentsPanel.test.tsx`，git 识别为 **rename**） | 组件挪位置 ⇒ 测试必须跟着挪；**改名不是删测试** ⇒ 里面 #470 的 10 条断言**一条没删** | 删测试 ⇒ 「任务侧行为不变」没人证 ⇒ 泛化改坏了也不知道 |
+| ⭐ **`CommentsPanel` 加 `testIdPrefix`（默认空串）**，**任务侧传 `'task'`** ⇒ 任务侧的 `data-testid` **逐字不变** | 泛化后 id 一度从 `task-comments-panel` 变成 `comments-panel` ⇒ **既有 e2e 脚本直接红**（第一版就踩了，CI 的 e2e 挂了才发现）⇒ ⇒ 组件支持前缀（仓里 `DetailDrawer` 本来就有 `testIdPrefix` 这个约定）⇒ ⇒ **既有 e2e 脚本一个字不用改** ⇒ **「任务侧行为一字不变」有了机器证据** | 改 e2e 脚本的定位符 ⇒ 「既有验收脚本被改了」⇒ 评审要多问一句；且 id 语义从「任务」变成「通用」后，**下一个**按旧 id 写的脚本/用例会踩坑 |
 | ⭐ **目标类型做**白名单**（`COMMENT_TARGET_TYPES`），不在白名单 ⇒ **一个请求都不发** | 需求人员的验收条件（防误查）⇒ 后端字典 `module_pm_comment_target_type` 只有五类 | 前端能拼出任意 `target_type_code` ⇒ 误查/误写后端不认识的类型 ⇒ 报错没人懂 |
 | ⭐ **抽屉形态「没打开就不取数」**（`active` 标志） | issue #470 的既有行为（面板是**另一个抽屉**，不是详情抽屉的页签）⇒ 打开详情抽屉时**不许**顺带发评论请求 | 打开任意详情抽屉都打一把评论接口 ⇒ 无谓的请求 + 慢了 |
 | ⭐ **「评论」入口放在**详情抽屉的标题栏右侧**（`DetailDrawer` 加可选 `extra`），**不是**列表的操作列 | issue #493 点名的是**三个详情抽屉文件**（`MilestoneDetailDrawer` / `RiskDetailDrawer` / `MeetingDetailDrawer`）⇒ ⇒ 抽屉里一个入口 ⇒ 「打开详情 ⇒ 看评论」是一条路 | 入口散在两处（列表操作列 + 抽屉）⇒ 用户不知道该点哪 ⇒ 以后维护要改两遍 |
@@ -78,6 +80,10 @@ npm run e2e:static
 ③ npm run lint                    → Checked 494 files … Found 9 warnings（既有告警）· exit 0
 ④ npm run e2e:static              → ✓ 全部 34 个 static 脚本通过
    （含 progress-health-single-source.static.cjs ✓ ——「进度」仍在最后）
+
+⑤ 既有 e2e（本单**没改任何 e2e 脚本**）
+npx playwright test               → 264 passed (3.3m)
+   （含 e2e/pm-task-comments.spec.ts 2/2 —— 任务评论面板的端到端逐字未变）
 ```
 
 **任务侧既有测试（单独列出）**：
@@ -87,6 +93,7 @@ npm run e2e:static
 | `components/pm/comment/CommentsPanel.test.tsx`（**由 `task/TaskCommentsPanel.test.tsx` 挪来**） | **16 / 16 passed** |
 | `components/pm/task/TaskListView.test.tsx` | **22 / 22 passed** |
 | 全量 `npx vitest run`（123 个文件） | **1098 / 1098 passed**，exit 0 |
+| 既有 e2e `npx playwright test`（**脚本一个字没改**） | **264 passed**，exit 0（含 `pm-task-comments.spec.ts` **2/2**） |
 
 ## 坑与提醒
 
@@ -94,6 +101,7 @@ npm run e2e:static
 - ⚠️ **打桩 comment service 才有办法断言请求体**：`vi.mock('@/services/api/pm/comment', …)`（`listComments` / `createComment` / `updateComment` / `deleteComments` 四个都要给，缺一个 import 就炸）。
 - ⚠️ **antd 6 的 `Tabs` 是懒挂载** ⇒ 页签没点开 ⇒ 面板里没有那个组件 ⇒ 用例要**先点开再断言**（项目详情页那条「评论」页签的用例就是先 `userEvent.click(getByRole('tab', { name: '评论' }))`）。
 - ⚠️ **既有那条「页签顺序」断言要按插入更新**（`detail.test.tsx` 里 #491 的 `expect(labels).toEqual([...])`）⇒ #493 插入「评论」后是 **8 个** ⇒ 只**插入**、既有 7 个的相对顺序不变。
-- ⚠️ **评论面板的 `data-testid` 改成了通用名**（`comments-panel` / `comment-item` / `comment-send` …，原来是 `task-comments-panel` / `task-comment-item` …）⇒ 任何按旧 testid 找元素的用例都要跟着改。
+- ⚠️ **评论面板的 `data-testid` 改成了通用名**（默认 `comments-panel` / `comment-item` / `comment-send` …，原来是 `task-comments-panel` / `task-comment-item` …）⇒ ⇒ **任务侧传 `testIdPrefix="task"`** ⇒ 旧 id **逐字保留** ⇒ **既有 e2e 脚本不用改**；别的调用处若按旧 id 找元素 ⇒ 用新的通用 id。
+- ⚠️ **本地跑 e2e 要先 `npm run build`**（playwright 的 `webServer` 起的是 **preview（生产构建）**，不是 dev server）⇒ 端口 **8010**。
 - ⚠️ **浏览器模式偶发 provider 级 unhandled 报错**（`vitest-browser-react` 的 `mark()`）与一条**既有**的 `MeetingModalForm.test.tsx` 偶发红（该文件本单**没碰**）⇒ 单独跑都是绿的 ⇒ **与本单无关**，别去「修」它。
 - ⚠️ **`frontend/node_modules` 在本工作区是真实目录拷贝** ⇒ ⛔ 别换成 junction/symlink。
