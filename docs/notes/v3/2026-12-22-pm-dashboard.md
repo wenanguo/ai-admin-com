@@ -9,19 +9,21 @@
 
 ## 状态
 
-**已完成**（页面 + 共享口径纯函数 + 组件单测 + 静态守卫全绿；**PR 只开不合并** ⇒ 等 PM 合并）。
+**已合并**（2026-12-22 合并进 `main`，squash 提交 `df30228`；PR #495 · issue #490 已随之关闭）。
+
+> 合并前：页面 + 共享口径纯函数 + 组件单测 + 静态守卫全绿，CI 全绿无 review 意见（macOS 那条只是 runner 排队，非 required check），由协调者合并。
 
 ## 已完成
 
 | 提交 | 做了什么 |
 | ---- | -------- |
-| `（本单）` | `frontend/src/components/pm/progress/health.ts` —— ⭐ **共享口径纯函数**（`computeDelayRate` / `computeHealth` / `computeMilestoneAchievement` / `computeTaskCompletion` / `pickNearestMilestone` / `KPI_DEFINITIONS` / `HEALTH_RULE_LINES`）⇒ **不依赖 React** ⇒ **#491（项目详情「进度」页签）直接 import 它** |
-| `（本单）` | `frontend/src/components/pm/dashboard/`：`dashboardData.ts`（取数装配）· `useDashboardData.ts` · `KpiCards.tsx` · `HealthBoard.tsx` · `ProjectProgressTable.tsx` · `Workspace.tsx` |
-| `（本单）` | `frontend/src/pages/module_pm/dashboard/index.tsx` —— 页面壳 |
-| `（本单）` | `frontend/config/routes.ts` —— `/pm` 分组下加 `/pm/dashboard`（**故意不写 `name`** ⇒ 侧边栏不会多一个没有 i18n 文案的菜单项） |
-| `（本单）` | `frontend/src/components/pm/project/ProjectListView.tsx` —— 工具栏加「工作台」按钮；`frontend/src/pages/module_pm/project/detail.tsx` —— 详情页加「← 工作台」回链 |
-| `（本单）` | 单测：`health.test.ts`（22 条）· `dashboardData.test.ts`（8 条）· `KpiCards.test.tsx` · `HealthBoard.test.tsx` · `ProjectProgressTable.test.tsx` · `Workspace.test.tsx` |
-| `（本单）` | `scripts/e2e/pm-dashboard.static.cjs` —— 42 条静态断言（随 `npm run e2e:static` 进 CI） |
+| `df30228` | `frontend/src/components/pm/progress/health.ts` —— ⭐ **共享口径纯函数**（`computeDelayRate` / `computeHealth` / `computeMilestoneAchievement` / `computeTaskCompletion` / `pickNearestMilestone` / `KPI_DEFINITIONS` / `HEALTH_RULE_LINES`）⇒ **不依赖 React** ⇒ **#491（项目详情「进度」页签）直接 import 它** |
+| `df30228` | `frontend/src/components/pm/dashboard/`：`dashboardData.ts`（取数装配）· `useDashboardData.ts` · `KpiCards.tsx` · `HealthBoard.tsx` · `ProjectProgressTable.tsx` · `Workspace.tsx` |
+| `df30228` | `frontend/src/pages/module_pm/dashboard/index.tsx` —— 页面壳 |
+| `df30228` | `frontend/config/routes.ts` —— `/pm` 分组下加 `/pm/dashboard`（**故意不写 `name`** ⇒ 侧边栏不会多一个没有 i18n 文案的菜单项） |
+| `df30228` | `frontend/src/components/pm/project/ProjectListView.tsx` —— 工具栏加「工作台」按钮；`frontend/src/pages/module_pm/project/detail.tsx` —— 详情页加「← 工作台」回链 |
+| `df30228` | 单测：`health.test.ts`（22 条）· `dashboardData.test.ts`（8 条）· `KpiCards.test.tsx` · `HealthBoard.test.tsx` · `ProjectProgressTable.test.tsx` · `Workspace.test.tsx` |
+| `df30228` | `scripts/e2e/pm-dashboard.static.cjs` —— 42 条静态断言（随 `npm run e2e:static` 进 CI） |
 
 **下一步（#491 会复用这套口径）**：
 
