@@ -4103,7 +4103,7 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 - ⭐ **`/chat` 真调模型** ⇒ 回复「2」· **7086 ms** ⇒ ⇒ **不是 mock**
 - ⭐ **`~/.dsh` 快照 7038 → 7038 · 新增 0 / 删除 0 / 改动 0** · **`.scratch/dispatch/dsh-home` 0 → 0 零变化** ⇒ ⇒ 第一次快照取在「起 dsh 之前」
 - ⭐ **`DSH_HOME = D:/dsh-ai-home`**（本模块自己的）· profile 自举幂等（「建 profile：否 · 装适配包：否」）
-- ⭐ **守卫实测**：`npm run e2e:static` ⇒ **31 个 static 全过**（含两个新的 ai 守卫：版本锁精确 + 凭据不入库）
+- ⭐ **守卫实测**：`npm run e2e:static` ⇒ **31 个 static 全过**（#483 当时 · 含两个新的 ai 守卫：版本锁精确 + 凭据不入库）⇒ ⇒ **#484 合完后是 32 个**（再加 `ai-no-direct-backend.static.cjs` ⇒ PM 本轮复跑 **32 个全过**）
 - ⭐ **代理实现**（PM 逐条核过）：三级优先（`AI_PROXY_TARGET` → `AI_PORT` → 3100）· `AI_PORT` 合法性校验 · 禁占端口**两条路径都查** · `pathRewrite` 去前缀 · 三个环境段都加 · 路由**故意不写 `name`**（侧边栏由后端下发）
 - ⭐ **页面「服务不可用」明确态**：发话前先探 `/ai-api/health` ⇒ 网络错 ⇒「连不上 AI 服务」· 返回非 JSON（生产 SPA fallback）⇒「AI 服务未就绪（健康检查返回的不是 JSON）」· 非 ok ⇒「AI 服务未就绪」⇒ ⇒ **用户任何时候都看不到 `Unexpected token < in JSON`**（三条单测分别钉住 HTML / 500 / 代理不可达）
 - ⭐ **绿证据**：前端单测 **113 文件 974 条全过**（新增 17 条）· lint（biome + tsc）exit 0 · e2e **264 passed** · `npm run e2e:static` **32 个 static 全过**（含新增 `ai-no-direct-backend.static.cjs`）· `node --test ai/test/` **41 条全过**（~330 ms）· CI 上 `ai/ 单测` job pass
