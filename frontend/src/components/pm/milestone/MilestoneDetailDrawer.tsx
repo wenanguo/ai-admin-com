@@ -2,6 +2,7 @@ import type { DescriptionsProps } from 'antd';
 import type React from 'react';
 import { DetailDrawer } from '@/components/pm/DetailDrawer';
 import { DictTag } from '@/components/pm/DictTag';
+import { CommentEntry } from '@/components/pm/comment/CommentEntry';
 import type { MilestoneOut } from '@/services/api/pm/milestone';
 import { getMilestoneDetail } from '@/services/api/pm/milestone';
 
@@ -93,6 +94,21 @@ export function MilestoneDetailDrawer({
       refresh={async (id) => (await getMilestoneDetail(id)).data ?? undefined}
       testIdPrefix="milestone-detail"
       entityName="里程碑"
+      /*
+        **「评论」入口**（issue #493）—— 评论扩到 5 类目标。
+
+        ⚠️ 抽屉**依然是只读的**（这里只是一个入口按钮，不是可编辑控件）
+          ⇒ 「输入框数为 0」那条断言一个字没变。
+        ⚠️ 权限门控在 `CommentEntry` 里（没有 `…:query` ⇒ 按钮整个不渲染）。
+      */
+      extra={
+        <CommentEntry
+          targetTypeCode="milestone"
+          targetId={record?.id}
+          title={record?.name ? `评论 · ${record.name}` : '评论'}
+          testId="milestone-comment-entry"
+        />
+      }
       buildItems={(row): DescriptionsProps['items'] => [
         { key: 'name', label: '里程碑名称', children: text(row?.name) },
         {

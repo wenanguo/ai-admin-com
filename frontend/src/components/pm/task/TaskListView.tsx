@@ -39,6 +39,10 @@ import {
 } from '@/components/CrudTable';
 import { deleteConfirmContent } from '@/components/CrudTable/deleteConfirmText';
 import { taskColumns } from '@/components/pm/columns/task';
+import {
+  CommentsPanel,
+  PM_COMMENT_PERMS,
+} from '@/components/pm/comment/CommentsPanel';
 import { ImportExportButtons } from '@/components/pm/ImportExportButtons';
 import { toValueEnum } from '@/components/pm/toValueEnum';
 import { useDictOptions } from '@/components/pm/useDictOptions';
@@ -59,7 +63,6 @@ import {
 } from '@/services/api/pm/task';
 import { triggerDownload } from '@/services/download';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
-import { PM_COMMENT_PERMS, TaskCommentsPanel } from './TaskCommentsPanel';
 import TaskModalForm from './TaskModalForm';
 import { TaskToolbar } from './TaskToolbar';
 import type { TaskView } from './TaskViewSwitcher';
@@ -662,10 +665,14 @@ export function TaskListView({
 
         ⚠️ 与详情抽屉**并存但互不干扰**：抽屉走 `detailRecord`，面板走 `commentRecord`。
       */}
-      <TaskCommentsPanel
+      <CommentsPanel
         open={commentRecord != null}
-        task={commentRecord}
+        targetTypeCode="task"
+        targetId={commentRecord?.id}
         onClose={closeComments}
+        title={
+          commentRecord?.title ? `评论 · ${commentRecord.title}` : '评论'
+        }
       />
       {/*
         ⚠️ **载入指示只留 ProTable 自带的那一个**（issue #66）。

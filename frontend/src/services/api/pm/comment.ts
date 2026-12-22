@@ -15,7 +15,8 @@ import { PM_COMMENT_PREFIX } from './paths';
  *   （后端 `ModulePmCommentUpdateSchema` 继承 CreateSchema，没有 PATCH）；
  * - 删除的请求体是**裸数组**（不是 `{ ids }`）；
  * - `target_type_code` 是字典 `module_pm_comment_target_type` 的值（`task` / `milestone` /
- *   `project` / `risk` / `meeting`）⇒ **本单只做 `task`**（通知中心的 mention 只认 task）。
+ *   `project` / `risk` / `meeting`）⇒ issue #493 起**前端用这五类**
+ *   （白名单之外的类型前端**不发请求**）。
  */
 
 /** 后端 `CommonSchema`（用户信息） */
@@ -28,9 +29,9 @@ export interface CommentUserRef {
 /** 后端 `ModulePmCommentOutSchema` */
 export interface CommentOut {
   id?: number | null;
-  /** 目标类型（字典 `module_pm_comment_target_type`）—— 本单只有 `task` */
+  /** 目标类型（字典 `module_pm_comment_target_type`）—— 五类：task / milestone / project / risk / meeting */
   target_type_code?: string | null;
-  /** 目标 id（多态，无 FK）—— 本单是任务 id */
+  /** 目标 id（多态，无 FK）—— 任务 / 里程碑 / 项目 / 风险 / 会议的 id */
   target_id?: number | null;
   /** 父评论 id —— 本单**不支持回复**（不做） */
   parent_id?: number | null;
@@ -57,12 +58,13 @@ export interface CommentOut {
 /**
  * 评论列表的入参。
  *
- * ⚠️ **本仓只用 `target_type_code='task'` + `target_id`**（最小必要切片）。
+ * ⚠️ **五类目标**（issue #493）：`task` / `milestone` / `project` / `risk` / `meeting`
+ * ⇒ 前端的白名单在 `components/pm/comment/CommentsPanel.tsx`。
  */
 export type CommentListParams = {
-  /** 目标类型 —— 本单恒为 `'task'` */
+  /** 目标类型 —— 五类之一 */
   target_type_code: string;
-  /** 目标 id（任务 id） */
+  /** 目标 id（对应目标类型的 id） */
   target_id: number;
   /** 页码（默认 1） */
   page_no?: number;
@@ -72,9 +74,9 @@ export type CommentListParams = {
 
 /** 评论新增的载荷（后端 `ModulePmCommentCreateSchema`） */
 export type CommentCreateParams = {
-  /** 目标类型 —— 本单恒为 `'task'` */
+  /** 目标类型 —— 五类之一 */
   target_type_code: string;
-  /** 目标 id（任务 id） */
+  /** 目标 id（对应目标类型的 id） */
   target_id: number;
   /** 内容（Markdown）—— 必填 */
   content: string;
@@ -96,7 +98,7 @@ export type CommentUpdateParams = CommentCreateParams;
  * ⚠️ **后端是分页的，但本仓按 `target_id` 过滤后一次全取**（一个任务的评论量很小）
  * ⇒ ⇒ 面板里**不分页**（明确口径：不做翻页控件）。
  *
- * @param params `target_type_code`（恒为 `'task'`）+ `target_id`（任务 id）
+ * @param params `target_type_code`（五类之一）+ `target_id`（对应目标的 id）
  */
 export async function listComments(
   params: CommentListParams,

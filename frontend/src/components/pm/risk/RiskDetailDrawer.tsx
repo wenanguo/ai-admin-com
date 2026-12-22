@@ -3,6 +3,7 @@ import type { DescriptionsProps } from 'antd';
 import type React from 'react';
 import { DetailDrawer } from '@/components/pm/DetailDrawer';
 import { DictTag } from '@/components/pm/DictTag';
+import { CommentEntry } from '@/components/pm/comment/CommentEntry';
 import {
   RISK_LEVEL_COLOR,
   riskLevel,
@@ -103,6 +104,21 @@ export function RiskDetailDrawer({
       refresh={async (id) => (await getRiskDetail(id)).data ?? undefined}
       testIdPrefix="risk-detail"
       entityName="风险"
+      /*
+        **「评论」入口**（issue #493）—— 评论扩到 5 类目标。
+
+        ⚠️ 抽屉**依然是只读的**（这里只是一个入口按钮，不是可编辑控件）
+          ⇒ 「输入框数为 0」那条断言一个字没变。
+        ⚠️ 权限门控在 `CommentEntry` 里（没有 `…:query` ⇒ 按钮整个不渲染）。
+      */
+      extra={
+        <CommentEntry
+          targetTypeCode="risk"
+          targetId={record?.id}
+          title={record?.title ? `评论 · ${record.title}` : '评论'}
+          testId="risk-comment-entry"
+        />
+      }
       buildItems={(row): DescriptionsProps['items'] => [
         { key: 'title', label: '风险标题', children: text(row?.title) },
         {

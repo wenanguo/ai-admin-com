@@ -3,14 +3,19 @@ import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
 /**
- * **任务评论面板**（issue #470）的断言。
+ * **评论面板**（通用）的断言。
  *
- * 钉死五件事：
+ * 钉死五件事（issue #470 的既有口径，泛化后**一个字不许变**）：
  * 1. **列表渲染**：作者 / 内容 / 时间 / @ 了谁；
  * 2. **能发评论**：内容必填 ⇒ 发出去后立刻出现在列表里；
  * 3. **能 @ 人**：按姓名远程搜（复用 `listUsers`）⇒ 选中的人进 `mentions`（**对象**形状）；
  * 4. **权限门控**：没有 `…:create` ⇒ **不渲染输入框**（只读列表）；
  * 5. **自己的评论可改可删 · 别人的只读**（别人的评论上没有编辑/删除按钮）。
+ *
+ * 外加 issue #493 的三条：
+ * 6. **目标类型白名单**：五类都发请求；**其它值一个请求都不发**；
+ * 7. **内嵌形态**（页签里用）：不套抽屉，内容照样在；
+ * 8. 请求里的 `target_type_code` / `target_id` **跟着 props 走**。
  *
  * ⚠️ **为什么是「浏览器模式」的测试**（同 `TaskDetailDrawer.test.tsx`）：
  *    antd 的 `Drawer` / `Select` 都是 portal 渲染的 ⇒ 只有真浏览器里量得到实际 DOM。
@@ -56,11 +61,7 @@ vi.mock('@/services/api/system/user', () => ({
 }));
 
 import type { CommentOut } from '@/services/api/pm/comment';
-import type { TaskOut } from '@/services/api/pm/task';
-import { TaskCommentsPanel } from './TaskCommentsPanel';
-
-/** 被评论的任务 */
-const TASK: TaskOut = { id: 12, title: '需求分析' };
+import { CommentsPanel } from './CommentsPanel';
 
 /** 一条评论（自己的） */
 const OWN_COMMENT: CommentOut = {
@@ -89,7 +90,7 @@ const OTHER_COMMENT: CommentOut = {
 /** 面板里的那块内容（portal 渲染 ⇒ 从 document 里找） */
 function panel(): HTMLElement {
   const node = document.querySelector<HTMLElement>(
-    '[data-testid="task-comments-panel"]',
+    '[data-testid="comments-panel"]',
   );
   expect(node, '评论面板没渲染出来').toBeTruthy();
   return node as HTMLElement;
@@ -98,14 +99,19 @@ function panel(): HTMLElement {
 /** 评论条目 */
 function items(): HTMLElement[] {
   return Array.from(
-    panel().querySelectorAll<HTMLElement>('[data-testid="task-comment-item"]'),
+    panel().querySelectorAll<HTMLElement>('[data-testid="comment-item"]'),
   );
 }
 
-/** 渲染面板并等列表出来 */
+/** 渲染面板并等列表出来（任务侧口径：`target_type_code='task'` + `target_id=12`） */
 async function renderPanel() {
   const view = render(
-    <TaskCommentsPanel open task={TASK} onClose={() => {}} />,
+    <CommentsPanel
+      open
+      targetTypeCode="task"
+      targetId={12}
+      onClose={() => {}}
+    />,
   );
   await vi.waitFor(() => {
     expect(panel()).toBeTruthy();
@@ -128,8 +134,8 @@ beforeEach(() => {
   });
 });
 
-describe('TaskCommentsPanel（issue #470）', () => {
-  it('列出该任务的全部评论：作者 / 内容 / 时间 / @ 了谁', async () => {
+describe('CommentsPanel（issue #470 的任务侧口径 · 泛化后不变）', () => {
+  it('列出该目标的全部评论：作者 / 内容 / 时间 / @ 了谁', async () => {
     await renderPanel();
 
     await vi.waitFor(() => {
@@ -144,7 +150,9 @@ describe('TaskCommentsPanel（issue #470）', () => {
     expect(text).toContain('加粗');
     expect(text).toContain('我先看看');
     // @ 了谁
-    expect(panel().querySelectorAll('[data-testid="task-comment-mention"]').length).toBe(1);
+    expect(
+      panel().querySelectorAll('[data-testid="comment-mention"]').length,
+    ).toBe(1);
     expect(text).toContain('@管理员');
   });
 
@@ -172,8 +180,13 @@ describe('TaskCommentsPanel（issue #470）', () => {
     const textarea = panel().querySelector('textarea');
     expect(textarea, '没有输入框').toBeTruthy();
 
-    await userEvent.fill(textarea as HTMLTextAreaElement, '新的评论');
-    await userEvent.click(panel().querySelector('[data-testid="task-comment-send"]') as HTMLElement);
+    await userEvent.fill(
+      textarea as HTMLTextAreaElement,
+      '新的评论',
+    );
+    await userEvent.click(
+      panel().querySelector('[data-testid="comment-send"]') as HTMLElement,
+    );
 
     await vi.waitFor(() => {
       expect(mocks.createComment).toHaveBeenCalled();
@@ -219,7 +232,7 @@ describe('TaskCommentsPanel（issue #470）', () => {
     });
 
     expect(panel().querySelector('textarea')).toBeNull();
-    expect(panel().querySelector('[data-testid="task-comment-editor"]')).toBeNull();
+    expect(panel().querySelector('[data-testid="comment-editor"]')).toBeNull();
   });
 
   it('自己的评论能编辑能删除；别人的评论只读（没有编辑/删除按钮）', async () => {
@@ -231,19 +244,19 @@ describe('TaskCommentsPanel（issue #470）', () => {
 
     const [own, other] = items();
     expect(
-      own.querySelector('[data-testid="task-comment-edit"]'),
+      own.querySelector('[data-testid="comment-edit"]'),
       '自己的评论上没有「编辑」按钮',
     ).toBeTruthy();
     expect(
-      own.querySelector('[data-testid="task-comment-delete"]'),
+      own.querySelector('[data-testid="comment-delete"]'),
       '自己的评论上没有「删除」按钮',
     ).toBeTruthy();
     expect(
-      other.querySelector('[data-testid="task-comment-edit"]'),
+      other.querySelector('[data-testid="comment-edit"]'),
       '别人的评论上有「编辑」按钮 ⇒ 不是只读',
     ).toBeNull();
     expect(
-      other.querySelector('[data-testid="task-comment-delete"]'),
+      other.querySelector('[data-testid="comment-delete"]'),
       '别人的评论上有「删除」按钮 ⇒ 不是只读',
     ).toBeNull();
   });
@@ -260,8 +273,8 @@ describe('TaskCommentsPanel（issue #470）', () => {
       expect(items().length).toBe(2);
     });
 
-    expect(panel().querySelector('[data-testid="task-comment-edit"]')).toBeNull();
-    expect(panel().querySelector('[data-testid="task-comment-delete"]')).toBeNull();
+    expect(panel().querySelector('[data-testid="comment-edit"]')).toBeNull();
+    expect(panel().querySelector('[data-testid="comment-delete"]')).toBeNull();
   });
 });
 
@@ -271,7 +284,7 @@ describe('TaskCommentsPanel（issue #470）', () => {
  * - 按姓名**远程搜索**（复用 `listUsers`，与项目编辑弹窗「负责人」同一套）；
  * - 选中的人进 `mentions` ⇒ ⛔ **必须是对象** `{"user_ids": [...]}`（发数组后端 422）。
  */
-describe('TaskCommentsPanel 的 @ 选择器（issue #470）', () => {
+describe('CommentsPanel 的 @ 选择器（issue #470）', () => {
   it('按姓名远程搜索候选（listUsers）', async () => {
     await renderPanel();
 
@@ -280,7 +293,7 @@ describe('TaskCommentsPanel 的 @ 选择器（issue #470）', () => {
     });
 
     const combobox = panel().querySelector(
-      '[data-testid="task-comment-mention-select"] input[role="combobox"]',
+      '[data-testid="comment-mention-select"] input[role="combobox"]',
     ) as HTMLInputElement;
     expect(combobox, '没有 @ 选择器').toBeTruthy();
 
@@ -304,7 +317,7 @@ describe('TaskCommentsPanel 的 @ 选择器（issue #470）', () => {
     });
 
     const combobox = panel().querySelector(
-      '[data-testid="task-comment-mention-select"] input[role="combobox"]',
+      '[data-testid="comment-mention-select"] input[role="combobox"]',
     ) as HTMLInputElement;
     await userEvent.click(combobox);
     await userEvent.type(combobox, '张');
@@ -331,7 +344,7 @@ describe('TaskCommentsPanel 的 @ 选择器（issue #470）', () => {
     const textarea = panel().querySelector('textarea');
     await userEvent.fill(textarea as HTMLTextAreaElement, '@你看看');
     await userEvent.click(
-      panel().querySelector('[data-testid="task-comment-send"]') as HTMLElement,
+      panel().querySelector('[data-testid="comment-send"]') as HTMLElement,
     );
 
     await vi.waitFor(() => {
@@ -344,5 +357,82 @@ describe('TaskCommentsPanel 的 @ 选择器（issue #470）', () => {
     // ⛔ 不是数组
     expect(Array.isArray(payload.mentions)).toBe(false);
     expect(payload.mentions.user_ids).toEqual([7]);
+  });
+});
+
+/**
+ * **issue #493：泛化到 5 类目标**。
+ *
+ * - 请求里的 `target_type_code` / `target_id` **跟着 props 走**；
+ * - ⛔ **白名单**：不在五类里的目标类型 ⇒ **一个请求都不发**。
+ */
+describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
+  const CASES = [
+    { code: 'task', id: 1 },
+    { code: 'milestone', id: 2 },
+    { code: 'project', id: 3 },
+    { code: 'risk', id: 4 },
+    { code: 'meeting', id: 5 },
+  ] as const;
+
+  for (const item of CASES) {
+    it(`${item.code} ⇒ 请求里带 target_type_code=${item.code} + target_id=${item.id}`, async () => {
+      render(
+        <CommentsPanel
+          open
+          targetTypeCode={item.code}
+          targetId={item.id}
+          onClose={() => {}}
+        />,
+      );
+
+      await vi.waitFor(() => {
+        expect(mocks.listComments).toHaveBeenCalled();
+      });
+      expect(mocks.listComments).toHaveBeenCalledWith({
+        target_type_code: item.code,
+        target_id: item.id,
+        page_no: 1,
+        page_size: 100,
+      });
+    });
+  }
+
+  it('⛔ 不在白名单里的目标类型（document）⇒ **一个请求都不发**', async () => {
+    render(
+      <CommentsPanel
+        open
+        targetTypeCode="document"
+        targetId={9}
+        onClose={() => {}}
+      />,
+    );
+
+    // 给点时间让「万一发了请求」发生
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(mocks.listComments).not.toHaveBeenCalled();
+    expect(mocks.createComment).not.toHaveBeenCalled();
+    expect(mocks.updateComment).not.toHaveBeenCalled();
+    expect(mocks.deleteComments).not.toHaveBeenCalled();
+    // 面板本身也不渲染（不假装有）
+    expect(document.querySelector('[data-testid="comments-panel"]')).toBeNull();
+  });
+
+  it('内嵌形态（页签里用）：不套抽屉，内容照样在，请求参数照样对', async () => {
+    render(<CommentsPanel embedded targetTypeCode="project" targetId={3} />);
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(2);
+    });
+    expect(
+      document.querySelector('[data-testid="comments-panel-embedded"]'),
+    ).toBeTruthy();
+    expect(mocks.listComments).toHaveBeenCalledWith({
+      target_type_code: 'project',
+      target_id: 3,
+      page_no: 1,
+      page_size: 100,
+    });
   });
 });

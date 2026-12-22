@@ -64,6 +64,12 @@ export interface DetailDrawerProps<T> {
   testIdPrefix: string;
   /** 实体中文名（错误提示与说明文案用） */
   entityName: string;
+  /**
+   * 抽屉标题栏右侧的**附加内容**（如 issue #493 的「评论」入口）。
+   *
+   * ⚠️ 抽屉**依然是只读的**（这里只是加一个**入口按钮**，不是可编辑控件）。
+   */
+  extra?: React.ReactNode;
 }
 
 /**
@@ -81,6 +87,7 @@ export function DetailDrawer<T extends { id?: number | null }>({
   buildItems,
   testIdPrefix,
   entityName,
+  extra,
 }: DetailDrawerProps<T>): React.ReactElement {
   const access = useAccess();
 
@@ -148,7 +155,14 @@ export function DetailDrawer<T extends { id?: number | null }>({
   }, [entityName, record?.id, refresh, refreshing]);
 
   return (
-    <Drawer title={title} open={open} onClose={onClose} width={560} destroyOnHidden>
+    <Drawer
+      title={title}
+      open={open}
+      onClose={onClose}
+      width={560}
+      destroyOnHidden
+      extra={extra}
+    >
       <div data-testid={`${testIdPrefix}-drawer`}>
         {/*
           ⚠️ **数据来自当前视图快照**（打开时不请求 detail 接口的代价）：
