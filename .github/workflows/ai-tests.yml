@@ -1,0 +1,61 @@
+name: AI 模块单测（ai/ · 带路径过滤）
+
+# ⭐ **为什么单独一个 workflow 文件**（而不是在 `ci.yml` 里加一个 job）
+#
+#   · GitHub 的 workflow schema 里**没有 job 级 `paths`**（那个键只在 workflow 级）
+#     ⇒ 给 `ci.yml` 的某个 job 加 job 级 `paths` ⇒ **整份 `ci.yml` 校验失败**
+#     ⇒ ⇒ **0 个 job** ⇒ 必过检查（body-check / tsc / lint / e2e / build）**全部没状态**
+#     ⇒ ⇒ PR 卡住（这个坑本仓踩过：PR #220）
+#     ⇒ ⇒ 所以**要按路径过滤 ⇒ 就得单独一个 workflow 文件**（workflow 级 `paths` 是合法的）。
+#   · 仓库里有一条守卫专门钉这件事：`scripts/e2e/workflow-schema.static.cjs`。
+#
+# ⭐ **为什么值得单独花一个 workflow**
+#
+#   · `npm run test:ai`（41 条单测）**不在任何 workflow 里** ⇒ **CI 上从不跑**
+#     ⇒ `ai/` 这个新模块（issue #483）在 CI 上**没有单测覆盖**
+#     ⇒ ⇒ 只有两条 static 守卫在跑（钉住「版本锁漂移」与「凭据入库」两条最危险的风险）
+#   · 而单测**不 spawn 真 dsh**（`bootstrap.test.mjs` 用**打桩的假二进制**应答 `--dump-config`）
+#     ⇒ 纯进程内 ~337 ms ⇒ **成本极低**
+#   · ⇒ ⇒ 只在 `ai/**` 变了才跑 ⇒ **不在每个 PR 上都装那 800M**
+#     （`ai/node_modules` 817M 里 559M 是 `dsh-sdk-client` 的传递依赖）
+#
+# ⚠️ **它不是必过检查** ⇒ 万一 rc 包从 registry 消失（dsh 是 rc 版本）导致红，
+#    那跟代码对错无关 ⇒ ⇒ 别把它加进 branch protection 的 required checks。
+
+on:
+  push:
+    paths:
+      - 'ai/**'
+      - '.github/workflows/ai-tests.yml'
+  pull_request:
+    paths:
+      - 'ai/**'
+      - '.github/workflows/ai-tests.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # `ai/` 是**独立包**（有自己的 package-lock.json）⇒ 所有步骤都在它里面跑。
+    working-directory: ai
+
+jobs:
+  ai-tests:
+    name: ai/ 单测（node --test）
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          # ⚠️ 缓存的是 **ai/** 自己的 lock（不是前端的）⇒ 否则命中不了。
+          cache-dependency-path: ai/package-lock.json
+      # ⚠️ **必须先 `npm ci`** ⇒ `ai/` 不在仓根 `npm ci` 的覆盖范围内
+      #    （它是**独立包** ⇒ 从干净 main 直接跑 `node --test ai/test/` 会
+      #    `ERR_MODULE_NOT_FOUND`）。
+      - run: npm ci
+      # 41 条单测（不 spawn 真 dsh · 打桩的假二进制 · ~337 ms）。
+      - run: node --test test/

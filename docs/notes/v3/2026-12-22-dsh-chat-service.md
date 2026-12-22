@@ -37,7 +37,12 @@
 
 ## 怎么验
 
+> ⚠️ **先装依赖**：`ai/` 是**独立包**（有自己的 `package-lock.json`）⇒ **不在仓根 `npm ci` 的覆盖范围内** ⇒ ⇒ 从**干净 main** 直接跑下面任何一条都会 **`ERR_MODULE_NOT_FOUND`**（找不到 `ai/node_modules` 里的包）⇒ ⇒ **必须先 `cd ai && npm ci`**。
+
 ```bash
+# ⭐ 先装 ai/ 自己的依赖（独立包 ⇒ 仓根的 npm ci 管不到它）
+cd ai && npm ci && cd ..
+
 # 单测（41 条）
 node --test ai/test/
 
@@ -51,6 +56,9 @@ node scripts/e2e/ai-no-secrets.static.cjs
 # 全部 static 守卫
 npm run e2e:static
 ```
+
+⚠️ **`ERR_MODULE_NOT_FOUND` 不是 bug** —— 是「忘了 `cd ai && npm ci`」⇒
+   仓根的 `npm ci` 只装**前端**的依赖（`frontend/` 自己一套）⇒ `ai/` 是**另一个包**。
 
 ## 坑与提醒
 
