@@ -4086,3 +4086,37 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 - **前端** ⇒ 只碰**三处**：`frontend/config/routes.ts` 加一条路由 · `frontend/config/proxy.ts` 加一条 `/ai-api/` 代理 · 新增一个页面文件 ⇒ ⇒ **`docker/` 与 PM 四域业务代码一行不改**
 
 📌 **端口**：AI 模块用 **3100**（沿用归档里 AI 服务的老端口 · 且**只绑回环** `127.0.0.1:3100` ⇒ 外网直连不到）⇒ PM 已核 3100 当前无进程监听（干净）⇒ 若开工时被别的工具占了 ⇒ **换端口（`AI_PORT` 可配）而不是抢** ⇒ 实际用的端口要写进 PR 正文与交接文档。
+
+### 2026-12-22 · **v3.0 收工**（AI 功能模块（dsh）· #483 #484 全合 · milestone #55 归档）
+
+**落了什么**
+
+| # | 需求 | 实现 PR | squash |
+| -- | ---- | ------- | ------ |
+| #483 | 起 dsh 并真调模型对话（独立包 `ai/` · 最小 HTTP 契约 · 自己的 DSH_HOME 与端口） | #487 | `35cfd83` |
+| #484 | 聊天页面：主前端一条独立路由 `/ai`（输入框 + 气泡 · 走 `/ai-api/` 代理） | #488 | `d927428` |
+
+**查证（PM 独立验收 —— 不是看开发侧自报）**
+
+- ⭐ **单测 41/41 全过**（`node --test ai/test/` · 337 ms）
+- ⭐ **`/health`** ⇒ `{"ok":true,"dshVersion":"0.2.2-rc.5","model":"deepseek-v4-flash","provider":"ppu"}` ⇒ 字段齐全
+- ⭐ **`/chat` 真调模型** ⇒ 回复「2」· **7086 ms** ⇒ ⇒ **不是 mock**
+- ⭐ **`~/.dsh` 快照 7038 → 7038 · 新增 0 / 删除 0 / 改动 0** · **`.scratch/dispatch/dsh-home` 0 → 0 零变化** ⇒ ⇒ 第一次快照取在「起 dsh 之前」
+- ⭐ **`DSH_HOME = D:/dsh-ai-home`**（本模块自己的）· profile 自举幂等（「建 profile：否 · 装适配包：否」）
+- ⭐ **守卫实测**：`npm run e2e:static` ⇒ **31 个 static 全过**（#483 当时 · 含两个新的 ai 守卫：版本锁精确 + 凭据不入库）⇒ ⇒ **#484 合完后是 32 个**（再加 `ai-no-direct-backend.static.cjs` ⇒ PM 本轮复跑 **32 个全过**）
+- ⭐ **代理实现**（PM 逐条核过）：三级优先（`AI_PROXY_TARGET` → `AI_PORT` → 3100）· `AI_PORT` 合法性校验 · 禁占端口**两条路径都查** · `pathRewrite` 去前缀 · 三个环境段都加 · 路由**故意不写 `name`**（侧边栏由后端下发）
+- ⭐ **页面「服务不可用」明确态**：发话前先探 `/ai-api/health` ⇒ 网络错 ⇒「连不上 AI 服务」· 返回非 JSON（生产 SPA fallback）⇒「AI 服务未就绪（健康检查返回的不是 JSON）」· 非 ok ⇒「AI 服务未就绪」⇒ ⇒ **用户任何时候都看不到 `Unexpected token < in JSON`**（三条单测分别钉住 HTML / 500 / 代理不可达）
+- ⭐ **绿证据**：前端单测 **113 文件 974 条全过**（新增 17 条）· lint（biome + tsc）exit 0 · e2e **264 passed** · `npm run e2e:static` **32 个 static 全过**（含新增 `ai-no-direct-backend.static.cjs`）· `node --test ai/test/` **41 条全过**（~330 ms）· CI 上 `ai/ 单测` job pass
+
+⚠️ **一条取舍（明写，别让它变成「以后才发现」）**：`ai/` 单测的 CI job 跑在 **`windows-latest`** ⇒ 因为 `ai/` 的 `DSH_HOME` 默认落在 **D 盘**（`D:/dsh-ai-home`）⇒ ⇒ **Linux 上 `path.isAbsolute` 为 false ⇒ `config.mjs` 抛「DSH_HOME 必须是绝对路径」⇒ 那几条 config 单测必红** ⇒ ⇒ **代价：`ai/` 的单测在 Linux 上不覆盖**（只在 Windows runner 上跑）。⇒ ⇒ 另：Node 24 不认 `node --test <目录>`（目录搜索是 Node 26 才有的行为）⇒ ⇒ job 与仓根 `test:ai` 都改用**文件 glob**（`node --test ai/test/*.test.mjs`）⇒ ⇒ **这是本单对仓根 `package.json` 的唯一改动**。
+
+**⚠️ v3.0 的已知边界（别让它看起来像 bug）**
+
+| # | 边界 | 后果 |
+| -- | ---- | ---- |
+| 13 | ⛔ 生产（docker/nginx）不通 ⇒ nginx 模板只有 `location /api/` + `location / { try_files $uri /index.html; }` ⇒ 生产请求 `/ai-api/chat` **返回 SPA 的 index.html（200）** ⇒ 且 compose 里没有 ai 服务 | `/ai` **只在 dev 可用** |
+| 14 | ⛔ 侧边栏无 `/ai` 入口 ⇒ `frontend/src/app.tsx:191-196`「菜单由后端下发」⇒ 那条后端菜单在 **AiAdmin 那个仓** | `/ai` **只能直接访问 URL** |
+
+⇒ ⇒ ⇒ **v3.0 的 AI 功能在「开发者本地 dev 环境」可用** ⇒ 它是「**一个能跑通的最小基座**」，**不是「一个用户能用的功能」** ⇒ ⇒ ⇒ **不写「AI 功能上线了」**。
+
+⭐ **PM 在 PR 合并前抓到的缺口（都已落地）**：① 守卫只扫 `.ts`/`.tsx`（`frontend/src/pages/cheatsheet.*.md` 第 470 行有 `config/proxy.ts` 的**文档示例**，含 `http://localhost:8080` ⇒ 全量扫会误红）② 守卫从「只有负向」补成**正反双向**（只断言「不许直连」⇒ 把 `/ai-api/` 映射删掉也照样绿 ⇒ 页面就没门了 ⇒ 补正向断言：`/ai-api/` 必须在 · target 必须是 127.0.0.1 · 必须可被环境变量覆盖）③ note 补「先 `cd ai && npm ci`」（`ai/` 是独立包 ⇒ 不在仓根 `npm ci` 覆盖范围内 ⇒ 干净克隆跑 e2e 会 `ERR_MODULE_NOT_FOUND`）④ `npm run test:ai` 不在任何 workflow 里 ⇒ 那 41 条单测**在 CI 上从不跑**（建议加带 path 过滤的 job；单测不 spawn 真 dsh ⇒ 337 ms）。

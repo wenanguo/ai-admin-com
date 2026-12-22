@@ -1661,15 +1661,15 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 
 ## v3.0 · AI 功能模块线（dsh · 独立模块）
 
-### G44 · AI 功能模块（dsh）　`v3.0 · AI 功能模块（dsh）`（milestone #55）　**状态：🟢 已开单（2026-12-22 · 人拍板「另起版本线 · 主前端加一条独立路由 /ai · deepseek-v4-flash」）**
+### G44 · AI 功能模块（dsh）　`v3.0 · AI 功能模块（dsh）`（milestone #55）　**状态：✅ 已完成（2026-12-22 · #483 PR #487 `35cfd83` · #484 PR #488 `d927428` · milestone #55 归档）**
 
 - **due**：2027-01-05
 - **起因**：人 2026-12-19 说「**请把 AI 功能再做一个单独的里程碑，主要使用 deepseek harness，与现有项目是两个独立的功能模块**」⇒ ⇒ 又说「**我要一个全新开始的，不要原来的设计，你可以跟我一起再过一遍需求，ai 基座使用 dsh**」⇒ ⇒ 人 2026-12-19 定方向「**启动 dsh，做最简单的 AI 对话**」⇒ ⇒ 2026-12-22 人拍板三点（**另起版本线** · **主前端加一条独立路由 `/ai`** · **`deepseek-v4-flash`**）
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
-| #483 | **起 dsh 并真调模型对话**（独立服务 `ai/` · 最小 HTTP 契约 · 自己的 DSH_HOME 与端口） | 中 | 低 | 🟢 **ready** |
-| #484 | **聊天页面**：主前端一条独立路由 `/ai`（输入框 + 气泡 · 走 `/ai-api/` 代理） | 中 | 低 | 🟢 **ready** |
+| #483 | **起 dsh 并真调模型对话**（独立服务 `ai/` · 最小 HTTP 契约 · 自己的 DSH_HOME 与端口） | 中 | 低 | ✅ **已完成（PR #487 `35cfd83`）** |
+| #484 | **聊天页面**：主前端一条独立路由 `/ai`（输入框 + 气泡 · 走 `/ai-api/` 代理） | 中 | 低 | ✅ **已完成（PR #488 `d927428`）** |
 
 #### ⭐ 为什么是这条线（盘点的判断）
 
@@ -1712,6 +1712,8 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 10 | worker 工作区一律 `D:/project/ai-admin-com-worktrees/...` | #483 |
 | 11 | 前端 dev 代理 `/ai-api/` → `http://127.0.0.1:<AI_PORT>`（与 `/api/` 两条互不干扰） | #484 |
 | 12 | e2e 起 AI 模块**用可配端口、不许随机挑**（随机挑 = 随机红） | #484 |
+| 13 | ⛔ **生产（docker/nginx）不通** ⇒ `/ai` **只在 dev 可用**（nginx 模板只有 `location /api/` + `location / { try_files $uri /index.html; }` ⇒ 生产请求 `/ai-api/chat` 落进 `location /` ⇒ 返回 SPA 的 index.html ⇒ 且 compose 里没有 ai 服务 ⇒ ⛔ 本线不改 `docker/`） | #484 |
+| 14 | ⛔ **侧边栏无 `/ai` 入口** ⇒ **只能直接访问 URL**（`frontend/src/app.tsx:191-196`「菜单由后端下发」⇒ 那条后端菜单在 **AiAdmin 那个仓** ⇒ ⛔ 本线不碰） | #484 |
 
 #### 📌 这一版**明确不做**（避免摊大）
 
@@ -1825,3 +1827,5 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2026-12-19 | **v2.29 收工**（milestone #49 归档 · #429 #430 全关 · PR #432 `b9bb58e` + PR #438 `6ab10fb`）⇒ **仓库卫生线收尾**：**甲组 A（workflow 触发条件）**：`.github/workflows/antd-cli.yml` 与 `react-doctor.yml` 的 `on.push.branches` 从 `master` 改成 **`main`**（远端只有 `main` ⇒ 改前这两条**永远不触发**）⇒ ⇒ **甲组 B（删僵尸 workflow）**：`emoji-helper.yml` 已删（本仓从无 release ⇒ `release: published` 从未触发过 ⇒ 从未成功执行）⇒ ⇒ **甲组 C16（v6.1.0 升级项核对）**：上游 33 条逐条核对 ⇒ **25 条已完成 + 7 条本仓不适用 + 还欠 1 条**（`1.4-#11597 移动端抽屉遮罩层` ⇒ 已另开 **v2.31 · issue #441**）⇒ ⇒ 新增静态守卫 `scripts/e2e/workflow-triggers.static.cjs`（66 项断言）+ 补齐 `deploy-gone.static.cjs` 名单缺口 ⇒ ⇒ **PM 独立验收**：static 守卫 `workflow-triggers` **66 项全过** · `notes-links` **12 项全过** · `directory-structure` **165 项全过** · 远端 `master` 分支 **0 条** · 代码/配置/CI 里 `emoji-helper` **0 命中** |
 | 2026-12-21 | **v2.33 收工**（#470 PR #478 `ea09656` · #471 PR #480 `6d7b425` + 交接文档 PR #481 `dc12cf1` ⇒ ⇒ milestone **#53 归档**）⇒ ⇒ **PM 独立验收（逐条读代码 + Playwright 真浏览器，不只看「合了没合」）**：⭐ **#470 的 mention 真的能出条目**（e2e `pm-task-comments.spec.ts`：发一条 @ 自己的评论 ⇒ 通知中心真多一条「评论」类通知 ⇒ 点它跳回那条任务；且通知 feed 是**从评论仓按 `mentions.user_ids` 推导**的 ⇒ 与后端同一套判定 ⇒ 不是写死的条目）✓ · ⭐ **#359 那条「详情抽屉输入框数为 0」的断言一个字没动**（PR #478 的 diff 里 `TaskDetailDrawer.tsx` 与它的测试**都是空** ⇒ 断言仍在 main 上 ⇒ 评论做的是**独立面板**不是进抽屉）✓ · ⭐ **#471 的 `attendees` 与 #470 的 `mentions` 是同一套写法**（都走**同一个** `toMentionsPayload` ⇒ `{"user_ids":[…]}` ⇒ 不是数组 ⇒ 不会 422）✓ · 会议记录页签 e2e **4 条全过**（含「无 create 权限 ⇒ 新增按钮整个不渲染」）✓ · 评论列表不分页那条 ✓ ⇒ ⇒ 📌 **两条都纯前端**（未动 AiAdmin 那个仓 · 未加菜单 · 未碰后端契约） |
 | 2026-12-21 | **v2.34 收工**（#472 PR #476 `e581972` · #473 PR #475 `6744f67` ⇒ ⇒ milestone **#54 归档**）⇒ ⇒ **PM 独立验收**：⭐ **#472 没接后端那个坏的 `status/batch`**（PM 侧三处目录 grep **零命中**；system 模块那批是既有代码 · 没碰）✓ · ⭐ **CrudTable 的多选是可选能力**（`rowSelection` 默认 `undefined` ⇒ 不给 `actions.batch` 就**连勾选框都不渲染**；PR #476 的 diff 里**没有 `pages/module_system/**` 任何文件** ⇒ 系统管理模块既有页面**一行未改**）✓ · ⭐ **#473 的备份 ref 铁律未破**（远端只剩 `main` + `archive/ai-legacy-v1.5`；tag `ai-legacy-v1.5` = `52739ba6` + `^{}` = `0ac3ef74` ⇒ 都在）✓ · 批量删除 e2e **7 条全过**（含「发出去的是裸数组」「无 :delete 权限 ⇒ 按钮不渲染」「删完最后一条 ⇒ 回上一页」）✓ ⇒ ⇒ 📌 **两条都不碰后端**（批量改状态仍是那个坏接口 · 修它得去 AiAdmin 那个仓 ⇒ 按人 2026-12-20 的决定**继续挂着**） |
+| 2026-12-22 | **v3.0 · #483 收工**（起 dsh 并真调模型对话 · PR #487 `35cfd83` ⇒ ⇒ **真调模型**实测「2」7086 ms · `~/.dsh` 快照 **7038 → 7038 零变化** · 独立 `DSH_HOME=D:/dsh-ai-home` · 凭据零字面量 · 版本精确锁 0.2.2-rc.5 ⇒ ⇒ **它是一个「能跑通的最小基座」，不是「用户能用的功能」** ⇒ ⇒ 生产不通 + 侧边栏无入口 ⇒ 见边界 13/14） |
+| 2026-12-22 | **v3.0 · #484 收工**（聊天页 `/ai` · PR #488 `d927428` ⇒ ⇒ 一条独立顶层路由（**故意不写 `name`**）· 请求走**相对路径** `/ai-api/chat`（**浏览器零直连**）· dev 代理三级优先（`AI_PROXY_TARGET` → `AI_PORT` → 3100）+ 禁占端口两条路径都查 + `pathRewrite` 去前缀 · 页面带「AI 服务未就绪」明确态 ⇒ ⇒ milestone **#55 归档**） |
