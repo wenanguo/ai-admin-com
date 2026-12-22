@@ -4029,3 +4029,60 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
   - 本仓（前端）**一律不接** `pm_*/status/batch`（那个后端端点写的是不存在的列）⇒ 要修得**在 AiAdmin 那个仓提 PR**（人 2026-12-20 已拍板「先不修，挂着」）
   - `archive/ai-legacy-v1.5`（备份 ref）**不许动**（本轮 #473 核过：在）
   - `docs/pm/log.md` 是**只增不改**的账本（本次只追加了一节）
+
+### 2026-12-22 · **v3.0 开单**（AI 功能模块（dsh）· 另起版本线 · 与 PM 项目独立）
+
+- **起因**：人 2026-12-19 说「**请把 AI 功能再做一个单独的里程碑，主要使用 deepseek harness，与现有项目是两个独立的功能模块**」⇒ ⇒ 又说「**我要一个全新开始的，不要原来的设计**，你可以跟我一起再过一遍需求，ai 基座使用 dsh」⇒ ⇒ 人定方向「**启动 dsh，做最简单的 AI 对话**」⇒ ⇒ 2026-12-22 人拍板三点（**另起版本线** · **主前端加一条独立路由 `/ai`** · **`deepseek-v4-flash`**）
+- ⚠️ **背景**：AI 产品线曾于 **v2.0（issue #238 · PR #240 · 2026-12-01）整体删除**（`backend/ai/` 删空）⇒ 成果归档在 tag **`ai-legacy-v1.5`** + 分支 **`archive/ai-legacy-v1.5`** ⇒ ⇒ **本轮是「重开一条独立模块」，不是「恢复旧设计」** ⇒ ⇒ 归档里那份 2026-11-19 的 dsh 尖峰与蓝图**只当「dsh 实测过什么」的证据**，不当设计照抄
+
+| milestone | issue | 需求 | 规模 | 状态 |
+| --------- | ----- | ---- | ---- | ---- |
+| #55 v3.0 AI 功能模块（dsh） | **#483** | **起 dsh 并真调模型对话**（独立服务 `ai/` · 最小 HTTP 契约 · 自己的 DSH_HOME 与端口） | 中 | 🟢 ready |
+| #55 v3.0 AI 功能模块（dsh） | **#484** | **聊天页面**：主前端一条独立路由 `/ai`（输入框 + 气泡 · 走 `/ai-api/` 代理） | 中 | 🟢 ready |
+
+#### ⭐⭐ dsh 的地基**今天就是现成的**（PM 实测，不是设计）
+
+| 事实 | 核法 |
+| ---- | ---- |
+| dsh 已装且可用 | `dsh --version` ⇒ **0.2.2-rc.5**；全局 `node_modules/@deepseek-ai/dsh/lib/bin.js` 在 |
+| 驱动只要几行 | `DeepSeekHarness`（`@deepseek-ai/dsh-sdk-client`）传 `{profile, dshHome, dshBin, provider, model, env}` ⇒ `run(一句话)` ⇒ `{finalResponse, events}` |
+| ⭐ **provider 路由 = 一份 YAML** | dsh profile 补丁机制 ⇒ **声明式、可评审**（不必写 provider 代码） |
+| ⭐ **不用新申请 key** | pi 的 `~/.pi/agent/models.json` 里已有 provider `ppu`（OpenAI 兼容网关 `https://acccode.store/v1`）· 模型含 `deepseek-v4-flash` ⇒ dsh 的 `dsh-llm-pi-ai` 正是走这条接缝 |
+| 包都在公共 registry | 两个包都能精确锁 `0.2.2-rc.5` |
+| 仓里已有 dsh 定位逻辑 | `scripts/agent/lib/dsh-dispatch.cjs` 的 `resolveDshBin()`（v2.27 做的 · 支持全局安装候选）⇒ 新模块复用同一思路 |
+
+#### ⚠️ dsh 的两个易踩坑（已写进两条 issue 正文）
+
+① **插件必须能被 profile 解析到** —— profile 是独立 pnpm 工程 ⇒ 插件要先 `pnpm add` 进 profile，loader 才认得它 ⇒ **否则静默不加载**（工具静默消失、不报错）
+② **profile 补丁语法** —— 改已有条目用 `- id: <已有 id>`；**加**新插件用 `- insert: [ { id, name, config } ]`（顶层没有 `id` ⇒ 追加到根条目树）⇒ 写成 `- id: 新名字` 会被 loader 拒绝：`patch: entry "xxx" not found`
+
+#### 📌 12 条逐条可执行的口径（已进两条 issue 正文 · 开发侧也锁进了它自己的 MEMORY）
+
+| # | 口径 | 落在 |
+| - | ---- | ---- |
+| 1 | ⛔ 不碰 `scripts/agent/`（开发侧派活链路的地盘） | 两条 |
+| 2 | ⛔ 不碰 AiAdmin 那个仓 | 两条 |
+| 3 | ⛔ 不碰 PM 四域业务代码 | 两条 |
+| 4 | ⛔ 不共用开发侧派活时的 dsh profile（profile 是独立 pnpm 工程 ⇒ 插件装在各自 profile 里 ⇒ 共用会互相污染） | #483 |
+| 5 | ⛔ 不动开发侧链路的 dshHome / profile / 配置 | #483 |
+| 6 | 只监听 `127.0.0.1:3100`（`AI_PORT` 可配）· ⛔ 不许 `0.0.0.0` | 两条 |
+| 7 | ⛔ 禁占 `8010` / `8011`（开发侧 e2e 的 baseURL 与**备用**端口）/ `8001` / `3000` / `3200` / `3400` / `3800` / `3514` | 两条 |
+| 8 | 依赖装 D 盘（npm cache `D:/npm-cache` · pnpm store `D:/pnpm-store`） | #483 |
+| 9 | `ai/` 的 `node_modules` **实体拷贝、不做 junction**（跨目录链接会让 utoopack 解析失败） | #483 |
+| 10 | worker 工作区一律 `D:/project/ai-admin-com-worktrees/...` | #483 |
+| 11 | 前端 dev 代理 `/ai-api/` → `http://127.0.0.1:<AI_PORT>`（与 `/api/` 两条互不干扰） | #484 |
+| 12 | e2e 起 AI 模块**用可配端口、不许随机挑**（随机挑 = 随机红） | #484 |
+
+#### 📌 这一版**明确不做**（避免摊大）
+
+❌ **SSE / 逐字流式**（dsh 走子进程 ⇒ 增量本来就成批到达）⇒ 第一版**整段返回**
+❌ **会话历史持久化**（刷新就清空）· ❌ **工具 / MCP / 审批**（dsh 有这能力，但「最简单的对话」用不上）
+❌ **命令层**（AI 去操作 PM 数据 ⇒ **会碰 PM 四域** ⇒ 与「独立模块」有张力 ⇒ 另议）
+❌ **智能体 / 技能 / MCP 管理面** · ❌ **多模型切换** · ❌ **不改 `docker/`**（部署另议）
+
+#### 📌 「独立」在这条线里是**可核的**
+
+- **后端** ⇒ 仓根新目录 `ai/`（独立包 · 自己的 `package.json` · 自己的 `DSH_HOME` · 自己的端口）⇒ ⇒ 与 PM 四域零耦合
+- **前端** ⇒ 只碰**三处**：`frontend/config/routes.ts` 加一条路由 · `frontend/config/proxy.ts` 加一条 `/ai-api/` 代理 · 新增一个页面文件 ⇒ ⇒ **`docker/` 与 PM 四域业务代码一行不改**
+
+📌 **端口**：AI 模块用 **3100**（沿用归档里 AI 服务的老端口 · 且**只绑回环** `127.0.0.1:3100` ⇒ 外网直连不到）⇒ PM 已核 3100 当前无进程监听（干净）⇒ 若开工时被别的工具占了 ⇒ **换端口（`AI_PORT` 可配）而不是抢** ⇒ 实际用的端口要写进 PR 正文与交接文档。
