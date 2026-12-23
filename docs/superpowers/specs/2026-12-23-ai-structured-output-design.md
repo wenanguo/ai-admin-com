@@ -32,7 +32,8 @@
 | ---- | ---- | ---- |
 | **甲** ⭐ 提示词约束 + 服务端校验 + 有限重试 | 把 schema 写进提示词 ⇒ 解析模型输出（剥围栏）⇒ 自研校验器校验 ⇒ 不过带错误信息重试 ⇒ 仍不过 `422` | **选它**：不依赖任何新依赖；服务端校验**永远**在（不信提示词）；dsh 侧没有可用的原生出口（见 §4） |
 | 乙 | 用 dsh / pi-ai 原生的 JSON schema 约束输出 | **不可用**：核实结论见 §4 ⇒ SDK client 的 `run()` 没有 responseFormat 出口；pi-ai 的 `constrainedSampling` 只作用于**工具调用参数**，且我们这条链路是「发一段文本 ⇒ 拿 finalResponse」 |
-| 丙 | 在 `ai/` 里直接用 ajv 做运行时校验 | **不许**（需求人员裁定 + issue 边界）：运行时零依赖 ⇒ 校验器自研；ajv 只进 `devDependencies` 做**开发期交叉验证** |
+| 丙 | 在 `ai/` 里直接用 ajv 做运行时校验 | **不许**（依据：需求人员在 issue #521 上的两条裁定评论「PM 口径裁定」与「ajv 补充裁定」+ issue 边界）：运行时零依赖 ⇒ 校验器自研；ajv 只进 `devDependencies` 做**开发期交叉验证** |
+| 丁 | 把**工具调用**当结构化输出的通道（profile 侧挂一个「参数就是我们的 schema」的工具 ⇒ 从 `RunResult.events` 里读工具调用参数） | **技术上可行**（`dsh-tools` 的工具参数就是 JSON Schema；事件流里读得到 `ToolHistory`；pi-ai 还有 `Tool.constrainedSampling`）⇒ 但要**在 profile 里挂工具插件** + **从事件流解析工具调用** ⇒ 链路更绕 ⇒ 主人这轮定的路线是「最简单」⇒ ⇒ **只记进文档，不改实现** ⇒ 留给将来「agent 调工具去写 PM 数据」那条路（别让它以后被重新发明一遍） |
 
 ## 4. ⭐ dsh 是否原生支持 JSON schema —— 核实结论（含文件与行号）
 
