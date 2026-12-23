@@ -13,7 +13,7 @@
 
 ## 状态
 
-**待合并**（PR **#534** 已开 · CI 与 review 由协调者盯着 ⇒ **开发 agent 不合并、不关 issue**）。
+**已合并**（2026-12-23 合并进 `main`，squash 提交 `810b083`；PR #534 · issue #516 已随之关闭）。
 
 > 📌 **收尾这一轮**：main 前进后 PR 出现冲突 ⇒ 已 **rebase 到最新 `origin/main`**
 > （冲突只在 `docs/notes/INDEX.md` ⇒ **双方各行都留** ⇒ 篇数按磁盘实数重数：
