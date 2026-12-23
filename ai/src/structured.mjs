@@ -123,12 +123,12 @@ function withTimeout(promise, timeoutMs) {
 	}
 	let timer;
 	const timeout = new Promise((_resolve, reject) => {
+		// ⚠️ **不许** `timer.unref()` ⇒ 当进程里只剩那个永不 resolve 的模型调用 promise 时
+		//    ⇒ 事件循环里就没有活着的 handle ⇒ Node 会**直接退出**（而不是等超时）
+		//    ⇒ 超时永远不会触发（回归测试：`ai/test/structured-timeout.test.mjs`）。
 		timer = setTimeout(() => {
 			reject(new StructuredError(ERROR_CODES.timeout, `等了 ${timeoutMs}ms`));
 		}, timeoutMs);
-		if (typeof timer.unref === 'function') {
-			timer.unref();
-		}
 	});
 	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
