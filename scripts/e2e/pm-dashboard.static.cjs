@@ -1,5 +1,5 @@
 /**
- * **PM 工作台（PMO 视角）的验收断言**（issue #490）—— **静态断言**
+ * **PM 工作台（PMO 视角）的验收断言**（issue #490 · **issue #539 搬家**）—— **静态断言**
  * （不装任何东西、不联网、不需要浏览器）。
  *
  * ## 为什么要有它
@@ -7,8 +7,9 @@
  * 这个页面的验收标准里有好几条是**「不许回退」**的（回退了不会有编译错误，
  * 只会有口径悄悄变了）：
  *
- * 1. **`/pm/dashboard` 路由必须在** `/pm` 分组下（⇒ 直接访问该 URL 能渲染，
- *    **不依赖侧边栏**）；
+ * 1. ⭐ **issue #539**：工作台**已经并进 home 页**（`/dashboard/analysis`）
+ *    ⇒ ⇒ `/pm/dashboard` 这条路由**必须不存在**（不许两张工作台）
+ *    ⇒ ⇒ 入口（项目列表页工具栏 / 项目详情页回链）**指向 home 页**；
  * 2. **口径必须只有一处实现**（`components/pm/progress/health.ts`）
  *    ⇒ 工作台与项目详情「进度」页签（#491）算出同一个数
  *    ⇒ ⇒ 口径文案也必须来自 `KPI_DEFINITIONS`（**不许散落在各组件里**）；
@@ -30,7 +31,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 /** 本单涉及的文件（相对仓根）。 */
 const FILES = {
   routes: 'frontend/config/routes.ts',
-  page: 'frontend/src/pages/module_pm/dashboard/index.tsx',
+  /** ⭐ issue #539：工作台现在住在 home 页 */
+  homePage: 'frontend/src/pages/dashboard/analysis/index.tsx',
+  homeCards: 'frontend/src/pages/dashboard/analysis/components/PmIntroduceRow.tsx',
   workspace: 'frontend/src/components/pm/dashboard/Workspace.tsx',
   kpiCards: 'frontend/src/components/pm/dashboard/KpiCards.tsx',
   healthBoard: 'frontend/src/components/pm/dashboard/HealthBoard.tsx',
@@ -41,6 +44,9 @@ const FILES = {
   projectList: 'frontend/src/components/pm/project/ProjectListView.tsx',
   projectDetail: 'frontend/src/pages/module_pm/project/detail.tsx',
 };
+
+/** ⭐ issue #539：**旧的工作台页面壳已经删掉**（路由也删了 ⇒ 壳没人用） */
+const OLD_PAGE_SHELL = 'frontend/src/pages/module_pm/dashboard/index.tsx';
 
 const failures = [];
 let passed = 0;
@@ -62,29 +68,46 @@ function read(rel) {
 }
 
 // ───────────────────────────── ① 路由 ─────────────────────────────
-console.log('① 路由：/pm 分组下有 /pm/dashboard');
+console.log('① 路由：工作台在 home 页（/dashboard/analysis）· /pm/dashboard 已删');
 {
   const routes = read(FILES.routes);
   check(
-    'routes.ts：注册了 /pm/dashboard',
-    routes.includes("path: '/pm/dashboard'"),
-    '没找到 /pm/dashboard 这条路由',
+    'routes.ts：注册了 /dashboard/analysis（home 页 = 工作台）',
+    routes.includes("path: '/dashboard/analysis'"),
+    '没找到 /dashboard/analysis 这条路由',
   );
   check(
-    'routes.ts：指向 ./module_pm/dashboard',
-    routes.includes("component: './module_pm/dashboard'"),
-    '路由没指向新页面',
-  );
-  const pmGroup = routes.slice(routes.indexOf("path: '/pm',"));
-  check(
-    'routes.ts：/pm/dashboard 在 /pm 分组里',
-    pmGroup.includes("path: '/pm/dashboard'"),
-    '这条路由不在 /pm 分组下',
+    'routes.ts：/dashboard/analysis 指向 ./dashboard/analysis',
+    routes.includes("component: './dashboard/analysis'"),
+    'home 页路由没指向 dashboard/analysis',
   );
   check(
-    '页面壳存在（frontend/src/pages/module_pm/dashboard/index.tsx）',
-    fs.existsSync(path.join(ROOT, FILES.page)),
-    '页面壳不存在',
+    'routes.ts：⛔ /pm/dashboard 已删（不许两张工作台）',
+    !routes.includes("path: '/pm/dashboard'"),
+    '/pm/dashboard 这条路由还在 ⇒ 两张工作台',
+  );
+  check(
+    'routes.ts：⛔ 旧的工作台页面壳已删',
+    !fs.existsSync(path.join(ROOT, OLD_PAGE_SHELL)),
+    '旧的工作台页面壳还在（路由已删 ⇒ 没人用）',
+  );
+  check(
+    'home 页：用 #490 的取数（loadDashboardSnapshot）',
+    read(FILES.homePage).includes('@/components/pm/dashboard/useDashboardData'),
+    'home 页没有用工作台的取数 hook',
+  );
+  check(
+    'home 页：复用 HealthBoard / ProjectProgressTable（不重写）',
+    read(FILES.homePage).includes('@/components/pm/dashboard/HealthBoard') &&
+      read(FILES.homePage).includes(
+        '@/components/pm/dashboard/ProjectProgressTable',
+      ),
+    'home 页没有复用 #490 的组件',
+  );
+  check(
+    'home 页的卡：口径标题来自 KPI_DEFINITIONS（唯一出处）',
+    read(FILES.homeCards).includes('KPI_DEFINITIONS'),
+    'home 页的卡没有用 KPI_DEFINITIONS',
   );
 }
 
@@ -174,7 +197,8 @@ console.log('③ 健康度三档的规则写在代码里');
 console.log('④ ⛔ 页面不含燃尽图（要后端快照表 + cron）');
 {
   const files = [
-    FILES.page,
+    FILES.homePage,
+    FILES.homeCards,
     FILES.workspace,
     FILES.kpiCards,
     FILES.healthBoard,
@@ -207,7 +231,7 @@ console.log('⑤ ⛔ 浏览器不许直连后端端口');
 }
 
 // ───────────────────────────── ⑥ 入口 ─────────────────────────────
-console.log('⑥ 入口：项目列表页工具栏 + 项目详情页回链');
+console.log('⑥ 入口：项目列表页工具栏 + 项目详情页回链（都指向 home 页）');
 {
   const list = read(FILES.projectList);
   check(
@@ -216,16 +240,16 @@ console.log('⑥ 入口：项目列表页工具栏 + 项目详情页回链');
     '工具栏里没有「工作台」入口',
   );
   check(
-    'ProjectListView：「工作台」指向 /pm/dashboard',
-    list.includes('to="/pm/dashboard"'),
-    '入口没指向 /pm/dashboard',
+    'ProjectListView：「工作台」指向 /dashboard/analysis（home 页）',
+    list.includes('to="/dashboard/analysis"'),
+    '入口没指向 home 页',
   );
 
   const detail = read(FILES.projectDetail);
   check(
     '项目详情页：有回工作台的链接',
     detail.includes('pm-project-back-to-dashboard') &&
-      detail.includes('to="/pm/dashboard"'),
+      detail.includes('to="/dashboard/analysis"'),
     '详情页没有回工作台的链接',
   );
 }

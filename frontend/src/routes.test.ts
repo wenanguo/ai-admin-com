@@ -95,7 +95,7 @@ describe('路由重定向约定', () => {
     const home = app?.routes?.find((r) => r.path === '/app/home');
 
     expect(home).toBeDefined();
-    // 挂的是看板页（它已经改成用演示数据，不发请求）
+    // 挂的是看板页 ⇒ ⇒ ⭐ issue #539 之后 = **PM 工作台**（用真数据）
     expect(home?.component).toBe('./dashboard/analysis');
   });
 });

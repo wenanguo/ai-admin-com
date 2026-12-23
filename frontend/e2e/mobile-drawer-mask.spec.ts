@@ -39,7 +39,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { MenuNode } from './helpers';
-import { seedAuthState, waitForApp } from './helpers';
+import { mockPmWorkbenchLists, seedAuthState, waitForApp } from './helpers';
 
 /** 手机宽度（iPhone 12/13/14 的逻辑宽度）。 */
 const MOBILE_WIDTH = 390;
@@ -103,7 +103,8 @@ function currentUserResponse(menus: MenuNode[]) {
 /**
  * 装好受控页面并**点开移动端的侧栏抽屉**。
  *
- * ⚠️ 看板页（`/app/home`）用演示数据、**一个请求都不发** ⇒ 不打真后端。
+ * ⚠️ home 页（`/app/home`）现在是 **PM 工作台**（issue #539）⇒ 它会发三个 list
+ *   请求 ⇒ 这里打桩掉（⇒ 不打真后端 · 不 401）。
  * @param page Playwright 页面。
  */
 async function openMobileDrawer(page: import('@playwright/test').Page) {
@@ -119,6 +120,8 @@ async function openMobileDrawer(page: import('@playwright/test').Page) {
       body: JSON.stringify(currentUserResponse(pcMenuTree)),
     }),
   );
+  // ⭐ issue #539：home 页就是 PM 工作台 ⇒ 它会发三个 list 请求 ⇒ 打桩（不 401）
+  await mockPmWorkbenchLists(page);
   await seedAuthState(page);
 
   await page.goto('/app/home');

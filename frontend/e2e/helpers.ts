@@ -266,6 +266,52 @@ export type ModulePageFixture = {
 };
 
 /**
+ * **PM 工作台的取数打桩**（issue #539 ⇒ home 页就是 PM 工作台）。
+ *
+ * ## 为什么需要它
+ *
+ * ⭐ issue #539 之后 **home 页（`/app/home` · `/dashboard/analysis`）就是工作台**
+ * ⇒ ⇒ 它**会发请求**（项目 / 任务 / 里程碑三个 list）
+ * ⇒ ⇒ e2e 里这些请求会打到真后端 ⇒ **401 ⇒ 全局跳登录页** ⇒ 断言全部落空。
+ *
+ * ⇒ ⇒ 这里把三个 list 端点**打桩成空页**（200 + 空信封）
+ * ⇒ ⇒ 页面照常渲染（卡片显示「—」· **标题恒在**）⇒ 断言成立。
+ *
+ * ## 为什么用「空」而不是造几条数据
+ *
+ * 这两条用例钉的是**「首页能出内容 / 不报错 / 菜单正常」**
+ * ⇒ ⇒ 造数据反而会让它们依赖具体口径 ⇒ ⇒ 打桩只保证「不 401」。
+ */
+export async function mockPmWorkbenchLists(page: Page): Promise<void> {
+  const body = {
+    code: 0,
+    msg: '成功',
+    data: {
+      items: [],
+      total: 0,
+      page_no: 1,
+      page_size: 100,
+      has_next: false,
+    },
+    status_code: 200,
+    success: true,
+  };
+  for (const url of [
+    '**/api/v1/pm_project/pm_project/list**',
+    '**/api/v1/pm_project/pm_task/list**',
+    '**/api/v1/pm_project/pm_milestone/list**',
+  ]) {
+    await page.route(url, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      }),
+    );
+  }
+}
+
+/**
  * 装好登录态:前端认为已登录,请求拦截器会带上这个 Bearer。
  *
  * 必须在 goto 之前调用(addInitScript 只对之后的导航生效)。

@@ -22,6 +22,13 @@ export interface HealthBoardProps {
   counts: DashboardHealthCounts;
   /** 取数失败 ⇒ 整块显示「—」 */
   failed?: boolean;
+  /**
+   * **是否显示块内标题**（默认 true）
+   *
+   * ⭐ **issue #539**：home 页把它放进一个 `Card`（标题「项目健康度分布」）
+   * ⇒ ⇒ 那个场景不要再画一遍标题 ⇒ ⇒ 传 `false`。
+   */
+  showTitle?: boolean;
 }
 
 /** 三档的展示顺序（红 → 黄 → 绿 ⇒ 最需要关注的在前） */
@@ -37,6 +44,7 @@ const LEVEL_COLORS: Record<HealthLevel, string> = {
 export function HealthBoard({
   counts,
   failed,
+  showTitle = true,
 }: HealthBoardProps): React.ReactElement {
   return (
     <div
@@ -48,7 +56,9 @@ export function HealthBoard({
         background: 'rgba(255, 255, 255, 0.6)',
       }}
     >
-      <div style={{ fontWeight: 600, marginBottom: 8 }}>项目健康度分布</div>
+      {showTitle ? (
+        <div style={{ fontWeight: 600, marginBottom: 8 }}>项目健康度分布</div>
+      ) : null}
       {failed ? (
         <div data-testid="pm-dashboard-health-failed">—</div>
       ) : (
