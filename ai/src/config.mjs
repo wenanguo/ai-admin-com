@@ -38,6 +38,8 @@ export const DEFAULTS = {
 	provider: 'ppu',
 	apiKeyEnv: 'AI_LLM_API_KEY',
 	baseUrlEnv: 'AI_LLM_BASE_URL',
+	structuredMaxRetries: 2,
+	structuredTimeoutMs: 60_000,
 };
 
 /** 不许监听的主机（⛔ 会把服务暴露到局域网）。 */
@@ -109,10 +111,30 @@ function readDshHome(env) {
 }
 
 /**
+ * 读一个非负整数（env）。
+ *
+ * @param {NodeJS.ProcessEnv} env 环境变量。
+ * @param {string} key 变量名。
+ * @param {number} fallback 缺省值。
+ * @returns {number} 值。
+ */
+function readNonNegativeInt(env, key, fallback) {
+	const raw = env[key];
+	if (raw === undefined || raw === '') {
+		return fallback;
+	}
+	const value = Number.parseInt(raw, 10);
+	if (!Number.isInteger(value) || value < 0) {
+		throw new Error(`${key} 配置不合法：「${raw}」（应当是非负整数）`);
+	}
+	return value;
+}
+
+/**
  * 读配置。
  *
  * @param {NodeJS.ProcessEnv} env 环境变量（默认 `process.env`）。
- * @returns {{host: string, port: number, profile: string, model: string, provider: string, dshHome: string, apiKeyEnv: string, baseUrlEnv: string}} 配置。
+ * @returns {{host: string, port: number, profile: string, model: string, provider: string, dshHome: string, apiKeyEnv: string, baseUrlEnv: string, structuredMaxRetries: number, structuredTimeoutMs: number}} 配置。
  */
 export function loadConfig(env = process.env) {
 	const host = env.AI_HOST || DEFAULTS.host;
@@ -128,5 +150,15 @@ export function loadConfig(env = process.env) {
 		dshHome: readDshHome(env),
 		apiKeyEnv: env.AI_LLM_API_KEY_ENV || DEFAULTS.apiKeyEnv,
 		baseUrlEnv: env.AI_LLM_BASE_URL_ENV || DEFAULTS.baseUrlEnv,
+		structuredMaxRetries: readNonNegativeInt(
+			env,
+			'AI_STRUCTURED_MAX_RETRIES',
+			DEFAULTS.structuredMaxRetries,
+		),
+		structuredTimeoutMs: readNonNegativeInt(
+			env,
+			'AI_STRUCTURED_TIMEOUT_MS',
+			DEFAULTS.structuredTimeoutMs,
+		),
 	};
 }

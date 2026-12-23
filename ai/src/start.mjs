@@ -18,6 +18,7 @@ import { resolveDshBin, readDshVersion } from './dsh-bin.mjs';
 import { detectPatchMode, ensureDshHome, ensureProfile, pickPatchFile } from './bootstrap.mjs';
 import { createChat } from './chat.mjs';
 import { createServer } from './server.mjs';
+import { createStructured } from './structured.mjs';
 
 /**
  * 启动。
@@ -57,6 +58,12 @@ export async function start(env = process.env) {
 	console.log(`▶ provider 路由补丁：${patchFile}（模式：${mode}）`);
 
 	const chat = createChat({ config, credentials, dshBin, patchFile });
+	const structured = createStructured({
+		config,
+		chat,
+		maxRetries: config.structuredMaxRetries,
+		timeoutMs: config.structuredTimeoutMs,
+	});
 	const health = () => ({
 		ok: true,
 		dshVersion: readDshVersion(dshBin),
@@ -64,9 +71,11 @@ export async function start(env = process.env) {
 		provider: config.provider,
 	});
 
-	const server = createServer({ chat, health, log: (line) => console.log(line) });
+	const server = createServer({ chat, structured, health, log: (line) => console.log(line) });
 	await new Promise((resolve) => server.listen(config.port, config.host, resolve));
-	console.log(`▶ HTTP 服务：http://${config.host}:${config.port}（POST /chat · GET /health）`);
+	console.log(
+		`▶ HTTP 服务：http://${config.host}:${config.port}（POST /chat · POST /chat/structured · GET /health）`,
+	);
 
 	return { server, config };
 }
