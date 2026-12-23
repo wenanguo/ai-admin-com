@@ -102,7 +102,7 @@ const MEETING = {
  * ⚠️ 要求**连续三次**采样一致（约 300ms）⇒ 避免「刚好在动效开始前采到两次一样」。
  */
 async function waitStable(locator: {
-  element: () => HTMLElement;
+  element: () => HTMLElement | SVGElement;
 }): Promise<void> {
   let previous: string | null = null;
   let stableCount = 0;
@@ -127,8 +127,8 @@ async function waitStable(locator: {
  */
 async function click(testId: string) {
   const locator = page.getByTestId(testId);
-  await expect.element(locator).toBeInTheDocument({ timeout: 10_000 });
-  await expect.element(locator).toBeEnabled({ timeout: 10_000 });
+  await expect.element(locator).toBeInTheDocument();
+  await expect.element(locator).toBeEnabled();
   await waitStable(locator);
   await userEvent.click(locator, { force: true });
 }
@@ -188,16 +188,16 @@ describe('AI 会议纪要总结弹窗（issue #523）', () => {
 
     await expect
       .element(page.getByTestId('ai-meeting-decisions'))
-      .toBeVisible({ timeout: 10_000 });
+      .toBeVisible();
     await expect
       .element(page.getByTestId('ai-meeting-actions'))
-      .toBeVisible({ timeout: 10_000 });
+      .toBeVisible();
     await expect
       .element(page.getByTestId('ai-meeting-risks'))
-      .toBeVisible({ timeout: 10_000 });
+      .toBeVisible();
     await expect
       .element(page.getByTestId('ai-meeting-questions'))
-      .toBeVisible({ timeout: 10_000 });
+      .toBeVisible();
 
     // actions ⇒ 建任务
     await click('ai-meeting-create-tasks');
@@ -209,7 +209,7 @@ describe('AI 会议纪要总结弹窗（issue #523）', () => {
     expect(taskPayload.reporter_id).toBe(9);
     expect(taskPayload.sort_order).toBe(0);
 
-    // risks ⇒ 建风险（分类是字典真实值 · ⛔ 不传 score）
+    // risks ⇒ 建风险（分类是字典真实值 · 分数 = 概率 × 影响）
     await click('ai-meeting-create-risks');
     await waitCalls(mocks.createRisk, 1);
     const riskPayload = mocks.createRisk.mock.calls[0][0];
@@ -218,9 +218,8 @@ describe('AI 会议纪要总结弹窗（issue #523）', () => {
     expect(riskPayload.category_code).toBe('compliance');
     expect(riskPayload.probability).toBe(2);
     expect(riskPayload.impact).toBe(4);
-    // ⛔ **不传 score**：PRD §6.5 / INV-08 ⇒ 它由后端按 概率 × 影响 算
-    expect('score' in riskPayload).toBe(false);
-    expect(riskPayload.score).toBeUndefined();
+    // ⭐ 分数 = 概率 × 影响（后端 create 必填且 NOT NULL ⇒ 必须传）
+    expect(riskPayload.score).toBe(8);
   });
 
   it('⭐ 模型不可用 ⇒ 明确提示且**零任务零风险被创建**', async () => {
@@ -245,7 +244,7 @@ describe('AI 会议纪要总结弹窗（issue #523）', () => {
 
     await expect
       .element(page.getByTestId('ai-meeting-error'))
-      .toBeVisible({ timeout: 10_000 });
+      .toBeVisible();
     expect(mocks.createTask).not.toHaveBeenCalled();
     expect(mocks.createRisk).not.toHaveBeenCalled();
   });
@@ -271,7 +270,7 @@ describe('AI 会议纪要总结弹窗（issue #523）', () => {
 
     await expect
       .element(page.getByTestId('ai-meeting-error'))
-      .toBeVisible({ timeout: 10_000 });
+      .toBeVisible();
     expect(mocks.createTask).not.toHaveBeenCalled();
     expect(mocks.createRisk).not.toHaveBeenCalled();
   });

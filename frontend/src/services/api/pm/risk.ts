@@ -104,15 +104,8 @@ export type RiskCreateParams = {
   probability: number;
   /** 影响 1-5 */
   impact: number;
-  /**
-   * 分数（= `probability × impact`）
-   *
-   * ⚠️ **可空** ⇒ PRD §6.5 / INV-08 规定这个值**由后端算**
-   * ⇒ ⇒ **新建时不该由前端传**（传了会覆盖后端算出来的值）
-   * ⇒ ⇒ AI 建风险那条路径**不传**（issue #523）
-   * ⇒ ⚠️ 人工新增 / 编辑仍会带上（既有行为不变 ⇒ 见 note 的「范围外的发现」）
-   */
-  score?: number;
+  /** 分数(必填,由调用方按 probability × impact 计算,后端不算) */
+  score: number;
   /** 状态(字典:module_pm_risk_status) */
   status_code: string;
   /** 风险负责人 ID(sys_user.id) */

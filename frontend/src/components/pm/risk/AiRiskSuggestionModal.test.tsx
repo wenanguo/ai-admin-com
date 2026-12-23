@@ -97,7 +97,7 @@ const VALID_SUGGESTION = {
  * ⚠️ 要求**连续三次**采样一致（约 300ms）⇒ 避免「刚好在动效开始前采到两次一样」。
  */
 async function waitStable(locator: {
-  element: () => HTMLElement;
+  element: () => HTMLElement | SVGElement;
 }): Promise<void> {
   let previous: string | null = null;
   let stableCount = 0;
@@ -124,8 +124,8 @@ async function click(testId: string) {
   const locator = page.getByTestId(testId);
   await expect
     .element(locator)
-    .toBeInTheDocument({ timeout: 10_000 });
-  await expect.element(locator).toBeEnabled({ timeout: 10_000 });
+    .toBeInTheDocument();
+  await expect.element(locator).toBeEnabled();
   // ⚠️ **先等它不动了**（弹窗动效期间按坐标点会落空 ⇒ CI 上随机红）
   await waitStable(locator);
   await userEvent.click(locator, { force: true });
@@ -196,14 +196,14 @@ describe('AI 风险建议弹窗（issue #523）', () => {
 
     await expect
       .element(page.getByTestId('ai-risk-row'))
-      .toBeVisible({ timeout: 10_000 });
+      .toBeVisible();
     await expect
       .element(page.getByTestId('ai-risk-row-title'))
-      .toHaveValue('第三方接口可能延期', { timeout: 10_000 });
+      .toHaveValue('第三方接口可能延期');
     // ⭐ 展示层仍然算得出分数（= 概率 × 影响）
     await expect
       .element(page.getByTestId('ai-risk-row-score'))
-      .toHaveTextContent('分数 12', { timeout: 10_000 });
+      .toHaveTextContent('分数 12');
 
     await click('ai-risk-adopt');
 
@@ -216,10 +216,8 @@ describe('AI 风险建议弹窗（issue #523）', () => {
     expect(payload.category_code).toBe('schedule');
     expect(payload.probability).toBe(4);
     expect(payload.impact).toBe(3);
-    // ⛔ **不传 score**：PRD §6.5 / INV-08 ⇒ 它由后端按 概率 × 影响 算
-    //    ⇒ 前端传了会覆盖后端算出来的值 ⇒ ⇒ 入参里**不许有这个键**
-    expect('score' in payload).toBe(false);
-    expect(payload.score).toBeUndefined();
+    // ⭐ 分数 = 概率 × 影响（后端 create 必填且 NOT NULL ⇒ 必须传）
+    expect(payload.score).toBe(12);
     expect(payload.status_code).toBe('identified');
     expect(payload.owner_id).toBe(9);
     expect(payload.created_via_code).toBe('ai_suggested');
@@ -242,7 +240,7 @@ describe('AI 风险建议弹窗（issue #523）', () => {
 
     await expect
       .element(page.getByTestId('ai-risk-error'))
-      .toBeVisible({ timeout: 10_000 });
+      .toBeVisible();
     expect(mocks.createRisk).not.toHaveBeenCalled();
   });
 
@@ -257,7 +255,7 @@ describe('AI 风险建议弹窗（issue #523）', () => {
 
     await expect
       .element(page.getByTestId('ai-risk-error'))
-      .toBeVisible({ timeout: 10_000 });
+      .toBeVisible();
     expect(mocks.createRisk).not.toHaveBeenCalled();
   });
 
@@ -278,13 +276,13 @@ describe('AI 风险建议弹窗（issue #523）', () => {
     await click('ai-risk-generate');
     await expect
       .element(page.getByTestId('ai-risk-row'))
-      .toBeVisible({ timeout: 10_000 });
+      .toBeVisible();
 
     await click('ai-risk-adopt');
 
     await expect
       .element(page.getByTestId('ai-risk-error'))
-      .toBeVisible({ timeout: 10_000 });
+      .toBeVisible();
     expect(mocks.createRisk).not.toHaveBeenCalled();
   });
 });
