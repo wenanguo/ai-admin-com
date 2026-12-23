@@ -10,6 +10,8 @@
  * - ⛔ 不许把 schema 定义写到 `ai/src/schemas/` 之外（守卫 `scripts/e2e/ai-structured-schema.static.cjs` 盯着）。
  */
 
+import { MEETING_SUMMARY_SCHEMA } from './meeting_summary.mjs';
+import { RISK_SUGGEST_SCHEMA } from './risk_suggest.mjs';
 import { TASKS_SCHEMA } from './tasks.mjs';
 
 /**
@@ -25,6 +27,16 @@ export const SCHEMA_REGISTRY = Object.freeze({
 		schema: TASKS_SCHEMA,
 		capability: 'NL 建 / 拆任务（PRD §7.1 的 tasks[]）',
 		issue: '#522',
+	},
+	risk_suggest: {
+		schema: RISK_SUGGEST_SCHEMA,
+		capability: 'AI 风险建议（PRD §6.5 / §7.3 的 suggestions[]）',
+		issue: '#523',
+	},
+	meeting_summary: {
+		schema: MEETING_SUMMARY_SCHEMA,
+		capability: '会议纪要总结（PRD §7.5 的 decisions/actions/risks/questions）',
+		issue: '#523',
 	},
 });
 

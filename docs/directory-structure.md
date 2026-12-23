@@ -108,7 +108,7 @@
 
 | 位置 | 是什么 |
 | ---- | ------ |
-| `frontend/src/components/pm/` | PM 业务组件族：`frontend/src/components/pm/task/` · `project/` · `milestone/` · `risk/` · `gantt/` · `columns/` |
+| `frontend/src/components/pm/` | PM 业务组件族：`frontend/src/components/pm/task/` · `project/` · `milestone/` · `risk/` · `gantt/` · `columns/` · `ai/`（**AI 能力的共用骨架**：结构化输出调用 + 字段映射 + 草稿组装 · issue #523） |
 | `frontend/src/components/CrudTable/` | 共享 CRUD 脚手架（`useCrudTable` / `useCrudColumns`） |
 | `frontend/src/components/DeptTreeSelect/` | 部门树选择 |
 | `frontend/src/components/MenuPermissionTree/` | 菜单权限树 |

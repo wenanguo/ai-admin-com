@@ -1,4 +1,4 @@
-import { PlusOutlined } from '@ant-design/icons';
+import { PlusOutlined, RobotOutlined } from '@ant-design/icons';
 import { type ProColumns, ProTable } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
 import { Alert, Button } from 'antd';
@@ -10,6 +10,7 @@ import {
   useCrudTable,
 } from '@/components/CrudTable';
 import { riskColumns } from '@/components/pm/columns/risk';
+import { AiRiskSuggestionModal } from '@/components/pm/risk/AiRiskSuggestionModal';
 import { ImportExportButtons } from '@/components/pm/ImportExportButtons';
 import {
   RISK_DETAIL_PERMISSION,
@@ -315,6 +316,15 @@ export function RiskListView({
 
   /** 热力图上选中的格子(null = 不过滤) */
   const [cell, setCell] = useState<RiskCell | null>(null);
+
+  /*
+    **「AI 给建议」弹窗**（issue #523）——
+
+    ⚠️ **只在项目详情页的页签里有**（`projectId` 传了才有）⇒ 独立页
+      （`/pm/risk` · 全部项目）**不出现**这个入口 —— AI 要的是**一个项目**的上下文。
+    ⛔ 没有 `…:create` 权限 ⇒ **整个按钮不渲染**（不是 disabled）。
+  */
+  const [aiOpen, setAiOpen] = useState(false);
   const handleSelectCell = useCallback((next: RiskCell | null) => {
     setCell(next);
   }, []);
@@ -484,6 +494,23 @@ export function RiskListView({
             没有 `:delete` 权限 ⇒ **整个按钮不渲染**。
           */
           crud.batchDeleteButton,
+          /*
+            **「AI 给建议」**（issue #523）—— 与「新增」同一区域（工具栏右端）。
+
+            ⚠️ 只在**项目详情页的页签**里出现（`projectId` 传了才有）⇒
+              独立页（全部项目）不给这个入口（AI 需要一个项目的上下文）。
+            ⛔ 没有 `…:create` 权限 ⇒ **整个按钮不渲染**（不是 disabled）。
+          */
+          projectId && access.hasPermission('module_pm_risk:pm_risk:create') ? (
+            <Button
+              key="ai-suggest"
+              data-testid="risk-ai-suggest-button"
+              icon={<RobotOutlined />}
+              onClick={() => setAiOpen(true)}
+            >
+              AI 给建议
+            </Button>
+          ) : null,
           <Button
             key="create"
             type="primary"
@@ -514,6 +541,21 @@ export function RiskListView({
         record={detailRecord}
         onClose={closeDetail}
         projectNames={projectNames}
+      />
+      {/*
+        **「AI 给建议」弹窗**（issue #523）——
+
+        ⚠️ 采纳后要刷新：列表（ProTable）+ 热力图（统计的是全量风险）⇒
+          两边都要重拉 ⇒ 否则新风险**看不见**。
+      */}
+      <AiRiskSuggestionModal
+        open={aiOpen}
+        projectId={projectId}
+        onClose={() => setAiOpen(false)}
+        onCreated={() => {
+          crud.actionRef.current?.reload();
+          loadAllRisks();
+        }}
       />
     </div>
   );

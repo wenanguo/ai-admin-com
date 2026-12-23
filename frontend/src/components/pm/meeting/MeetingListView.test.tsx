@@ -233,3 +233,24 @@ describe('MeetingListView 的删除二次确认', () => {
     expect(pop?.textContent ?? '').toContain('「需求评审会」删除后不可恢复。');
   });
 });
+
+/**
+ * **「AI 总结」入口**（issue #523）——
+ *
+ * ⭐ PRD §7.5 是「针对某一条会议」⇒ ⇒ 入口是**每行一个**（不是页签级按钮）。
+ */
+describe('MeetingListView 的「AI 总结」入口（issue #523）', () => {
+  it('每条会议都有一个「AI 总结」按钮', async () => {
+    setup();
+    await renderList({ projectId: 7 });
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+
+    const buttons = Array.from(
+      document.querySelectorAll('[data-testid="meeting-ai-summary-button"]'),
+    );
+    expect(buttons.length).toBe(2);
+  });
+});
