@@ -1,0 +1,187 @@
+{
+	"$comment": "标准 JSON Schema 测试向量（issue #521）⇒ 同时喂给自研校验器与 ajv ⇒ 断言两者判定一致。这组向量固化在仓里（不许只在本地跑过就算数）。",
+	"vectors": [
+		{
+			"name": "合规：普通对象",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["title", "count"],
+				"properties": {
+					"title": { "type": "string" },
+					"count": { "type": "integer", "minimum": 0 }
+				}
+			},
+			"value": { "title": "写代码", "count": 3 },
+			"valid": true
+		},
+		{
+			"name": "不合规：缺字段",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["title", "count"],
+				"properties": {
+					"title": { "type": "string" },
+					"count": { "type": "integer" }
+				}
+			},
+			"value": { "title": "写代码" },
+			"valid": false
+		},
+		{
+			"name": "不合规：类型错（number 写成 string）",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["title", "count"],
+				"properties": {
+					"title": { "type": "string" },
+					"count": { "type": "number" }
+				}
+			},
+			"value": { "title": "写代码", "count": "3" },
+			"valid": false
+		},
+		{
+			"name": "不合规：多余字段（additionalProperties=false）",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["title"],
+				"properties": { "title": { "type": "string" } }
+			},
+			"value": { "title": "写代码", "foo": 1 },
+			"valid": false
+		},
+		{
+			"name": "不合规：枚举越界",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["priority"],
+				"properties": { "priority": { "type": "string", "enum": ["low", "medium", "high"] } }
+			},
+			"value": { "priority": "urgent" },
+			"valid": false
+		},
+		{
+			"name": "合规：嵌套 items（数组套对象）",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["tasks"],
+				"properties": {
+					"tasks": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["title"],
+							"properties": {
+								"title": { "type": "string" },
+								"labels": { "type": "array", "items": { "type": "string" } }
+							}
+						}
+					}
+				}
+			},
+			"value": { "tasks": [{ "title": "a", "labels": ["x"] }, { "title": "b" }] },
+			"valid": true
+		},
+		{
+			"name": "不合规：嵌套 items 里类型错",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["tasks"],
+				"properties": {
+					"tasks": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["title"],
+							"properties": {
+								"title": { "type": "string" },
+								"labels": { "type": "array", "items": { "type": "string" } }
+							}
+						}
+					}
+				}
+			},
+			"value": { "tasks": [{ "title": "a", "labels": [1] }] },
+			"valid": false
+		},
+		{
+			"name": "合规：nullable 字段为 null",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["estimate_hours"],
+				"properties": { "estimate_hours": { "type": "number", "nullable": true } }
+			},
+			"value": { "estimate_hours": null },
+			"valid": true
+		},
+		{
+			"name": "合规：nullable 字段有值",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["estimate_hours"],
+				"properties": { "estimate_hours": { "type": "number", "nullable": true } }
+			},
+			"value": { "estimate_hours": 2.5 },
+			"valid": true
+		},
+		{
+			"name": "不合规：nullable 字段类型错",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["estimate_hours"],
+				"properties": { "estimate_hours": { "type": "number", "nullable": true } }
+			},
+			"value": { "estimate_hours": "2.5" },
+			"valid": false
+		},
+		{
+			"name": "不合规：数组类型错",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["tasks"],
+				"properties": { "tasks": { "type": "array", "items": { "type": "object" } } }
+			},
+			"value": { "tasks": "不是数组" },
+			"valid": false
+		},
+		{
+			"name": "不合规：number 越界（minimum）",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["count"],
+				"properties": { "count": { "type": "number", "minimum": 0, "maximum": 10 } }
+			},
+			"value": { "count": -1 },
+			"valid": false
+		},
+		{
+			"name": "合规：boolean / null / 数组字段",
+			"schema": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["flag", "nothing", "list"],
+				"properties": {
+					"flag": { "type": "boolean" },
+					"nothing": { "type": "null" },
+					"list": { "type": "array", "items": { "type": "string" } }
+				}
+			},
+			"value": { "flag": true, "nothing": null, "list": ["a"] },
+			"valid": true
+		}
+	]
+}

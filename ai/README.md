@@ -4,7 +4,7 @@
 > ⇒ **不依赖 `frontend/node_modules`**。
 >
 > 干什么：**起一个真的 dsh 运行时**（子进程）⇒ 通过 HTTP **真调模型**完成一次对话。
-> 第一版只做**最小契约**：`POST /chat` + `GET /health`。
+> 第一版只做**最小契约**：`POST /chat` + `GET /health`；v3.3 起加 `POST /chat/structured`（结构化输出）。
 
 ---
 
@@ -40,6 +40,8 @@ AI_LLM_API_KEY=<key> AI_LLM_BASE_URL=<openai 兼容网关的 /v1> node ai/src/st
 | `AI_PROVIDER` | `ppu` | provider 路由名（= 补丁里的那个） |
 | `AI_PROFILE` | `sdk` | dsh profile 名 |
 | `AI_DSH_BIN` | 本包 / 全局安装的 dsh | dsh 二进制（`lib/bin.js`） |
+| `AI_STRUCTURED_MAX_RETRIES` | `2` | 结构化输出的最多重试次数（`0` ⇒ 不重试） |
+| `AI_STRUCTURED_TIMEOUT_MS` | `60000` | 结构化输出里单次模型调用的超时（毫秒） |
 
 ---
 
@@ -49,10 +51,58 @@ AI_LLM_API_KEY=<key> AI_LLM_BASE_URL=<openai 兼容网关的 /v1> node ai/src/st
 | ---- | ---- | ---- | ---- |
 | `GET` | `/health` | —— | `{ ok: true, dshVersion, model, provider }` |
 | `POST` | `/chat` | `{ "message": "一句话" }` | `{ ok: true, reply, model, provider, durationMs }` |
+| `POST` | `/chat/structured` | `{ "message": "一句话", "schema": "tasks" \| <内联 schema> }` | `{ ok: true, data, model, provider, durationMs }` |
 
 - `POST /chat` ⇒ **真调模型**（dsh 子进程 ⇒ OpenAI 兼容网关）⇒ 返回**模型真实回复**（**不是 mock**）。
 - 第一版**整段返回**（⛔ 不做 SSE / 不做逐字流式）· ⛔ 不做会话历史持久化。
 - 缺 `message` / 非法 JSON ⇒ `400`；模型调用失败 ⇒ `502`（错误文本可读）。
+
+### 2.1 ⭐ `POST /chat/structured`（issue #521 · 结构化输出）
+
+**做什么**：按 **JSON Schema** 出结构化结果 ⇒ **服务端必校验** ⇒ ⛔ **不合规的 JSON 绝不返回给前端**。
+
+请求体：
+
+```jsonc
+{ "message": "一句话", "schema": "tasks" }                          // schema 传 id（前端只许这样）
+{ "message": "一句话", "schema": { /* 内联 JSON Schema */ } }      // 内联：后端/脚本场景（前端不许用）
+```
+
+成功 `200` ⇒ `{ ok: true, data: <符合 schema 的对象>, model, provider, durationMs }`。
+
+失败 ⇒ `{ ok: false, error: "<可读中文>", code: "<机器可读枚举>" }`：
+
+| HTTP | `code` | 什么时候 |
+| ---- | ------ | -------- |
+| `400` | `bad_request` | 请求体不是合法 JSON / 缺 `message` / 缺 `schema` / `schema` 类型不对 / 内联 schema 不合法 |
+| `404` | `schema_not_found` | 传了**未登记**的 schema id |
+| `422` | `invalid_output` | 输出不合规且**重试已用尽** |
+| `502` | `llm_unavailable` | 模型不可用 |
+| `504` | `timeout` | 超时（默认 60s） |
+
+**错误码的唯一出处** ⇒ `ai/src/schemas/errors.mjs`（`ERROR_CODES` + `errorText(code)`）
+⇒ **前端按 `code` 分支提示**（⛔ 不是按 HTTP 状态码硬猜）· ⛔ 原始报错 / stack **不进响应体**（只进日志）。
+
+**schema 的唯一出处** ⇒ `ai/src/schemas/`：
+
+| 文件 | 干什么 |
+| ---- | ------ |
+| `tasks.mjs` | 能力 schema：**NL 建/拆任务**（PRD §7.1 的 `tasks[]`）· 归属 #522 |
+| `registry.mjs` | **唯一登记表**（id → `{ schema, capability, issue }`）⇒ 每个 id 写清对应哪个能力 ⇒ **前端不许猜** |
+| `validate.mjs` | 自研 JSON Schema **子集**校验器（运行时零依赖） |
+| `errors.mjs` | 错误码 + 可读中文文案 |
+
+⚠️ **前端只许传 schema id**（⛔ 不许自己另写一份 schema ⇒ 那是第二份事实源 ⇒ 会漂）
+⇒ 守卫 `scripts/e2e/ai-structured-schema.static.cjs` 盯着（特征字段全仓扫描 + 登记表完备 + 运行时零 ajv）。
+
+**怎么拿到的**（已核实：dsh 在我们这条调用链上**没有**原生 JSON schema 约束输出的出口 ⇒ 见
+`docs/notes/v3/2026-12-23-ai-structured-output.md` §3）：**提示词约束 → 剥围栏（认 ` ```json ` 语言标记）→
+解析 → 自研校验器校验 → 不过则带错误信息重试**（默认重试 2 次 ⇒ `AI_STRUCTURED_MAX_RETRIES` 可配）
+⇒ 仍不过 ⇒ `422`。
+
+⚠️ **不落库**：本层**不写任何会话/历史到磁盘**（v3.3 明确不做会话持久化 ⇒ 排 v3.4）。
+⚠️ **ajv 只在 `devDependencies`**（锁 `8.20.0`）⇒ 用来做**开发期交叉验证**（测试向量固化在
+`ai/test/fixtures/json-schema-vectors.json`）⇒ ⛔ **运行时任何文件都不许 import ajv**（守卫盯着）。
 
 ### ⭐ 本版**没有鉴权**（**有意为之**，不是遗漏）
 
@@ -140,10 +190,12 @@ node --test ai/test/
 
 # 端到端（⭐ 真调模型 · 要凭据）
 node scripts/e2e/ai-chat-service.cjs
+node scripts/e2e/ai-structured-service.cjs
 
-# 守卫（版本锁 / 凭据不入库）
+# 守卫（版本锁 / 凭据不入库 / 结构化输出 schema 唯一出处）
 node scripts/e2e/ai-versions-lock.static.cjs
 node scripts/e2e/ai-no-secrets.static.cjs
+node scripts/e2e/ai-structured-schema.static.cjs
 ```
 
 ---
