@@ -637,3 +637,39 @@ describe('RiskListView 的批量删除（issue #472）', () => {
     ).toBe(false);
   });
 });
+
+/**
+ * **「AI 给建议」入口**（issue #523）——
+ *
+ * ⭐ AI 要的是**一个项目**的上下文 ⇒ ⇒ 入口**只在项目详情页的页签**里出现
+ * （独立页 `/pm/risk` · 全部项目 ⇒ 不给这个入口）。
+ * ⛔ 没有 `…:create` 权限 ⇒ **整个按钮不渲染**（不是 disabled）。
+ */
+describe('RiskListView 的「AI 给建议」入口（issue #523）', () => {
+  it('项目详情页的页签（传了 projectId）⇒ 工具栏有「AI 给建议」', async () => {
+    setup();
+    const { getByTestId } = await renderList({ projectId: 1, embedded: true });
+    await expect
+      .element(getByTestId('risk-ai-suggest-button'))
+      .toBeVisible();
+  });
+
+  it('独立页（不传 projectId）⇒ 没有这个入口', async () => {
+    setup();
+    await renderList();
+    expect(
+      document.querySelector('[data-testid="risk-ai-suggest-button"]'),
+    ).toBeNull();
+  });
+
+  it('没有 `…:create` 权限 ⇒ 按钮整个不渲染', async () => {
+    setup();
+    mocks.hasPermission.mockImplementation(
+      (code: string) => code !== 'module_pm_risk:pm_risk:create',
+    );
+    await renderList({ projectId: 1, embedded: true });
+    expect(
+      document.querySelector('[data-testid="risk-ai-suggest-button"]'),
+    ).toBeNull();
+  });
+});
