@@ -169,7 +169,7 @@
 			"valid": false
 		},
 		{
-			"name": "合规：boolean / null / 顶层 array",
+			"name": "合规：boolean / null / 数组字段",
 			"schema": {
 				"type": "object",
 				"additionalProperties": false,

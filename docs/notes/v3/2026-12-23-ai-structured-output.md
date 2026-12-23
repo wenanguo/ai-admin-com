@@ -162,7 +162,7 @@ tasks[0].foo 多了字段（这个对象不许有额外字段）
 ### 4.1 ⭐ ajv 交叉验证（只在开发期）
 
 - `ajv` 锁 `8.20.0`，**只进 `ai/package.json` 的 `devDependencies`** ⇒ 运行时零依赖（守卫 ③ 盯着）；
-- 测试向量**固化在仓里** ⇒ `ai/test/fixtures/json-schema-vectors.json`（**14 条**：合规 / 缺字段 / 类型错 /
+- 测试向量**固化在仓里** ⇒ `ai/test/fixtures/json-schema-vectors.json`（**13 条**：合规 / 缺字段 / 类型错 /
   多余字段 / 枚举越界 / 嵌套 items / 嵌套 items 里类型错 / nullable（null·有值·类型错）/ 数组类型错 /
   minimum·maximum 越界 / boolean·null）；
 - `ai/test/schemas-validate.test.mjs` 把**同一组向量**同时喂给**自研校验器**与 **ajv** ⇒ 断言两者
