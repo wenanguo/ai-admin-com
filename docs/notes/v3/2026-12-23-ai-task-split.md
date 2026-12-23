@@ -4,20 +4,22 @@
 
 ## 目标
 
-- **关联**：issue #522 · PR （本单）
+- **关联**：issue #522 · PR #536
 - **一句话**：在任务详情抽屉里加一个「AI 拆任务」按钮 ⇒ 输入一句话 + 当前项目上下文 ⇒ 调 `/ai-api/chat/structured`（`schema: 'tasks'`）⇒ 结果展示为**可编辑、可勾选**的草稿行 ⇒ 只把**勾选的**行用**现有** `createTask` 落库（⛔ 不加任何后端接口）。
 
 ## 状态
 
-已完成（待合并）。
+**已合并**（2026-12-23 合并进 `main`，squash 提交 `22db114`；PR #536 · issue #522 已随之关闭）。
 
 ## 已完成
 
 | 提交 | 做了什么 |
 | ---- | -------- |
-| （见 PR） | `frontend/src/components/pm/task/AiTaskSplitModal.tsx`：弹窗 + 纯函数（映射 / 匹配 / 组装 / 解析 / 上下文） |
-| （见 PR） | `frontend/src/components/pm/task/TaskDetailDrawer.tsx`：入口按钮（权限门控） |
-| （见 PR） | 单测 `AiTaskSplitModal.test.tsx`（15 条）+ `TaskDetailDrawer.test.tsx`（2 条权限用例）+ 既有测试的 mock 补齐 |
+| `db3e82f` | `frontend/src/components/pm/task/AiTaskSplitModal.tsx`：弹窗 + 纯函数（映射 / 匹配 / 组装 / 解析 / 上下文） |
+| `db3e82f` | `frontend/src/components/pm/task/TaskDetailDrawer.tsx`：入口按钮（权限门控） |
+| `db3e82f` | 单测 `AiTaskSplitModal.test.tsx`（15 条）+ `TaskDetailDrawer.test.tsx`（2 条权限用例）+ 既有测试的 mock 补齐 |
+| `5379825` | 去 React Doctor 警告（Set 查找 / 单次 reduce / allSettled 并发创建）+ 测试点击改非 force 等稳定 |
+| `db6f95a` | 交接笔记（含 #522 验收口径与坑） |
 
 **下一步（具体到文件与命令）**：
 
