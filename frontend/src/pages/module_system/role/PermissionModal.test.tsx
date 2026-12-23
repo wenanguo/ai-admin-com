@@ -190,11 +190,28 @@ function payloadOf(mock: { mock: { calls: unknown[][] } }) {
 const SUBMIT_TIMEOUT_MS = 10_000;
 
 /**
+ * 「准备态」（rc-motion 的 `-prepare`）卡住多久，就当它「永远不会开始动画」。
+ *
+ * ⚠️ **为什么需要它**（issue #517）：
+ * rc-motion 挂载时先加 `-prepare`，靠 **rAF** 在下一帧换成 `-active`（动画开始）。
+ * ⇒ 浏览器不出帧时，它**永远停在 `-prepare`** ⇒ 弹窗停在「最终位置 + 全透明」
+ *    （`.ant-zoom-appear-prepare { transform: none }` + `.ant-zoom-appear { opacity: 0 }`）
+ *    ⇒ 按钮**不在动**（可以点），但**动效类永远不摘** ⇒ 共享助手永远报 'animating'。
+ *
+ * ⇒ 所以：`-prepare` 态一律先按住（下一帧动画就要开始、按钮要缩放 ⇒ 不能点）；
+ *   只有它**卡了这么久**还停在准备态 ⇒ 认定「动画永远不会开始」⇒ 放行。
+ *
+ * ⚠️ 这个阈值只影响「**什么时候**放行」，不影响「**放不放行**」：
+ *    准备态里按钮本来就在最终位置 ⇒ 点下去照样点得准。
+ */
+const PREPARE_STALE_MS = 2_000;
+
+/**
  * ⚠️ **点「确定」之前一律要过这一关**（issue #193）。
  *
  * 这个文件里所有「点确定」的地方都必须先等
- * `waitForSubmitButtonReady()` —— 它等的是**状态**
- * （弹窗的入场动画结束了、按钮已经在 footer 里、按钮没被禁用），
+ * `waitForConfirmClickable()` —— 它等的是**状态**
+ * （按钮已经在 footer 里、按钮没被禁用、**按钮已经不在动**），
  * 不是时间。
  *
  * 详见 `@root/tests/modal-submit` 的注释：
@@ -202,6 +219,162 @@ const SUBMIT_TIMEOUT_MS = 10_000;
  * 比入场动画**早得多** ⇒ #154 漏掉了「弹窗还在动」这半个窗口，
  * ⇒ CI 上偶发「点了确定没提交」（issue #193）。
  */
+
+/**
+ * 「确定」按钮（按文案找；antd 会在两个汉字之间插空格 ⇒ 「确 认」）。
+ *
+ * ⚠️ **返回的是「弹窗里第一个文案对得上的按钮」** ⇒ 「它是不是在 footer 里」
+ *    由调用方另外判（`closest('.ant-modal-footer')`）——
+ *    因为 ProComponents 的 `ModalForm` 挂载时会先把提交按钮 inline 渲染在表单旁边，
+ *    随后 portal 搬进 footer ⇒ 中间 DOM 节点会被换掉一次
+ *    ⇒ 搬完之后才是「最终那个节点」。
+ */
+function findConfirmButton(scope: ParentNode = document): HTMLButtonElement | null {
+  for (const button of scope.querySelectorAll<HTMLButtonElement>('button')) {
+    if (/确\s*认/.test(button.textContent ?? '')) return button;
+  }
+  return null;
+}
+
+/** 「确定」按钮的盒子（取整，免得亚像素抖动被当成「在动」） */
+function confirmButtonBox(button: HTMLButtonElement): string | null {
+  const rect = button.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return null;
+  return `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}`;
+}
+
+/**
+ * 等「确定」按钮可以安全点 —— **等的是「按钮不动了」，不是「入场动画跑完了」**。
+ *
+ * ## 为什么要自己写一个（issue #517）
+ *
+ * 共享助手 `@root/tests/modal-submit` 的 `waitForSubmitButtonReady()`
+ * 判「还在动」用的是 **rc-motion 的动效类**（`.ant-modal` 上有没有
+ * `appear/enter/leave`）。⚠️ **那个类在「动画跑完」时才会被摘掉** ⇒
+ * ⇒ 它实际上在等「**浏览器出帧把 CSS 动画跑完**」。
+ *
+ * 而 antd 的入场动效是 **CSS animation**、rc-motion 把 `-prepare` 换成
+ * `-active`（动画真正开始）也是靠 **`requestAnimationFrame`** ⇒
+ * ⇒ **浏览器一旦不出帧**（页面不是前台那个 / 机器被抢 / 窗口被遮），
+ *    动效就**永远停在半路** ⇒ 动效类**永远不摘** ⇒
+ *    `submitButtonState()` 永远报 `'animating'` ⇒
+ *    `waitForSubmitButtonReady()` **10 秒后抛错**（实测：
+ *    「等了 3000ms,「确定」按钮仍然不能点(当前状态:animating)」）。
+ *
+ * 同一个根因还有第二个症状：**Playwright 的 `click()` 的 actionability
+ * 检查里有「元素必须稳定」这一条，而「稳定」是用 rAF 连采两帧判定的**
+ * ⇒ 浏览器不出帧时，`click()` **永远等不到** ⇒ 用例直接被
+ * `testTimeout(15s)` 打死（实测：`Test timed out in 15000ms while waiting for click.`）。
+ *
+ * ## 这里等的是什么
+ *
+ * 我们真正要的前提只有三条，与「动画有没有跑完」无关：
+ *
+ * 1. 按钮**在 footer 里**（⇒ 点到的是最终那个节点，不是 inline 的那个）；
+ * 2. 按钮**没被禁用**（⇒ 点下去真的会提交）；
+ * 3. 按钮的**盒子不再变**（⇒ 弹窗不在缩放、菜单树也不再把它挪走 ⇒ 这一下点得准）。
+ *
+ * ⇒ 第 3 条用「**连续采样、盒子不变**」来判：动效在跑 ⇒ 盒子每帧都在变
+ *   ⇒ 连续采样必然不同 ⇒ 不放行；动效卡住 / 压根没跑 ⇒ 盒子恒定 ⇒ 放行。
+ *
+ * ⚠️ **还有一个坑：rc-motion 的「准备态」**。
+ *    rc-motion 挂载时先加 `-prepare`（= 动画**还没开始**，靠 **rAF** 在下一帧
+ *    换成 `-active` 才开始）。⇒ 在「准备态」里按钮**已经在最终位置、不动**
+ *    （`.ant-zoom-appear-prepare { transform: none }`）⇒ 光看「盒子不变」
+ *    会**误判成「可以点了」** ⇒ 而下一帧动画就要开始、按钮要缩放。
+ *    ⇒ 所以：**`-prepare` 态一律先按住不放行**；
+ *      只有当它**一直卡在准备态**（浏览器压根不出帧 ⇒ 动画永远不会开始）
+ *      超过 `PREPARE_STALE_MS` 才放行 —— 那时按钮确实停在最终位置、不会动。
+ *
+ * ⚠️ **这不放行「动画正在跑」的情形**：见本文件 `describe('原竞态的复现')`
+ *    里的负例（2 秒慢动画期间这个等待**也不**放行）。
+ *
+ * ⛔ **没有**加长超时、**没有**加重试、**没有**放松任何既有断言。
+ *
+ * @param timeout 状态等待的**上限**（毫秒）—— 只是「状态永远达不成」时快速失败。
+ */
+async function waitForConfirmClickable(
+  options: { timeout?: number } = {},
+): Promise<void> {
+  const { timeout = SUBMIT_TIMEOUT_MS } = options;
+  const deadline = Date.now() + timeout;
+  let lastBox: string | null = null;
+  let stableSamples = 0;
+  // 「准备态」是什么时候开始的（同一个弹窗算同一段）
+  let prepareSince: number | null = null;
+  let prepareModal: Element | null = null;
+
+  for (;;) {
+    const button = findConfirmButton();
+    const inFooter = Boolean(button?.closest('.ant-modal-footer'));
+    const enabled = button ? !button.disabled : false;
+    const box = button ? confirmButtonBox(button) : null;
+
+    // 弹窗上的动效类：`-prepare`（还没开始）/ `-active`（正在跑）
+    const modal = button?.closest('.ant-modal') ?? null;
+    const classes = modal ? [...modal.classList] : [];
+    const preparing = classes.some((c) => /-(appear|enter)-prepare$/.test(c));
+    const running = classes.some((c) => /-(appear|enter)-active$/.test(c));
+
+    const now = Date.now();
+    let animationSettled: boolean;
+    if (preparing && !running) {
+      // 还没开始动画 ⇒ 先按住（下一帧它就要开始、按钮要缩放）
+      if (prepareModal !== modal) {
+        prepareModal = modal;
+        prepareSince = now;
+      }
+      // ⚠️ 一直卡在准备态 ⇒ 动画永远不会开始 ⇒ 按钮停在最终位置、不动 ⇒ 可以点
+      animationSettled = now - (prepareSince ?? now) >= PREPARE_STALE_MS;
+    } else {
+      prepareModal = null;
+      prepareSince = null;
+      // 动画在跑 ⇒ 由「盒子不再变」来判；动画已结束 ⇒ 直接放行
+      animationSettled = true;
+    }
+
+    if (button && inFooter && enabled && box !== null && animationSettled) {
+      if (box === lastBox) {
+        stableSamples += 1;
+        // 连续 3 次采样（≈60ms）盒子一模一样 ⇒ 它真的停下来了
+        if (stableSamples >= 2) return;
+      } else {
+        stableSamples = 0;
+      }
+    } else {
+      stableSamples = 0;
+    }
+    lastBox = box;
+
+    if (now >= deadline) {
+      throw new Error(
+        `等了 ${timeout}ms,「确定」按钮仍然不能点` +
+          `(在footer里=${inFooter} 未禁用=${enabled} 盒子=${box ?? '无'} ` +
+          `准备态=${preparing} 动画中=${running})`,
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  }
+}
+
+/**
+ * 点「确定」。
+ *
+ * ⚠️ **为什么用 `force: true`**（issue #517）：
+ * Playwright 的 `click()` 会先做 actionability 检查，其中「元素必须稳定」
+ * 是**用 rAF 连采两帧**判定的 ⇒ **浏览器不出帧时这个检查永远过不去**
+ * ⇒ `click()` 一直挂着 ⇒ 用例被 `testTimeout(15s)` 打死。
+ *
+ * ⇒ 这里 `force: true`：**照样是真·鼠标点击**（还是走 hit-test 与事件派发），
+ *   只是**不再等浏览器出帧**。
+ * ⇒ 「点得准不准」这件事由 `waitForConfirmClickable()` 负责保证
+ *   （在 footer 里 + 没禁用 + 盒子不再动）⇒ 不依赖 force 也不会点空。
+ */
+async function clickConfirm(
+  button: { click: (options?: { force?: boolean }) => Promise<void> },
+): Promise<void> {
+  await button.click({ force: true });
+}
 
 describe('角色授权弹窗的预填', () => {
   beforeEach(() => {
@@ -270,8 +443,8 @@ describe('角色授权弹窗的预填', () => {
       .toHaveAttribute('aria-checked', 'true');
 
     // 提交(antd 会在两个汉字之间插空格 ⇒ 「确 认」)
-    await waitForSubmitButtonReady();
-    await getByRole('button', { name: /确\s*认/ }).click();
+    await waitForConfirmClickable();
+    await clickConfirm(getByRole('button', { name: /确\s*认/ }));
 
     await vi.waitFor(
       () => {
@@ -318,9 +491,9 @@ describe('角色授权弹窗的预填', () => {
     //    随后 portal 搬进 footer ⇒ **DOM 节点会被换掉一次**;
     //    搬完之后弹窗还要走一遍入场动画 ⇒ **动画期间按钮还在动**。
     //    ⇒ 两个窗口都等掉,保证点下去的那一下打在最终那个、不动的节点上。
-    await waitForSubmitButtonReady();
+    await waitForConfirmClickable();
 
-    await getByRole('button', { name: /确\s*认/ }).click();
+    await clickConfirm(getByRole('button', { name: /确\s*认/ }));
 
     await vi.waitFor(
       () => {
@@ -340,7 +513,7 @@ describe('角色授权弹窗的预填', () => {
     );
 
     // 提交按钮最终在 footer 里（挂载时它会被 portal 搬一次 ⇒ 节点会换）
-    await waitForSubmitButtonReady();
+    await waitForConfirmClickable();
 
     // 搬干净了：整个弹窗里**只有一个**「确认」按钮，且它在 footer 里
     const confirms = [...document.querySelectorAll('button')].filter((button) =>
@@ -380,8 +553,8 @@ describe('角色授权弹窗的预填', () => {
       .element(getByRole('treeitem', { name: '角色管理' }))
       .toHaveAttribute('aria-checked', 'true');
 
-    await waitForSubmitButtonReady();
-    await getByRole('button', { name: /确\s*认/ }).click();
+    await waitForConfirmClickable();
+    await clickConfirm(getByRole('button', { name: /确\s*认/ }));
 
     await vi.waitFor(
       () => {
@@ -425,8 +598,8 @@ describe('角色授权弹窗的预填', () => {
       .element(getByRole('treeitem', { name: '角色管理' }))
       .toHaveAttribute('aria-checked', 'false');
 
-    await waitForSubmitButtonReady();
-    await getByRole('button', { name: /确\s*认/ }).click();
+    await waitForConfirmClickable();
+    await clickConfirm(getByRole('button', { name: /确\s*认/ }));
 
     await vi.waitFor(
       () => {
@@ -488,8 +661,8 @@ describe('角色授权弹窗的预填', () => {
     const confirm = getByRole('button', { name: /确\s*认/ });
     await expect.element(confirm).toBeEnabled();
 
-    await waitForSubmitButtonReady();
-    await confirm.click();
+    await waitForConfirmClickable();
+    await clickConfirm(confirm);
 
     await vi.waitFor(
       () => {
@@ -534,8 +707,8 @@ describe('角色授权弹窗的预填', () => {
     //    ⇒ CI 上偶发红（run 45926795199：这条用例 11330ms 超时）。
     //    ⇒ 这里等的是**状态**（动画结束、按钮已在 footer、按钮没禁用），
     //    不是「多等一会儿」。
-    await waitForSubmitButtonReady();
-    await getByRole('button', { name: /确\s*认/ }).click();
+    await waitForConfirmClickable();
+    await clickConfirm(getByRole('button', { name: /确\s*认/ }));
 
     await vi.waitFor(
       () => {
@@ -692,6 +865,8 @@ describe('原竞态的复现（issue #193）', () => {
     );
 
     // 先等第一次入场动画结束（否则分不清是「哪一次」动画）
+    // ⚠️ 这里用**共享助手**（它等的是「动效类被摘掉」= 动画真的跑完了）
+    //    ⇒ 下面的 `expect(submitButtonState()).toBe('ready')` 才有意义
     await waitForSubmitButtonReady();
     expect(submitButtonState()).toBe('ready');
 
@@ -713,6 +888,20 @@ describe('原竞态的复现（issue #193）', () => {
       ),
     ]);
     expect(outcome).toBe('还在等');
+
+    // ⭐ **本文件自己的等待（issue #517 引入的 `waitForConfirmClickable`）
+    //    在这个窗口里**同样不放行**。
+    //    ⇒ 它没有把 #193 的守卫削弱成「什么都放行」。
+    //    （它等的是「按钮的盒子不再变」—— 动画在跑 ⇒ 盒子每帧都在变 ⇒ 不放行）
+    const localOutcome = await Promise.race([
+      waitForConfirmClickable({ timeout: 5_000 })
+        .then(() => '放行了')
+        .catch(() => '还在等'),
+      new Promise((resolve) =>
+        setTimeout(() => resolve('还在等'), 300),
+      ),
+    ]);
+    expect(localOutcome).toBe('还在等');
   });
 
   it('动画结束后点确定 ⇒ 真的提交（守卫不会把用例卡死）', async () => {
@@ -728,7 +917,7 @@ describe('原竞态的复现（issue #193）', () => {
     await waitForSubmitButtonReady();
     expect(submitButtonState()).toBe('ready');
 
-    await getByRole('button', { name: /确\s*认/ }).click();
+    await clickConfirm(getByRole('button', { name: /确\s*认/ }));
 
     await vi.waitFor(
       () => {
@@ -739,5 +928,88 @@ describe('原竞态的复现（issue #193）', () => {
 
     const payload = payloadOf(mocks.setRolePermission);
     expect(payload.role_ids).toEqual([8]);
+  });
+});
+
+/**
+ * ## 回归：浏览器**不出帧**（issue #517）
+ *
+ * ### 这条 flaky 长什么样
+ *
+ * 线上（CI / 整仓并行跑）偶发红，形态有**两种**，**同一个根因**：
+ *
+ * 1. `Error: 等了 10000ms,「确定」按钮仍然不能点(当前状态:animating)`
+ *    ⇒ 共享助手等的是「**动效类被摘掉**」⇒ 而动效类要等浏览器出帧才摘；
+ * 2. `Error: Test timed out in 15000ms while waiting for click.`
+ *    ⇒ Playwright 的 `click()` 的 actionability 里「元素必须稳定」是
+ *      **用 rAF 连采两帧**判的 ⇒ 浏览器不出帧 ⇒ 这一关永远过不去。
+ *
+ * ⇒ 根因：**这两处等待/点击都押在「浏览器会出帧」上**，
+ *   而「出不出帧」**不由测试决定**（页面不是前台那个 / 机器被抢 / 窗口被遮）。
+ *
+ * ### 这条用例怎么把它变成「必然撞上」
+ *
+ * ⚠️ 这里**直接掐掉 `requestAnimationFrame`** ⇒ 模拟「浏览器不出帧」：
+ *    - rc-motion 靠 rAF 把 `-prepare` 换成 `-active` ⇒ 换不了 ⇒ **动效永远停在准备态**；
+ *    - Playwright 的「元素稳定」判定也靠 rAF ⇒ 永远过不去。
+ *
+ * ⇒ 于是「修前必红、修后必绿」是**确定性的**（不是靠概率）。
+ */
+describe('浏览器不出帧时（issue #517 · 回归）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.setRolePermission.mockResolvedValue(envelope(null));
+    mocks.getCurrentUser.mockResolvedValue(envelope({ menus: menuTree }));
+    mocks.getDeptTree.mockResolvedValue(
+      envelope([{ id: 1, name: '总公司', code: 'hq', children: [] }]),
+    );
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  it('动效卡在准备态 ⇒ 「确定」仍然点得准、提交仍然发生', async () => {
+    const realRaf = window.requestAnimationFrame.bind(window);
+    // ⚠️ **掐掉 rAF** ⇒ 模拟「浏览器不出帧」（rc-motion 与 Playwright 都靠它）
+    window.requestAnimationFrame = () => 0;
+
+    try {
+      const { getByRole } = await render(
+        <RolePermissionModal open record={record} onOpenChange={() => {}} />,
+      );
+
+      // ⇒ **动效确实卡在「准备态」**（rc-motion 换不了 `-active`）
+      await vi.waitFor(
+        () => {
+          const modal = document.querySelector('.ant-modal');
+          const classes = [...(modal?.classList ?? [])];
+          expect(classes.some((c) => /-(appear|enter)-prepare$/.test(c))).toBe(
+            true,
+          );
+        },
+        { timeout: 5_000 },
+      );
+
+      // ⇒ 本文件的等待**仍然放行**（它等的是「按钮不动了」，不是「动画跑完了」）
+      await waitForConfirmClickable();
+
+      // ⇒ 点确定**仍然点得准**（force：不再等浏览器出帧判「元素稳定」）
+      await clickConfirm(getByRole('button', { name: /确\s*认/ }));
+
+      await vi.waitFor(
+        () => {
+          expect(mocks.setRolePermission).toHaveBeenCalled();
+        },
+        { timeout: SUBMIT_TIMEOUT_MS },
+      );
+
+      // ⇒ 提交的还是角色**现有**的菜单
+      const payload = payloadOf(mocks.setRolePermission);
+      expect([...payload.menu_ids].sort((a, b) => a - b)).toEqual([2, 3]);
+      expect(payload.role_ids).toEqual([7]);
+    } finally {
+      window.requestAnimationFrame = realRaf;
+    }
   });
 });
