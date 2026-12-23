@@ -1,10 +1,6 @@
 # 交接笔记总索引（`docs/notes/`）
 
-<<<<<<< HEAD
-> 125 篇交接笔记按 **milestone 的「代」** 分在 6 个子目录里（`v0/` `v1/` `v2/` `v3/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
-=======
-> 124 篇交接笔记按 **milestone 的「代」** 分在 6 个子目录里（`v0/` `v1/` `v2/` `v3/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
->>>>>>> dc3b682c (docs(notes): AI 风险建议 + 会议纪要总结交接文档 (#523))
+> 126 篇交接笔记按 **milestone 的「代」** 分在 6 个子目录里（`v0/` `v1/` `v2/` `v3/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
 > ⚠️ **note 的正文一字未改**（只搬了家 + 改了链接）⇒ 摘要、决策记录、坑，都以 note 原文为准。
 
 ## 目录结构
@@ -14,11 +10,7 @@
 | [`v0/`](v0/) | 23 | v0.9 |
 | [`v1/`](v1/) | 26 | v1.0 / v1.1 / v1.2 / v1.3 / v1.4 |
 | [`v2/`](v2/) | 56 | v2.0 – v2.34（34 个） |
-<<<<<<< HEAD
-| [`v3/`](v3/) | 14 | v3.0 / v3.1 / v3.2 / v3.3 |
-=======
-| [`v3/`](v3/) | 13 | v3.0 / v3.1 / v3.2 / v3.3 |
->>>>>>> dc3b682c (docs(notes): AI 风险建议 + 会议纪要总结交接文档 (#523))
+| [`v3/`](v3/) | 15 | v3.0 / v3.1 / v3.2 / v3.3 |
 | [`v6/`](v6/) | 3 | v6.1 |
 | [`_未归档/`](_未归档/) | 3 | 取不到 milestone 的（见下） |
 
@@ -337,7 +329,7 @@
 
 - **2026-12-23** · [`ai/` 服务加「结构化输出」能力（JSON schema + 校验 + 错误可读）（issue #521）](v3/2026-12-23-ai-structured-output.md) · issue #521 · PR （本单） —— v3.3 的**第 1 条**（其余几条都依赖它）⇒ 新端点 `POST /chat/structured`（`{ message, schema }` ⇒ `{ ok, data, model, provider, durationMs }`）⇒ ⭐ **服务端必校验**（模型返回的 JSON **必须**过一遍 schema）⇒ ⛔ **不合规的输出绝不返回给前端**（`422 invalid_output`）⇒ 四类可读中文错误（`400 bad_request` · `404 schema_not_found` · `422 invalid_output` · `502 llm_unavailable` · `504 timeout` ⇒ 错误码**一处常量** `ai/src/schemas/errors.mjs` ⇒ 前端按 `code` 分支不按 HTTP 状态码硬猜）⇒ ⭐ **schema 的唯一出处** `ai/src/schemas/`（**每种能力一个文件** · `registry.mjs` 唯一登记表且**每个 id 写清对应哪个能力** ⇒ 前端不许猜）⇒ ⭐ **自研校验器**（JSON Schema 子集：`type`/`required`/`properties`/`additionalProperties:false`/`items`/`enum`/`minimum`/`maximum`/`nullable`）⇒ ⭐ **ajv 交叉验证**（ajv 锁 `8.20.0` **只进 `devDependencies`** ⇒ 运行时零依赖 ⇒ **测试向量固化在仓里** `ai/test/fixtures/json-schema-vectors.json` 14 条 ⇒ 自研与 ajv **判定必须一致**）⇒ ⭐ **dsh 原生支持的核实结论**（带文件行号）：`dsh-sdk-client` 的 `run()` **无** responseFormat 出口 · pi-ai 的 `constrainedSampling` 只挂在 **Tool** 上（约束工具参数）⇒ 走「**提示词约束 + 服务端校验 + 有限重试**」（默认重试 2 次 · 错误带回提示词）⇒ ⭐ **静态守卫有牙**（`scripts/e2e/ai-structured-schema.static.cjs` ⇒ **反向验**「复制一份 schema ⇒ 红 ⇒ 撤掉 ⇒ 绿」实跑证据在 note）⇒ ⭐ **落盘纪律实测**（主人 `~/.dsh` 与派活链路 home **零变化** · 工作区 **零新增**；`AI_DSH_HOME` 的新增**如实分开列**：dsh 运行时自己写的 session 日志 vs profile 自举写的 ⇒ **我们这一层零落库**）⇒ ⛔ **不做会话持久化**（排 v3.4）· 不做模型切换 · 不做 SSE · ⛔ **不改前端**。
 - **2026-12-23** · [AI 拆任务：一句话 ⇒ 可编辑任务草稿 ⇒ 采纳后用现有端点建任务（issue #522）](v3/2026-12-23-ai-task-split.md) · issue #522 · PR （本单） —— 任务详情抽屉里加「AI 拆任务」入口（有 `module_pm_project:pm_task:create` 才渲染）⇒ 输入一句话 + 当前项目上下文（project_id · 父任务 · 当前用户/角色）⇒ 经 `/ai-api/chat/structured`（`schema: 'tasks'`）拿草稿 ⇒ ⭐ **可编辑、可勾选**的草稿行（默认全勾）⇒ ⭐ **只建勾选的** ⇒ 落库只走**现有** `createTask`（⛔ 不加任何后端端点）⇒ ⭐ **字段必须映射成真实字典线上码**（`feature`/`bug`/`P1`…）· ⭐ `assignee_hint` **只做名字匹配**（匹配不到 ⇒ `null`，⛔ 绝不当 id）· ⭐ `dependencies` 只展示提示（后端无字段/端点）⇒ ⭐ **失败零落库**（模型不可用 / 返回非 JSON / schema 不合规 / 空输入 ⇒ 一条都不建）⇒ 补齐后端 NOT NULL 三列（`reporter_id` 当前用户 · `sort_order: 0` · `created_via_code: 'manual'`）⇒ ⛔ 不改只读抽屉性质（「输入框数为 0」照旧）· 不做快捷键入口。
-- **2026-12-23** · [AI 风险建议 + 会议纪要总结（issue #523）](v3/2026-12-23-ai-risk-meeting-summary.md) · issue #523 · PR #540 —— v3.3 的**第 3 条**（两件**同构**的能力 ⇒ 共用一套骨架）⇒ ⭐ **两个能力各一个 schema**（`ai/src/schemas/risk_suggest.mjs` · `meeting_summary.mjs` ⇒ 在 `registry.mjs` **登记** ⇒ 前端只传字符串 id ⇒ ⛔ 不内联 schema）⇒ ⭐ **`category` 用 `enum` 卡死五个合法值**（schedule/scope/quality/resource/compliance）· `probability`/`impact` 用 `integer` + 1..5 ⇒ 不合规 ⇒ 服务端重试 ⇒ 仍不合规 ⇒ 422 ⇒ ⭐ **前端映射成字典真实值**（英文名 / 中文名 / 中文说法都映射 ⇒ 映射不到 ⇒ **整批不建**）⇒ ⭐ **风险建议**：项目详情「风险」页签 ⇒ 取上下文（已有风险 / 里程碑 / 任务到期）⇒ 可编辑 + 可勾选 ⇒ 用**现有** `pm_risk/create` 逐条落库（⛔ 不传 `score`（PRD §6.5 / INV-08 由后端算 ⇒ 传了会覆盖后端算的值；展示层 `computeRiskScore` 只给人看）· `created_via_code=ai_suggested`）⇒ ⭐ **会议纪要**：会议记录页签每条会议一个「AI 总结」入口 ⇒ 四段（decisions/actions/risks/questions）⇒ `actions` 勾选 ⇒ **现有** `pm_task/create` 建任务 · `risks` 勾选 ⇒ **现有** `pm_risk/create` 建风险 ⇒ ⭐ **失败不落半截**（模型不可用 / schema 不合规 / 分类映射不到 ⇒ **零风险零任务**）⇒ ⛔ **不调**后端那两个不存在的端点（`/pm/risk/ai-suggest` · `/pm/comment/ai-summarize` ⇒ 已交接 #499 的 B20/B21）· 不做评论总结 · 不做会话持久化 / 模型切换 · 不做上传与转写 · 不改后端仓 · ⛔ 前端不新增任何 API 路径。
+- **2026-12-23** · [AI 风险建议 + 会议纪要总结（issue #523）](v3/2026-12-23-ai-risk-meeting-summary.md) · issue #523 · PR #540 —— v3.3 的**第 3 条**（两件**同构**的能力 ⇒ 共用一套骨架）⇒ ⭐ **两个能力各一个 schema**（`ai/src/schemas/risk_suggest.mjs` · `meeting_summary.mjs` ⇒ 在 `registry.mjs` **登记** ⇒ 前端只传字符串 id ⇒ ⛔ 不内联 schema）⇒ ⭐ **`category` 用 `enum` 卡死五个合法值**（schedule/scope/quality/resource/compliance）· `probability`/`impact` 用 `integer` + 1..5 ⇒ 不合规 ⇒ 服务端重试 ⇒ 仍不合规 ⇒ 422 ⇒ ⭐ **前端映射成字典真实值**（英文名 / 中文名 / 中文说法都映射 ⇒ 映射不到 ⇒ **整批不建**）⇒ ⭐ **风险建议**：项目详情「风险」页签 ⇒ 取上下文（已有风险 / 里程碑 / 任务到期）⇒ 可编辑 + 可勾选 ⇒ 用**现有** `pm_risk/create` 逐条落库（`score` = 概率 × 影响（与展示层 `computeRiskScore` 同源；实测后端 `pm_risk/create` 的 `score` 必填且 NOT NULL ⇒ 暂按后端现状传；PRD §6.5 / INV-08「后端算」的口径矛盾写进范围外发现）· `created_via_code=ai_suggested`）⇒ ⭐ **会议纪要**：会议记录页签每条会议一个「AI 总结」入口 ⇒ 四段（decisions/actions/risks/questions）⇒ `actions` 勾选 ⇒ **现有** `pm_task/create` 建任务 · `risks` 勾选 ⇒ **现有** `pm_risk/create` 建风险 ⇒ ⭐ **失败不落半截**（模型不可用 / schema 不合规 / 分类映射不到 ⇒ **零风险零任务**）⇒ ⛔ **不调**后端那两个不存在的端点（`/pm/risk/ai-suggest` · `/pm/comment/ai-summarize` ⇒ 已交接 #499 的 B20/B21）· 不做评论总结 · 不做会话持久化 / 模型切换 · 不做上传与转写 · 不改后端仓 · ⛔ 前端不新增任何 API 路径。
 
 ### v2.34 · 列表批量操作与仓库清理
 
