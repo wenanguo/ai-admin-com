@@ -90,6 +90,8 @@ vi.mock('@/components/pm/useProjectNames', () => ({
 /** 详情抽屉的 service（issue #370：抽屉**打开时**不请求 detail 接口） */
 vi.mock('@/services/api/pm/task', () => ({
   getTaskDetail: vi.fn(),
+  // issue #522：任务详情抽屉里的 AI 拆任务弹窗走现有 createTask（本文件不点开弹窗）
+  createTask: vi.fn(),
 }));
 
 import { TaskBoard } from './TaskBoard';
