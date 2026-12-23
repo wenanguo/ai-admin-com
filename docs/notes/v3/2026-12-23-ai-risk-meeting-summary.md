@@ -5,7 +5,7 @@
 
 ## 目标
 
-- **关联**：issue #523 · PR #538
+- **关联**：issue #523 · PR #540
 - **一句话**：两件**同构**的 AI 能力 —— **风险建议**（AI 给某项目的风险建议 ⇒ 采纳后用**现有** `pm_risk/create` 落库）与**会议纪要总结**（会议记录 ⇒ AI 抽 decisions / actions / risks / questions ⇒ 「一键建任务」用**现有** `pm_task/create`、「一键建风险」用**现有** `pm_risk/create`）。
 
 ## 状态
