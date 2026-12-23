@@ -1,6 +1,6 @@
 # 交接笔记总索引（`docs/notes/`）
 
-> 120 篇交接笔记按 **milestone 的「代」** 分在 6 个子目录里（`v0/` `v1/` `v2/` `v3/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
+> 121 篇交接笔记按 **milestone 的「代」** 分在 6 个子目录里（`v0/` `v1/` `v2/` `v3/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
 > ⚠️ **note 的正文一字未改**（只搬了家 + 改了链接）⇒ 摘要、决策记录、坑，都以 note 原文为准。
 
 ## 目录结构
@@ -10,7 +10,7 @@
 | [`v0/`](v0/) | 23 | v0.9 |
 | [`v1/`](v1/) | 26 | v1.0 / v1.1 / v1.2 / v1.3 / v1.4 |
 | [`v2/`](v2/) | 56 | v2.0 – v2.34（34 个） |
-| [`v3/`](v3/) | 9 | v3.0 / v3.1 / v3.2 |
+| [`v3/`](v3/) | 10 | v3.0 / v3.1 / v3.2 |
 | [`v6/`](v6/) | 3 | v6.1 |
 | [`_未归档/`](_未归档/) | 3 | 取不到 milestone 的（见下） |
 
@@ -320,6 +320,7 @@
 - **2026-12-23** · [修 `MeetingModalForm`「编辑时回填已有记录」的既有 flaky（issue #509）](v3/2026-12-23-meeting-modal-form-flaky.md) · issue #509 · PR **#514** —— ⭐ 修一条**既有 flaky**（同一份代码、机器一忙就红 ⇒ 已实证非任何提交引入）⇒ ⭐ **根因属于「等待条件写错」**：「张三」不是表单自己算出来的，而是 `ProFormSelect` 把 `listUsers` 的**远程候选**渲染成 label 的结果 ⇒ **候选什么时候回来不固定**（同文件里前一个用例已把同一个 key 拉过 ⇒ SWR 缓存命中 ⇒ label **0ms** 就出现；没命中 ⇒ 要等 `debounceTime`(300ms) + 一次往返 ⇒ 实测 233~279ms）⇒ 原写法把 **`vi.waitFor` 的 1s 默认预算**押在这条管线上 ⇒ CI / 并行跑时会被突破 ⇒ 随机红 ⇒ ⇒ **修法：先等「因」（远程候选真的被请求）再等「果」（名字真的渲染出来）** ⇒ 两个都是**条件式**等待（不是 sleep / 不是 retry / 不是放宽断言）· 预算沿用**仓库既有惯例** `{ timeout: 10_000 }`（`TaskModalForm` / `ProjectModalForm` 的同一族修法 · issue #453 —— 那边记的根因一字不差）⇒ ⭐ **确定性复现**：把 mock 改成慢 1500ms 的服务 ⇒ **修前必红**（`expected '…参会人1状态…' to contain '张三'` —— `参会人1` = 下拉显示的是原始 id ⇒ 一眼看出是「候选没到」）、**修后必绿** ⇒ ⛔ **组件与业务行为一字未改** · ⛔ **既有断言的期望值一个字没动** · ⛔ **没有 skip / retry** ⇒ 连跑 **25 次**（无负载）+ **20 次**（有负载）全绿 ⇒ 📌 **范围外的发现**：整仓另有 4 个**同族** flaky（`ProjectTransitionModal` / 角色权限弹窗 / AI 对话页 / 项目筛选面板 ⇒ 都是 `testTimeout(15s)` 被打满）⇒ 建议另开单。
 
 - **2026-12-23** · [修 `PermissionModal`（角色权限弹窗）的既有 flaky（issue #517）](v3/2026-12-23-role-permission-modal-flaky.md) · issue #517 · PR （本单）—— ⭐ 修一条**既有 flaky**（同一份代码、机器一忙就红 ⇒ 已实证非任何提交引入）⇒ ⭐ **根因属于「等待条件写错」**（触发条件是**测试环境时序**：浏览器**不出帧**）⇒ ⇒ **现场**：单文件连跑 15 次 ⇒ 第 2 次红 ⇒ 红的用例是「同一个角色、但记录里的菜单变了 ⇒ 表单跟着重建(不提交旧菜单)」⇒ 失败原文 `Error: Test timed out in 15000ms while waiting for click.` ⇒ ⇒ **机制**：① 共享助手 `waitForSubmitButtonReady()` 判「还在动」用的是 **rc-motion 的动效类** ⇒ 那个类**要等动画跑完才摘** ⇒ 而 antd 的入场动效是 **CSS animation**、rc-motion 把 `-prepare` 换成 `-active` 也靠 **`requestAnimationFrame`** ⇒ **浏览器不出帧 ⇒ 动效永远停在准备态 ⇒ 动效类永远不摘 ⇒ 永远报 'animating' ⇒ 10 秒后抛错**；② **Playwright 的 `click()` 的 actionability 里「元素必须稳定」也是用 rAF 连采两帧判的** ⇒ 不出帧时**点确定永远挂死** ⇒ 用例被 `testTimeout(15s)` 打死 ⇒ ⇒ **修法**：**等「按钮不动了」（在 footer 里 + 没禁用 + 盒子连续采样不变），不等「动效类被摘掉」** + 点击改 `click({ force: true })`（只跳过 actionability，点击**仍是真·鼠标点击**）⇒ **组件与业务行为一字未改** · ⛔ **既有断言的期望值一个字没动** · ⛔ **没有 skip / retry / 单纯加长超时** ⇒ ⭐ **确定性复现**：把 `requestAnimationFrame` 掐掉（= 模拟「浏览器不出帧」）⇒ **修前必红**（`Error: 等了 4000ms,「确定」按钮仍然不能点(当前状态:animating)`）、**修后必绿** ⇒ 新增**两条负例**（动画在跑时本地等待**不放行** + 「不出帧」时仍然点得准、提交仍然发生 ⇒ 负例是 load-bearing 的）⇒ 连跑 **22 次**全绿 ⇒ 📌 **范围外的发现**：这条根因**不是本文件独有** ⇒ 整仓凡是「等动效结束再点确定」或「直接 `locator.click()`」的地方都有同一个雷（`user/ModalForm.test.tsx` 用的是共享助手）⇒ 建议另开单。
+- **2026-12-23** · [修「AI 对话页（/ai）」的既有 flaky（issue #518）](v3/2026-12-23-ai-chat-page-flaky.md) · issue #518 · PR （本单）—— ⭐ 修一条**既有 flaky**（同一份代码、机器一忙就红 ⇒ 已实证非任何提交引入）⇒ ⭐ **根因属于「等待条件写错」**（触发条件是**测试环境时序**：浏览器**长时间不出帧**）⇒ ⇒ **现场**：单文件连跑 25 次（带整仓负载）⇒ 第 11/19/23 次红，红的每次都是「发一句话 ⇒ 显示模型的回复」⇒ 失败原文 `TimeoutError: locator.click: Timeout 14697ms exceeded.` + call log 停在 `waiting for element to be visible, enabled and stable` ⇒ ⇒ **机制**：`vitest/browser` 的 `userEvent.click(locator)` 底层是 **Playwright 的 `locator.click()`** ⇒ 它的 actionability 里「**stable**」那一关是**靠 `requestAnimationFrame` 连采两帧、比较元素盒子**判的 ⇒ **浏览器不出帧 ⇒ 这一关永远过不去 ⇒ 点击一直挂着 ⇒ `testTimeout(15s)` 打死** ⇒ 实测帧计数：**一次挂死的点击里 14 秒只出了 2 帧**（而定时器正常 ⇒ 286 次采样）⇒ ⇒ **修法**：点击**不等那道闸**（`force: true` ⇒ 只跳过 actionability，**仍是真·鼠标点击**）+ **把跳过的语义显式补回来**（断言「按钮在 DOM 里 + 没被禁用」⇒ 这两件事**不依赖出帧**）⇒ **组件与业务行为一字未改** · ⛔ **既有断言的期望值一个字没动** · ⛔ **没有 skip / retry / 单纯加长超时** ⇒ ⭐ **确定性复现已入库成回归用例**（每帧改一次按钮的盒子 ⇒ 「stable」必过不去 ⇒ **修前必红** `TimeoutError: locator.click: Timeout 4000ms exceeded.`（实测 5/5）、**修后必绿**（35~149ms）⇒ 把修法退回去 ⇒ 本用例与第一条用例**一起红**）⇒ 连跑 **20 次**（无负载）+ **10 次**（带负载）全绿 ⇒ 📌 **范围外的发现**：这条根因**不是本文件独有** ⇒ 整仓凡是 `locator.click()` 的地方都有同一个雷（实测 `TaskViewSwitcher` / `NotifyBell` / `ProjectTransitionModal` / `PermissionModal` 同批红）⇒ 建议另开单。
 
 ### v2.34 · 列表批量操作与仓库清理
 
