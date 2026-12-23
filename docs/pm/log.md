@@ -4365,3 +4365,54 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 3 | ⭐ **⛔ 不编同比/趋势数字** | PM 侧**没有历史快照**（后端也没有）⇒ ⇒ 趋势位拿不到就写「—」⇒ ⇒ 宁可空着也不编 |
 
 **📌 另一条 PM 建议**：**`/pm/dashboard` 这条路由删掉**（⇒ ⇒ 不该有两张工作台 ⇒ ⇒ 功能全部并到 home 页 ⇒ ⇒ 组件与数据层复用 #490）⇒ ⇒ 若主人想保留它作「项目维度工作台」，也能做 ⇒ ⇒ 但 home 页就只放四张卡 + 一个入口 ⇒ ⇒ 请示下。
+
+### 2026-12-23 · **v3.2 · 测试可靠性 收工**（五条 flaky 全合 · milestone #58 归档）
+
+**落了什么**
+
+| # | 需求 | 实现 PR | squash |
+| -- | ---- | ------- | ------ |
+| #509 | `MeetingModalForm`「编辑时回填已有记录」的既有 flaky | #514 | `1789ef8` |
+| #516 | `ProjectTransitionModal`（项目状态推进弹窗）的既有 flaky | #534 | `810b0831` |
+| #517 | `PermissionModal`（角色权限弹窗）的既有 flaky | #528 | `44de7c89` |
+| #518 | AI 对话页（`/ai`）的既有 flaky | #530 | `ed069844` |
+| #519 | `ProjectFilterPopover`（项目筛选面板）的既有 flaky | #533 | `9197859f` |
+
+⭐ **五条都只改测试**（每条 PR = 一个 `.test.tsx` + 一篇 note + `docs/notes/INDEX.md` 登记）⇒ ⇒ **零组件 / 业务代码改动**（`MeetingModalForm.tsx` · `ProjectTransitionModal.tsx` · `PermissionModal.tsx` · `pages/ai/index.tsx` · `ProjectFilterPopover.tsx` 一行未动）。
+
+**⭐ PM 独立验收（逐条核，不预判）**
+
+| # | 根因类别 | 确定性复现（修前必红 → 修后必绿） | 连跑全绿 |
+| -- | -------- | ---------------------------------- | -------- |
+| #509 | **等待条件写错** | mock 改慢 **1500ms** ⇒ 修前 `expected '…参会人1状态…' to contain '张三'` 必红 · 修后 4 passed | **25**（无负载）+ **20**（有负载） |
+| #516 | **等待条件写错**（触发：测试环境时序 · 浏览器**不出帧**） | **掐掉 `requestAnimationFrame`** ⇒ 修前 10s 超时必红 · 修后绿 · 已入库成回归用例 | **20** + rebase 后 **23** |
+| #517 | **等待条件写错**（触发：测试环境时序 · 不出帧） | 掐掉 `requestAnimationFrame`（rAF 计数 0/3s vs 正常 185/3s）⇒ 已入库成回归用例 | **22** |
+| #518 | **等待条件写错**（触发：测试环境时序 · 不出帧） | 掐掉 `requestAnimationFrame` ⇒ 已入库成回归用例（实测 5/5） | **20**（无负载）+ **10**（带整仓负载） |
+| #519 | **等待条件写错**（触发：测试环境时序 · 不出帧） | 掐 rAF / 关 antd 动效（面板不再从 0×0 长到 304×320）⇒ 已入库成回归用例 | **45**（25 + rebase 后 20 · 含 4 个忙循环抢 CPU） |
+
+- ⭐ **PM 复核（在最新 main 上自己跑一遍）**：
+  - 5 个测试文件实跑 ⇒ `npx vitest run src/components/pm/meeting/MeetingModalForm.test.tsx src/components/pm/project/ProjectTransitionModal.test.tsx`（2 files / 11 passed）+ `npx vitest run src/pages/module_system/role/PermissionModal.test.tsx src/components/pm/project/ProjectFilterPopover.test.tsx src/pages/ai/index.test.tsx`（3 files / 32 passed）⇒ ⇒ **合 43 passed**
+  - `npm run e2e:static` ⇒ ⇒ **35/35 全过**
+  - ⛔ **无掩盖**：五个 PR 的新增行里 `.skip` / `.todo` / `retry` / 提高 `testTimeout` ⇒ **0 命中**（唯一命中都是**注释**里描述症状的 `testTimeout(15s)`）
+  - ⛔ **断言未放松**：`expect(` 的删除行逐条核过 ⇒ ⇒ 均被**更强或等价**的写法替换（#514 只是把同一句 `toContain('张三')` 挪进显式预算；#534 还**新增**了 `expect(onOpenChange).not.toHaveBeenCalledWith(false)` 这条**帧无关**的关闭契约断言）
+  - 📌 **note 5 篇都在**：`docs/notes/v3/2026-12-23-{meeting-modal-form,project-transition-modal,role-permission-modal,ai-chat-page,project-filter-popover}-flaky.md` · `docs/notes/INDEX.md` 已登记（5 条都能按 issue 号搜到）· **磁盘实数 v3 = 15 篇 · 全仓 126 篇**（与 INDEX 表头「126 篇 / v3 15」一致）
+  - 📌 本次收工回写**不新增静态守卫**（五条新增的都是单测回归用例；#531 的守卫归开发那条）⇒ 无新增守卫可验牙
+
+**⭐ 这套 flaky 排查的可复用方法论（下一条 flaky 照这个走）**
+
+| # | 一条 | 为什么 / 怎么做 |
+| -- | ---- | --------------- |
+| 1 | **先分三类根因**：等待条件写错 / 组件时序 / 测试环境时序 | 症状**像**（都是 `testTimeout(15s)` 被打满）**根因不一定同** ⇒ ⇒ 后四条各自定位，结论都是「等待条件写错」，但**触发条件**是「浏览器不出帧」⇒ ⇒ ⛔ 不许照抄上一条修法 |
+| 2 | ⭐ **等「因」再等「果」** | 等的是一个**不由测试决定**的到达时间（远程候选 / 字典请求）⇒ 先等「请求真的发出」（`expect(mocks.listUsers).toHaveBeenCalled()`），再等「渲染真的出来」⇒ 失败时一眼看出卡在哪一段 |
+| 3 | ⭐ **确定性复现**（证明改的是根因，不是运气） | 把**同一条管线**改坏：mock 改慢 1500ms / 掐掉 `requestAnimationFrame` ⇒ ⇒ **修前必红、修后必绿** ⇒ 最好**入库成回归用例**（#517 / #518 / #519 / #516 都入了：`浏览器不出帧时（issue #5xx · 回归）`） |
+| 4 | ⭐ **等「与出帧无关」的状态**，不等动效 / 不等 Playwright 的 actionability | `rc-motion` 的 `-active` 类、Playwright 的「元素稳定」判定**都靠 rAF** ⇒ 浏览器不出帧时永远达不成 ⇒ ⇒ 改等：在 footer 里 + 未禁用 + **盒子连续采样不变**（`boxes.size === 1`）+ 关掉后**浮层不可交互**（`pointer-events: none` / `aria-expanded=false`）+ 组件的**回调契约**（`onOpenChange(false)`）⇒ ⇒ 点击用 `click({ force: true })` 跳过「稳定」闸门 |
+| 5 | ⭐ **明确失败预算 `{ timeout: 10_000 }`** | 仓库既有惯例（issue #453 · `TaskModalForm` / `ProjectModalForm` / `ProjectTransitionModal` 同一族修法）⇒ ⇒ 它是「**显式**失败预算」，**不是**「把超时调大糊过去」——前提仍是**等对东西** |
+| 6 | ⛔ **三条铁律** | ① 修完**连跑 ≥ 20 次全绿**才算修好（一次绿是最容易骗过自己的证据）② ⛔ 不许 skip / retry / 加重试次数 / 单纯加长超时 ③ ⛔ 不许放松既有断言期望值（允许**加强**，如加契约断言） |
+| 7 | 📌 **机器忙 / 窗口被遮 / 兄弟 worker 抢 CPU** 都会停帧 | 所以 flaky 常常「本地空载跑没事，整仓并行跑就红」（#518 空载 5 次全绿 · 整仓负载下 3/25 红）⇒ ⇒ 验收要**带负载**跑一轮 |
+
+**📌 收工时点名的已知边界（不是漏做）**
+
+- ⚠️ **#531（探测残留静态守卫 + 清掉主干里的 `frontend/probe-gan.cjs`）仍在途**（`in-progress` · 已派给开发）⇒ ⇒ **归档 milestone #58 时它还开着** ⇒ ⇒ 它走自己的 PR（不属本次收工回写）⇒ ⇒ 守卫上线后 `frontend/probe-gan.cjs` 才删
+- ⛔ **组件行为没动**：五条修的都是**等待条件**；若组件自身真有慢 / 卡的行为，不在本线范围
+- ⛔ **没能做到「100% 不复现」的证明**：概率问题只能靠**连跑次数**与**确定性复现**把风险压到很低；**回归用例**是留给后人的防线（掐 rAF / 慢 mock 就能当场验它是否还有牙）
+- 📌 **`MEMORY.md` 在本仓 / 本机均不存在**（`git ls-files` 与磁盘都查不到这个文件）⇒ ⇒ 收工事实的长期落点就是本文件 + `docs/pm/roadmap.md` + `docs/notes/v3/` 的 5 篇 note（⇒ 不另造一份 `MEMORY.md`，免得成为第二份事实源、还会撞 `directory-structure.static.cjs` 的顶层目录表）
