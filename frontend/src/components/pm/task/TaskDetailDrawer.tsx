@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DictTag } from '@/components/pm/DictTag';
 import type { TaskOut } from '@/services/api/pm/task';
 import { getTaskDetail } from '@/services/api/pm/task';
+import { AiTaskSplitModal } from './AiTaskSplitModal';
 
 /**
  * **任务详情抽屉（只读）** —— issue #359 · 二轮 #370。
@@ -76,6 +77,14 @@ export interface TaskDetailDrawerProps {
  * ⇒ 没权限的角色**看不到按钮** ⇒ 抽屉照常能用（列表快照）⇒ 不会「点了就报错」。
  */
 const DETAIL_PERMISSION = 'module_pm_project:pm_task:detail';
+
+/**
+ * 「AI 拆任务」入口要的权限码（issue #522）。
+ *
+ * ⚠️ 拆出来的任务最后走**现有** `createTask`（`/pm_project/pm_task/create`）
+ *    ⇒ 入口按**创建权限**门控：没有 `…:create` ⇒ 按钮不渲染（不是 disabled）。
+ */
+const CREATE_PERMISSION = 'module_pm_project:pm_task:create';
 
 /** 抽屉里那次「刷新」的结果（**只更新抽屉**，不刷列表 / 看板） */
 interface RefreshState {
@@ -194,6 +203,12 @@ export function TaskDetailDrawer({
    *    ⇒ **不会出现「点了就报错」**（本单最重要的安全设计）。
    */
   const canRefresh = access.hasPermission(DETAIL_PERMISSION);
+
+  /** 「AI 拆任务」入口（issue #522）—— 按创建权限门控，没权限 ⇒ 不渲染。 */
+  const canCreateTask = access.hasPermission(CREATE_PERMISSION);
+
+  /** AI 拆任务弹窗是否打开。 */
+  const [splitOpen, setSplitOpen] = useState(false);
 
   /** 抽屉正在刷的那一条（没有就是没在刷） */
   const [refreshing, setRefreshing] = useState(false);
@@ -410,6 +425,20 @@ export function TaskDetailDrawer({
               刷新
             </Button>
           ) : null}
+          {/*
+            ⚠️ **「AI 拆任务」入口**（issue #522）：只是一个**按钮**（⛔ 不做快捷键）
+            ⇒ 按 `…:create` 权限门控（拆出来的任务用现有 createTask 建）
+            ⇒ 没有权限 ⇒ 不渲染（不会「点了就报错」）。
+          */}
+          {canCreateTask && record?.project_id != null ? (
+            <Button
+              size="small"
+              onClick={() => setSplitOpen(true)}
+              data-testid="task-ai-split-button"
+            >
+              AI 拆任务
+            </Button>
+          ) : null}
         </div>
         {/*
           ⚠️ **刷新失败 ⇒ 抽屉里给一条错误提示**，**其余内容仍可看**
@@ -434,6 +463,17 @@ export function TaskDetailDrawer({
           column={1}
           items={items}
           data-testid="task-detail-descriptions"
+        />
+        {/*
+          ⚠️ 「AI 拆任务」弹窗（issue #522）—— `open=false` 时组件返回 null
+          ⇒ 不挂任何 hook / 不发任何请求（抽屉的只读断言不受影响）。
+        */}
+        <AiTaskSplitModal
+          open={splitOpen}
+          onClose={() => setSplitOpen(false)}
+          projectId={row?.project_id ?? null}
+          parentId={row?.id ?? null}
+          parentTitle={row?.title ?? null}
         />
       </div>
     </Drawer>
