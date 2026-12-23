@@ -159,8 +159,8 @@ test.describe('登录与登录态', () => {
 
     // 登录后落到**默认首页**（`/` 重定向到 `/app/home`）
     await expect(page).toHaveURL(/\/app\/home/);
-    // 看板页用演示数据渲染（不发请求 ⇒ 任何环境都能出图）
-    await expect(page.getByText('总销售额').first()).toBeVisible();
+    // ⭐ issue #539：默认首页就是 **PM 工作台**（四张卡的标题恒在 ⇒ 取数失败也可见）
+    await expect(page.getByText('活跃项目数').first()).toBeVisible();
 
     // --- 从侧边栏进「用户管理」 ---
     // ⚠️ 菜单**默认是收缩的** ⇒ 菜单项的文字看不见 ⇒ 先展开

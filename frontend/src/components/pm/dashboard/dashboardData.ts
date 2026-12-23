@@ -34,9 +34,13 @@ import {
   computeMilestoneAchievement,
   computeTaskCompletion,
   currentDateISO,
+  daysBetween,
   type HealthLevel,
+  isMilestoneDone,
+  isMilestoneDue,
   type MilestoneLike,
   pickNearestMilestone,
+  toDateKey,
 } from '@/components/pm/progress/health';
 import { listMilestones, type MilestoneOut } from '@/services/api/pm/milestone';
 import { listProjects, type ProjectOut } from '@/services/api/pm/project';
@@ -113,6 +117,28 @@ export interface DashboardKpis {
   redProjects: number | null;
 }
 
+/** 状态分布的一项（**按状态码计数** ⇒ 界面自己配文案） */
+export interface DashboardStatusCount {
+  /** 状态码（`done` / `in_progress` / …） */
+  code: string;
+  /** 个数 */
+  count: number;
+}
+
+/** 逾期里程碑（一行）⇒ home 页的「近期逾期里程碑」清单 */
+export interface DashboardOverdueMilestone {
+  /** 所属项目 id */
+  projectId: number;
+  /** 所属项目名 */
+  projectName: string;
+  /** 里程碑名 */
+  milestoneName: string;
+  /** 计划截止日（`YYYY-MM-DD`） */
+  dueDate: string;
+  /** 逾期天数（截止日 → 今天） */
+  overdueDays: number;
+}
+
 /** 健康度分档的计数 */
 export interface DashboardHealthCounts {
   green: number;
@@ -127,6 +153,33 @@ export interface DashboardSnapshot {
   kpis: DashboardKpis;
   rows: DashboardProjectRow[];
   health: DashboardHealthCounts;
+  /**
+   * **项目状态分布**（全部项目 ⇒ 含暂停 / 已完成）
+   *
+   * ⭐ **issue #539**：home 页的「活跃项目数」卡要显示「规划中 / 进行中」两个分项
+   * ⇒ ⇒ 这里给出**原始状态码的计数** ⇒ 界面自己挑（前端不另算一套口径）。
+   */
+  projectStatusCounts: DashboardStatusCount[];
+  /**
+   * **任务状态分布**（全局 ⇒ 已取到的任务）
+   *
+   * ⭐ **issue #539**：home 页的「任务状态分布」饼图。
+   * ⚠️ 口径 = **已取到的任务行**（最多 `DASHBOARD_MAX_PAGES` × 100 条）
+   *    ⇒ 与 KPI 卡「任务完成率」的**精确 total** 口径不同 ⇒ 界面上写明。
+   */
+  taskStatusCounts: DashboardStatusCount[];
+  /**
+   * **里程碑状态分布**（**活跃项目**的里程碑 ⇒ 与达成率同一批）
+   *
+   * ⭐ **issue #539**：home 页的「里程碑状态分布」。
+   */
+  milestoneStatusCounts: DashboardStatusCount[];
+  /**
+   * **逾期里程碑清单**（到期未完成 ⇒ 宽限 0 的那个集合 ⇒ 与延期率分子同源）
+   *
+   * ⭐ **issue #539**：home 页的「近期逾期里程碑」表。
+   */
+  overdueMilestones: DashboardOverdueMilestone[];
   /** 可读的错误提示（**页面顶部一条** ⇒ 不逐条弹） */
   errors: string[];
   /** 数据被上限截断 ⇒ 口径可能失真（界面要显式提示） */
@@ -305,11 +358,35 @@ export async function loadDashboardSnapshot(
     unknown: 0,
   };
   const allMilestones: MilestoneLike[] = [];
+  /**
+   * **逾期里程碑清单**（issue #539 ⇒ home 页的「近期逾期里程碑」）
+   *
+   * ⚠️ 判据**直接用共享口径的纯函数**（`isMilestoneDue` / `isMilestoneDone`
+   *    / `daysBetween`）⇒ ⇒ **不是第二份算法** ⇒ ⇒ 与延期率的分子同源。
+   */
+  const overdueMilestones: DashboardOverdueMilestone[] = [];
 
   for (const project of activeProjects) {
     if (project.id == null) continue;
     const milestones = milestonesByProject.get(project.id) ?? [];
     allMilestones.push(...milestones);
+
+    const projectName = project.name ?? `项目 ${project.id}`;
+    for (const milestone of milestones) {
+      if (!isMilestoneDue(milestone, today)) continue;
+      if (isMilestoneDone(milestone)) continue;
+      const dueDate = toDateKey(milestone.due_date);
+      if (dueDate == null) continue;
+      const overdueDays = daysBetween(dueDate, today);
+      if (Number.isNaN(overdueDays)) continue;
+      overdueMilestones.push({
+        projectId: project.id,
+        projectName,
+        milestoneName: milestone.name ?? `里程碑 ${milestone.id ?? ''}`.trim(),
+        dueDate,
+        overdueDays,
+      });
+    }
 
     const projectTasks = taskRows.filter(
       (task) => task.project_id === project.id,
@@ -374,9 +451,36 @@ export async function loadDashboardSnapshot(
     },
     rows,
     health,
+    // ⭐ issue #539：home 页用的三份分布 / 清单（都是**当前可算**的量 ⇒ 不编同比）
+    projectStatusCounts: countByStatus(projects),
+    taskStatusCounts: countByStatus(taskRows),
+    milestoneStatusCounts: countByStatus(allMilestones),
+    overdueMilestones: overdueMilestones.sort(
+      (a, b) => b.overdueDays - a.overdueDays,
+    ),
     errors,
     truncated,
   };
+}
+
+/**
+ * **按状态码计数**（issue #539 ⇒ home 页的分布图）。
+ *
+ * ⚠️ **只数个数** ⇒ **不解释状态**（文案与配色由界面 / 字典负责）
+ * ⇒ ⇒ **不构成第二份口径算法**（健康度 / 达成率 / 完成率仍只在 `health.ts`）。
+ * ⚠️ 空的 `status_code` 记成 `unknown`（不丢数据）。
+ */
+function countByStatus(
+  items: { status_code?: string | null }[],
+): DashboardStatusCount[] {
+  const counter = new Map<string, number>();
+  for (const item of items) {
+    const code = item.status_code ?? 'unknown';
+    counter.set(code, (counter.get(code) ?? 0) + 1);
+  }
+  return [...counter.entries()]
+    .map(([code, count]) => ({ code, count }))
+    .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
 }
 
 /** 延期率的文字形态（`12.5%`；无排期 ⇒ 「无排期」） */

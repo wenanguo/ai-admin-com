@@ -63,7 +63,8 @@ export interface RouteLike {
  *
  * ⇒ 所以这条菜单项由**前端自己加**（不是后端下发的）。
  *
- * ⚠️ 它指向 `/app/home` —— 那条路由挂的是**看板页**（用演示数据，不发请求）。
+ * ⚠️ 它指向 `/app/home` —— 那条路由挂的是**看板页** ⇒ ⇒ ⭐ issue #539 之后
+ *    那就是 **PM 工作台**（用真数据 ⇒ 会发请求 ⇒ 取数失败时卡片显示「—」）。
  */
 export const HOME_MENU_PATH = '/app/home';
 

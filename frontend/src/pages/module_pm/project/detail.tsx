@@ -191,13 +191,17 @@ const ProjectDetail: React.FC = () => {
           <span>{project?.name ?? (loading ? '加载中…' : '项目详情')}</span>
           {project?.code ? <span>编码 {project.code}</span> : null}
           {/*
-            **回工作台的链接**（issue #490）——
+            **回工作台的链接**（issue #490 ⇒ issue #539 改指 home 页）——
 
-            ⚠️ **侧边栏没有工作台入口**（菜单由后端下发 ⇒ 那条菜单在 AiAdmin 那个仓）
-              ⇒ ⇒ 前端自带入口：项目列表页工具栏一个 + 这里一个回链。
+            ⚠️ **PM 工作台已经并进 home 页**（issue #539 ⇒ 路由 `/dashboard/analysis`）
+              ⇒ ⇒ `/pm/dashboard` 这条路由**已删**（不两张工作台）
+              ⇒ ⇒ 这里的回链改指 home 页。
             ⚠️ 用 `Link`（不是 `history.push`）⇒ 刷新 / 新标签页打开都对。
           */}
-          <Link data-testid="pm-project-back-to-dashboard" to="/pm/dashboard">
+          <Link
+            data-testid="pm-project-back-to-dashboard"
+            to="/dashboard/analysis"
+          >
             ← 工作台
           </Link>
         </Space>

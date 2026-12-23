@@ -71,6 +71,11 @@ function snapshot(
       },
     ],
     health: { green: 1, yellow: 0, red: 1, unknown: 0 },
+    // ⭐ issue #539：home 页用的分布 / 清单（快照的一部分 ⇒ 这里给空值）
+    projectStatusCounts: [],
+    taskStatusCounts: [],
+    milestoneStatusCounts: [],
+    overdueMilestones: [],
     errors: [],
     truncated: false,
     ...overrides,

@@ -85,13 +85,13 @@ test.describe('侧边栏的「首页」', () => {
      *
      * e2e 的预览服务器会把 `/api` **代理到真后端** ⇒ 假 token 拿到 401
      * ⇒ 全局请求层清登录态并跳登录页 ⇒ 侧边栏根本渲染不出来。
-     * 看板页用演示数据、**一个请求都不发** ⇒ 正好适合。
+     * ⚠️ issue #539 之后首页是 PM 工作台 ⇒ 它**会发请求**（取数失败时卡片显示「—」⇒ 标题仍在）。
      */
     await page.goto('/app/home');
     await waitForApp(page);
 
-    // 看板用**演示数据**渲染 ⇒ 没有「Not Found」
-    await expect(page.getByText('总销售额').first()).toBeVisible();
+    // ⭐ issue #539：默认首页就是 **PM 工作台**（四张卡的标题恒在 ⇒ 取数失败也可见）
+    await expect(page.getByText('活跃项目数').first()).toBeVisible();
     await expect(page.getByText('Not Found')).toHaveCount(0);
 
     // ⚠️ 侧边栏出现「首页」
@@ -148,7 +148,7 @@ test.describe('侧边栏的「首页」', () => {
 
     await page.goto('/app/home');
     await waitForApp(page);
-    await expect(page.getByText('总销售额').first()).toBeVisible();
+    await expect(page.getByText('活跃项目数').first()).toBeVisible();
 
     // ⚠️ 那个接口只在 umi 的 mock 里存在 ⇒ 走它就 404 ⇒ 现在**根本不发它**
     expect(fakeRequests).toEqual([]);
@@ -161,6 +161,6 @@ test.describe('侧边栏的「首页」', () => {
     await waitForApp(page);
 
     await expect(page).toHaveURL(/\/app\/home/);
-    await expect(page.getByText('总销售额').first()).toBeVisible();
+    await expect(page.getByText('活跃项目数').first()).toBeVisible();
   });
 });

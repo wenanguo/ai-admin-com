@@ -285,8 +285,7 @@ describe('工作台数据装配（loadDashboardSnapshot）', () => {
     expect(snapshot.errors).toContain('项目列表加载失败');
   });
 
-  it('里程碑取数失败 ⇒ 里程碑达成率与红灯数为 null（不假装是 0）', async () => {
-    const loaders = makeLoaders({
+  it('里程碑取数失败 ⇒ 里程碑达成率与红灯数为 null（不假装是 0）', async () => {    const loaders = makeLoaders({
       listProjects: vi.fn(async () => page([project(1, 'active')])),
       listMilestones: vi.fn(async () => {
         throw new Error('boom');
@@ -301,5 +300,95 @@ describe('工作台数据装配（loadDashboardSnapshot）', () => {
     expect(snapshot.kpis.milestoneAchievement).toBeNull();
     expect(snapshot.kpis.redProjects).toBeNull();
     expect(snapshot.errors).toContain('部分项目的里程碑加载失败');
+  });
+
+  it('⭐ 状态分布按状态码计数（issue #539 ⇒ home 页的分布图）', async () => {
+    const loaders = makeLoaders({
+      listProjects: vi.fn(async () =>
+        page([
+          project(1, 'active'),
+          project(2, 'planning'),
+          project(3, 'on_hold'),
+          project(4, 'active'),
+        ]),
+      ),
+      listTasks: vi.fn(async () =>
+        page([
+          task(1, 1, 'done'),
+          task(2, 1, 'todo'),
+          task(3, 2, 'done'),
+          task(4, 2, 'in_progress'),
+          task(5, 2, 'todo'),
+        ]),
+      ),
+      listMilestones: vi.fn(async (params: { project_id?: number }) =>
+        params.project_id === 1
+          ? page([
+              milestone(1, 1, '2026-01-01', 'done'),
+              milestone(2, 1, '2026-02-01', 'pending'),
+            ])
+          : page([]),
+      ),
+    } as unknown as Partial<DashboardLoaders>);
+
+    const snapshot = await loadDashboardSnapshot({
+      today: '2026-03-01',
+      loaders,
+    });
+
+    // ⇒ 项目状态分布（含暂停 / 非活跃）
+    expect(snapshot.projectStatusCounts).toEqual([
+      { code: 'active', count: 2 },
+      { code: 'on_hold', count: 1 },
+      { code: 'planning', count: 1 },
+    ]);
+    // ⇒ 任务状态分布
+    expect(snapshot.taskStatusCounts).toEqual([
+      { code: 'done', count: 2 },
+      { code: 'todo', count: 2 },
+      { code: 'in_progress', count: 1 },
+    ]);
+    // ⇒ 里程碑状态分布（只算活跃项目的）
+    expect(snapshot.milestoneStatusCounts).toEqual([
+      { code: 'done', count: 1 },
+      { code: 'pending', count: 1 },
+    ]);
+  });
+
+  it('⭐ 逾期里程碑清单 = 到期未完成（宽限 0 的集合）且按逾期天数倒序', async () => {
+    const loaders = makeLoaders({
+      listProjects: vi.fn(async () =>
+        page([project(1, 'active'), project(2, 'active')]),
+      ),
+      listMilestones: vi.fn(async (params: { project_id?: number }) => {
+        if (params.project_id === 1) {
+          return page([
+            // 逾期 28 天
+            milestone(1, 1, '2026-02-01', 'pending'),
+            // 已完成 ⇒ 不算逾期
+            milestone(2, 1, '2026-01-01', 'done'),
+          ]);
+        }
+        // 逾期 2 天（还没到 3 天宽限 ⇒ 仍然算「到期未完成」）
+        return page([milestone(3, 2, '2026-02-27', 'pending')]);
+      }),
+    } as unknown as Partial<DashboardLoaders>);
+
+    const snapshot = await loadDashboardSnapshot({
+      today: '2026-03-01',
+      loaders,
+    });
+
+    expect(snapshot.overdueMilestones).toHaveLength(2);
+    expect(snapshot.overdueMilestones[0]).toMatchObject({
+      projectId: 1,
+      milestoneName: '里程碑 1',
+      dueDate: '2026-02-01',
+      overdueDays: 28,
+    });
+    expect(snapshot.overdueMilestones[1]).toMatchObject({
+      projectId: 2,
+      overdueDays: 2,
+    });
   });
 });

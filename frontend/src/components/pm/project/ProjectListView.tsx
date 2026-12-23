@@ -477,14 +477,14 @@ export function ProjectListView(): React.ReactElement {
           */
           crud.batchDeleteButton,
           /*
-            **「工作台」入口**（issue #490）——
+            **「工作台」入口**（issue #490 ⇒ issue #539 改指 home 页）——
 
-            ⚠️ **侧边栏没有这个入口**（菜单由后端下发 ⇒ 那条菜单在 AiAdmin 那个仓）
-              ⇒ ⇒ 前端自带入口：这里一个 + 项目详情页一个回链
-              ⇒ ⇒ 直接访问 `/pm/dashboard` 也能渲染。
+            ⚠️ **PM 工作台已经并进 home 页**（issue #539 ⇒ 路由 `/dashboard/analysis`）
+              ⇒ ⇒ `/pm/dashboard` 这条路由**已删**（不两张工作台）
+              ⇒ ⇒ 这里的入口改指 home 页。
             ⚠️ 用 `Link`（不是 `history.push`）⇒ 与项目名称那一列同款做法。
           */
-          <Link key="dashboard" to="/pm/dashboard">
+          <Link key="dashboard" to="/dashboard/analysis">
             <Button
               data-testid="project-dashboard-entry"
               icon={<DashboardOutlined />}
