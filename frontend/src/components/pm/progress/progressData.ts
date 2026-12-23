@@ -25,6 +25,7 @@ import {
   computeEffortCompletion,
   computeHealth,
   computeMilestoneAchievement,
+  computeRemainingEstimateHours,
   computeTaskCompletion,
   currentDateISO,
   type AchievementResult,
@@ -33,6 +34,10 @@ import {
   pickNearestMilestone,
   type TaskCompletionResult,
 } from '@/components/pm/progress/health';
+import {
+  computeProgressPrediction,
+  type ProgressPrediction,
+} from '@/components/pm/progress/prediction';
 import { listMilestones, type MilestoneOut } from '@/services/api/pm/milestone';
 import { listTasks, type TaskOut } from '@/services/api/pm/task';
 import type { ApiResponse, PageResult } from '@/services/types';
@@ -76,6 +81,8 @@ export interface ProjectProgressSnapshot {
   health: HealthResult | null;
   /** 剩余估时（小时）= 该项目**未完成**任务的 `estimate_hours` 之和（**当前值，非燃尽**） */
   remainingHours: number | null;
+  /** **进度预测**（issue #525 · 前端算的基础速率外推；任务取数失败 ⇒ `null`） */
+  prediction: ProgressPrediction | null;
   /** 最近里程碑 */
   nearestMilestone: MilestoneOut | null;
   /** 可读的错误提示（页面上一条提示 ⇒ 不逐条弹） */
@@ -177,11 +184,14 @@ export async function loadProjectProgress(
     ? computeHealth(milestones, today, options.graceDays)
     : null;
 
-  // ④ 剩余估时（**当前值** ⇒ ⛔ 不是燃尽图）
+  // ④ 剩余估时（**当前值** ⇒ ⛔ 不是燃尽图）⇒ 口径来自共享模块（不许自己算）
   const remainingHours = tasksOk
-    ? tasks
-        .filter((task) => !isTaskDone(task))
-        .reduce((sum, task) => sum + (task.estimate_hours ?? 0), 0)
+    ? computeRemainingEstimateHours(tasks)
+    : null;
+
+  // ⑤ 进度预测（issue #525 · **前端算的基础速率外推** ⇒ 不依赖 AI）
+  const prediction = tasksOk
+    ? computeProgressPrediction(tasks, { today })
     : null;
 
   return {
@@ -190,6 +200,7 @@ export async function loadProjectProgress(
     milestoneAchievement,
     health,
     remainingHours,
+    prediction,
     nearestMilestone: milestonesOk ? pickNearestMilestone(milestones) : null,
     errors,
     truncated,

@@ -125,6 +125,7 @@
 | `frontend/src/services/api/pm/` | PM 的接口（`project.ts` · `milestone.ts` · `task.ts` · `risk.ts` · `paths.ts`） |
 | `frontend/src/services/api/system/` | 系统管理的接口（`auth.ts` · `dept.ts` · `dict.ts` · `log.ts` · `notice.ts` · `param.ts` · `position.ts` · `role.ts` · `ticket.ts` · `user.ts`） |
 | `frontend/src/services/` | 共享层：`http.ts` · `paginate.ts` · `response.ts` · `types.ts` |
+| `frontend/src/services/ai/` | **AI 能力**（`ai/` 包）的调用（`progressNarrative.ts` ⇒ 进度预测的 AI 说明 · 走**相对路径** `/ai-api/…`） |
 | `frontend/src/services/demo/` | **模板演示**用的假服务（不接真后端） |
 
 ### 3.5 ⚠️ antd pro 模板自带（**演示页 · 不是业务**）
