@@ -43,7 +43,7 @@
 | **两个能力各出一个 schema**（`risk_suggest` / `meeting_summary`），都在 `ai/src/schemas/` 登记 | 守卫 `scripts/e2e/ai-structured-schema.static.cjs` 要求「**一个能力一个 schema**」+「每个文件都要登记」+「前端只许传 id」 | 抄一份 schema 到前端 ⇒ 守卫红；搞「通用大 schema」⇒ 等于没挡 |
 | **`category` 在 schema 里就用 `enum`**（schedule / scope / quality / resource / compliance） | PRD §6.5 的 `category` 只有这五个合法值 ⇒ 模型给别的值 ⇒ 建出来的风险**字典不认** ⇒ 用枚举在**服务端**就卡住 ⇒ 不合规 ⇒ 重试 ⇒ 仍不合规 ⇒ 422 | 自由字符串 ⇒ 建出一堆字典不认的分类 ⇒ 风险显示不出来 |
 | **`probability` / `impact` 用 `integer` + `minimum/maximum`（1..5）** | PRD §6.5 的校验就是 1..5 ⇒ `0` / `7` / `3.5` 一律不合规 ⇒ 服务端重试 ⇒ 仍不合规 ⇒ 422 | 小数 / 越界值落库 ⇒ 后端与热力图口径全乱 |
-| **`score` 不由模型给**（前端按 概率 × 影响 算好再送） | 后端 `score` **只存不算**（`RiskModalForm.toPayload` 的既有口径）⇒ 模型给的分数没有权威性 | 送模型给的分数 ⇒ 与热力图 / 等级口径不一致 |
+| **⛔ 建风险时**不传 `score`**（展示层仍算得出那个数） | PRD §6.5 / INV-08 规定 `score` = 概率 × 影响**由后端算** ⇒ 前端传了会**覆盖**后端算出来的值 ⇒ ⇒ 入参里**不许有这个键**（`RiskCreateParams.score` 改成可选 ⇒ 人工新增/编辑的既有行为一字未动） | 传了 ⇒ 后端算出来的值被前端盖掉 ⇒ 与热力图 / 等级口径对不上 |
 | **AI 建的风险 `created_via_code = 'ai_suggested'`**（人工登记仍是 `manual`） | PRD §6.5 的 `created_via` 枚举就是 `manual` / `ai_suggested` ⇒ 能看出这条风险是 AI 建议来的 | 全写 `manual` ⇒ 采纳率（PRD §7.3 的评测指标）没法统计 |
 | **风险的负责人 = 当前登录用户**（`owner_id` 是后端 NOT NULL） | `RiskModalForm` 的既有口径（`owner_id` 必填）⇒ 本单**没有**做「选负责人」的表单 ⇒ 用当前用户最省事 | 拿不到当前用户 ⇒ **一条都不建**（而不是发一个 `owner_id: null` 上去换 500） |
 | **建任务的类型/状态/优先级用固定默认值**（`feature` / `todo` / `P3`） | 与 `TaskModalForm` 的 `DEFAULT_*_CODE` **逐字一致** ⇒ 后端种子数据里的真实值 ⇒ 不用等字典加载 | 用模型给的英文（`high`）⇒ 字典不认 ⇒ 422 |
@@ -81,7 +81,8 @@ npm run e2e:static
 
 - ⛔ **后端那两个端点不存在**（`/pm/risk/ai-suggest/{project_id}` · `/pm/comment/ai-summarize/{id}`）⇒ 本单**没有**调用它们 ⇒ 已交接给后端仓（#499 的 B20 / B21）。
 - ⛔ **风险的建议要拿当前登录用户当负责人** ⇒ 拿不到用户 ⇒ **一条都不建**（弹窗里明确提示）。
-- ⚠️ **`pm_risk/create` 的 `score` 由前端算**（后端只存不算）⇒ 概率 × 影响。
+- ⚠️ **建风险时不传 `score`**（PRD §6.5 / INV-08 ⇒ 由后端按 概率 × 影响 算）⇒ 展示层要这个数 ⇒ 走 `computeRiskScore`（**只给人看**）。
+- 📌 **范围外的发现（需求人员的合并前确认点）**：仓里 `services/api/pm/risk.ts` 与 `RiskModalForm` 的注释写的是「后端**只存不算**、由前端算好传入」，而 PRD §6.5 / INV-08 写的是「**由后端算**（auto = p × i）」⇒ 两者矛盾 ⇒ 本单按 **PRD / INV-08** 口径办（AI 这条路径**不传** `score`），但**人工新增 / 编辑**那条路径（`RiskModalForm`）仍会带上（**不在本单范围** ⇒ 建议另开一单一起对齐）；⚠️ 另外实查后端（`D:/project/AiAdmin/backend/app/plugin/module_pm_risk/pm_risk/schema.py`）的 `ModulePmRiskCreateSchema.score` 目前是 `Field(default=...)`（**必填**）且该列 **NOT NULL** ⇒ ⇒ **后端那条「自己算 score」的改动落地之前，AI 这条路径的 create 会 422** ⇒ ⇒ 需要后端配合（已在本 PR 正文里写明）。
 - ⚠️ **`pm_task/create` 的三列是 NOT NULL**（`reporter_id` / `sort_order` / `created_via_code`）⇒ 与 `TaskModalForm.toCreatePayload` 同一口径。
 - ⚠️ **字典 `module_pm_risk_category` 没加载出来时**，分类映射会退回 PRD §6.5 的线上码（五个枚举值）；字典**加载出来**但没有这一类 ⇒ 映射失败 ⇒ 整批不建。
 - ⚠️ **`useDictOptions` 有模块级缓存** ⇒ 单测里要 `clearDictOptionsCache()` 做用例隔离。
