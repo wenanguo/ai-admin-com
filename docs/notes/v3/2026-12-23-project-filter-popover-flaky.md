@@ -16,9 +16,34 @@
 **待合并**（PR 已开、CI 在跑；**开发 agent 不合并、不关 issue**）。
 
 > 合并前：根因已自己定位（**与 #509 / #517 都不同**）· 确定性复现**已入库成回归用例**
-> （修前必红 / 修后必绿）· 连跑 **25 次全绿**（其中 5 次带 CPU 负载）·
+> （修前必红 / 修后必绿）· 连跑 **45 次全绿**（上一轮 25 次 + 本轮 rebase 后 20 次，
+> 其中 15 次带 CPU 负载）·
 > 既有断言期望值一字未动 · 无 skip / retry / 单纯加长超时 · 组件一字未改 ·
-> `tsc` exit 0 · `lint` exit 0 · `e2e:static` 34/34 通过。
+> `tsc` exit 0 · `lint` exit 0 · `e2e:static` **35/35** 通过。
+
+### 本轮（rebase 到最新 `main` 之后）补的验收
+
+- **rebase**：`main` 前进了两条合并（#518 的 PR #530 + 补注）⇒ 本分支与之**冲突**
+  ⇒ `git rebase origin/main` ⇒ 冲突只在 `docs/notes/INDEX.md`
+  ⇒ **双方各行都留**（#518 / #519 / #521 三条登记行都在）⇒
+  篇数按磁盘实数**自数**：`v0 23 + v1 26 + v2 56 + v3 12 + v6 3 + _未归档 3 = 123 篇`
+  （`notes-links.static.cjs` 过：138 个相对链接全部可达、INDEX 与实际 note 一一对应）。
+- ⭐ **确定性复现**（rebase 后**再验一遍**，证明回归用例是 load-bearing 的）：
+  把渲染助手里的 `ConfigProvider theme={{ token: { motion: false } }}` 改回 `<ConfigProvider>`
+  （= **退回修法前的写法**，**只改这一处**）⇒ **必红**：
+
+  ```
+  FAIL  ProjectFilterPopover > 点「确定」会调 onApply 并收起面板
+  Error: locator.click: Element is outside of the viewport
+
+  FAIL  面板不动 ⇒ 按钮点得准（issue #519 · 回归） > 面板一打开就不再变形（没有入场缩放）⇒ 里面的按钮点得准
+  AssertionError: 筛选面板在打开后还在变形 ⇒ 点击可能落空: expected 8 to be 1
+       Tests  2 failed | 6 passed (8)      ← 另一轮跑：3 failed | 5 passed (8)
+  ```
+
+  ⇒ **改回去 ⇒ 立刻红** ⇒ 改回来 ⇒ `Tests 8 passed (8)`。
+- **连跑 20 次全绿**（10 次无负载 + 10 次在 4 个忙循环抢 CPU 的情况下跑）⇒ 每次 `Tests 8 passed (8)`。
+- **静态守卫**：`e2e:static` **35/35**（`main` 新增了一条 ⇒ 由 34 变 35）。
 
 ## 已完成
 
@@ -151,6 +176,24 @@ cd frontend
 node scripts/repeat-vitest.mjs src/components/pm/project/ProjectFilterPopover.test.tsx 5   # ×5 批
 #   → ✅ 连跑 25 次全绿（5 批 × 5 次；其中一批在 CPU 满载下跑）
 
+# ①' 本轮 rebase 后补跑 20 次（10 次无负载 + 10 次抢 CPU）
+cd D:/project/ai-admin-com-worktrees/feat-519/frontend
+for i in $(seq 1 10); do echo -n "run $i: "; npx vitest run src/components/pm/project/ProjectFilterPopover.test.tsx 2>&1 | grep -E "^ +Tests +"; done
+# → 10/10 全绿
+for j in 1 2 3 4; do (while :; do :; done) & done            # 抢 CPU
+for i in $(seq 11 20); do echo -n "run $i: "; npx vitest run src/components/pm/project/ProjectFilterPopover.test.tsx 2>&1 | grep -E "^ +Tests +"; done
+# → 10/10 全绿（带负载）
+
+# ①'' ⭐ 确定性复现（只改「关掉动效」这一处 ⇒ 修回旧写法就立刻红）
+#   把 renderFilterPopover 里的 <ConfigProvider theme={{ token: { motion: false } }}>
+#   改回 <ConfigProvider>，再跑：
+npx vitest run src/components/pm/project/ProjectFilterPopover.test.tsx
+# → Tests  2 failed | 6 passed (8)
+#    FAIL 面板不动 ⇒ 按钮点得准（issue #519 · 回归） > 面板一打开就不再变形（没有入场缩放）⇒ 里面的按钮点得准
+#    AssertionError: 筛选面板在打开后还在变形 ⇒ 点击可能落空: expected 8 to be 1
+#    FAIL ProjectFilterPopover > 点「确定」会调 onApply 并收起面板
+#    Error: locator.click: Element is outside of the viewport
+
 # ② 单文件跑（Vitest 自带）
 npx vitest run src/components/pm/project/ProjectFilterPopover.test.tsx
 #   → ✅ Tests 8 passed (8)（5 条既有 + 2 条 searchOwnerOptions + 1 条回归）
@@ -165,7 +208,10 @@ npm run e2e:static   # → ✓ 全部 34 个 static 脚本通过
 **实测结果**：
 
 - ① **25/25 全绿**（含 5 次带 CPU 负载）；
-- ③ `tsc` exit 0 · `lint` exit 0（9 条既有告警，**本文件 0 条**）· `e2e:static` **34/34 通过**。
+- ①' **本轮 rebase 后再跑 20/20 全绿**（10 次无负载 + 10 次抢 CPU）⇒ **累计 45 次全绿**；
+- ①'' **确定性复现**：把「关掉动效」那一处改回旧写法 ⇒ **必红**（回归用例 `expected 8 to be 1`
+  + 既有那条 `Element is outside of the viewport`）⇒ 改回来 ⇒ 必绿；
+- ③ `tsc` exit 0 · `lint` exit 0（9 条既有告警，**本文件 0 条**）· `e2e:static` **35/35 通过**。
 
 ## 坑与提醒
 
