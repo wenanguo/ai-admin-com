@@ -316,6 +316,13 @@ export interface TaskLike {
   estimate_hours?: number | null;
   /** 实际工时（小时） */
   actual_hours?: number | null;
+  /**
+   * 创建时间（ISO 串）
+   *
+   * ⚠️ **issue #525 新增**：进度预测要用它当「项目开始时间」的基准
+   *    （已耗时 = 今天 − 最早任务的创建日）⇒ ⇒ 所以补进最小形状。
+   */
+  created_time?: string | null;
 }
 
 /** **估时完成率**的计算结果 */
@@ -343,6 +350,23 @@ function sumHours(values: (number | null | undefined)[]): number {
     if (typeof value === 'number' && Number.isFinite(value)) total += value;
   }
   return total;
+}
+
+/**
+ * **剩余估时**（小时）= 该项目**未完成**任务的 `estimate_hours` 之和。
+ *
+ * ⚠️ **口径只有这一处**（issue #525）：进度页签的「剩余估时（当前值，非燃尽）」
+ *   与进度预测的「剩余估时」**必须是同一个数** ⇒ ⇒ 两者都调这个函数。
+ *
+ * - `status_code = done` 的任务**不进**和（已交付 ⇒ 不再是「剩余」）；
+ * - 估时为空 / 非数字 ⇒ 记 0（不产生 NaN）。
+ */
+export function computeRemainingEstimateHours(tasks: TaskLike[]): number {
+  return sumHours(
+    tasks
+      .filter((task) => task.status_code !== 'done')
+      .map((task) => task.estimate_hours),
+  );
 }
 
 /**

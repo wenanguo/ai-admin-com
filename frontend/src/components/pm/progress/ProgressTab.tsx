@@ -11,6 +11,7 @@ import {
   loadProjectProgress,
   type ProjectProgressSnapshot,
 } from '@/components/pm/progress/progressData';
+import { ProgressPredictionPanel } from '@/components/pm/progress/ProgressPredictionPanel';
 
 /**
  * **项目详情页的「进度」页签**（issue #491）。
@@ -321,6 +322,13 @@ export function ProgressTab({
           </span>
         </div>
       </section>
+
+      {/* 进度预测（issue #525 · 前端算的数字 + AI 说明；AI 不可用 ⇒ 数字照常显示） */}
+      <ProgressPredictionPanel
+        prediction={snapshot?.prediction ?? null}
+        projectId={projectId}
+        loading={loading}
+      />
     </div>
   );
 }
