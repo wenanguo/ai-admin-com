@@ -164,7 +164,8 @@ export function createServer(deps) {
 				}
 
 				const rawSchema = payload?.schema;
-				if (typeof rawSchema !== 'string' && !isPlainObject(rawSchema)) {
+				const rawSchemaIsBlankString = typeof rawSchema === 'string' && rawSchema.trim() === '';
+				if (rawSchemaIsBlankString || (typeof rawSchema !== 'string' && !isPlainObject(rawSchema))) {
 					sendJson(400, {
 						ok: false,
 						error: '缺 schema（或类型不对）⇒ 传 schema id 字符串或一个内联 JSON Schema 对象',

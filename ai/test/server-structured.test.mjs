@@ -127,6 +127,14 @@ test('请求体不是合法 JSON ⇒ 400 bad_request', async () => {
 	});
 });
 
+test('schema 是空字符串 ⇒ 400 bad_request（等同「缺 schema」）', async () => {
+	await withServer({}, async (base) => {
+		const { status, body } = await post(base, { message: '问题', schema: '   ' });
+		assert.equal(status, 400);
+		assert.equal(body.code, 'bad_request');
+	});
+});
+
 test('未登记的 schema id ⇒ 404 schema_not_found', async () => {
 	await withServer({}, async (base) => {
 		const { status, body } = await post(base, { message: '问题', schema: 'nope' });
