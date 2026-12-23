@@ -211,6 +211,8 @@ describe('面板不动 ⇒ 按钮点得准（issue #519 · 回归）', () => {
     const { getByTestId } = await renderFilterPopover({ onApply });
 
     await clickIt(getByTestId('project-filter-button'));
+    // 先等面板挂载好（**别把「还没布局」当成「在变形」**）
+    await waitForPanelReady();
 
     // 采样 400ms：面板的盒子必须**一直不变**
     const boxes = new Set<string>();
