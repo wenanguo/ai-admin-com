@@ -51,6 +51,8 @@ vi.mock('@/services/api/system/dict', () => ({
 */
 vi.mock('@/services/api/pm/task', () => ({
   getTaskDetail: mocks.getTaskDetail,
+  // issue #522：AI 拆任务弹窗创建任务时走现有 createTask（本文件不点开弹窗）
+  createTask: vi.fn(),
 }));
 
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
@@ -289,6 +291,34 @@ describe('TaskDetailDrawer 的「刷新」按钮（issue #370）', () => {
       '刷新失败把抽屉内容也弄没了 ⇒ 应该是「一条提示 + 内容照常」',
     ).toBeTruthy();
     expect(drawerBody().textContent ?? '').toContain('部署服务');
+  });
+
+  it('有 `…:create` 权限 ⇒ 显示「AI 拆任务」入口按钮（issue #522）', async () => {
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    expect(
+      drawerBody().querySelector('[data-testid="task-ai-split-button"]'),
+      '有 `…:create` 权限却没有「AI 拆任务」入口',
+    ).toBeTruthy();
+  });
+
+  it('没有 `…:create` 权限 ⇒ 「AI 拆任务」入口**不出现**（不是 disabled）', async () => {
+    mocks.grantedPerms = new Set(['module_pm_project:pm_task:detail']);
+
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    expect(
+      drawerBody().querySelector('[data-testid="task-ai-split-button"]'),
+      '没 `…:create` 权限却出现了「AI 拆任务」入口 ⇒ 点了就报错',
+    ).toBeFalsy();
   });
 
   it('「刷新」是**按钮**不是输入控件 ⇒ 「只读」这条性质没被破坏', async () => {
