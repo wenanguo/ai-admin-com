@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expandSider, waitForApp } from './helpers';
+import { expandSider, mockPmWorkbenchLists, waitForApp } from './helpers';
 
 /**
  * 登录 / 退出 / 401 静默刷新 的前端闭环(接口全部拦截,不需要真实账号)。
@@ -140,6 +140,10 @@ test.describe('登录与登录态', () => {
         body: JSON.stringify(envelope(null, '退出成功')),
       });
     });
+
+    // ⭐ issue #539：登录后的落点就是 **PM 工作台**（home 页）
+    //    ⇒ 它会发三个 list 请求 ⇒ 打桩成空页 ⇒ 不 401（⇒ 不会跳回登录页）
+    await mockPmWorkbenchLists(page);
 
     // --- 登录 ---
     await page.goto('/user/login');

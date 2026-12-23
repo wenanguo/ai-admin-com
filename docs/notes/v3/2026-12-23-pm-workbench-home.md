@@ -71,5 +71,7 @@ npm run e2e:static
 - **`@ant-design/plots` 的饼图在 vitest 浏览器模式里能画**（本单只断言 DOM 文案 ⇒ 别去断言 canvas 里的字）。
 - **`/pm/dashboard` 这个字符串**：仓里**曾经**有很多处（路由 · 项目列表页 · 详情页 · 旧守卫）⇒ 本单全部清干净 ⇒ 新守卫 `home-pm-workbench.static.cjs` 会盯着「前端不再有 `'/pm/dashboard'` 这个路由字面量」（⚠️ 认的是**带引号的路由字面量** ⇒ `@/components/pm/dashboard/…` 的 import **不算**）。
 - **别把 eCommerce 的词写回 home 页的代码里**（注释里写对照说明是可以的 ⇒ 守卫只看**真代码** ⇒ 见守卫里的 `stripComments`）。
+- ⭐ **e2e：home 页现在会发请求**（项目 / 任务 / 里程碑三个 list）⇒ ⇒ 真后端不在时它们会 **401 ⇒ 全局跳登录页** ⇒ ⇒ 打桩的 spec（`home-menu` / `auth-flow` / `mobile-drawer-mask` / `notify-my-stats` / `task-workspace`）都加了 `mockPmWorkbenchLists(page)`（`e2e/helpers.ts`）。
+  ⚠️ **`task-workspace` 那条「载入时显示 loading」用例有个坑**：闸门拦的是任务列表接口 ⇒ **home 页也会请求它**（`page_no=1&page_size=100`）⇒ ⇒ 闸门会在首页上跑断言 ⇒ ⇒ 用 **`order_by=` 有没有**来区分（任务页的 ProTable 请求带 `order_by` · 工作台的不带）⚠️ **不能用 `page_size` 区分**（任务页也是 100）。
 - **工作台的数据层是共用的** ⇒ ⇒ 改 `dashboardData.ts` 的快照结构 ⇒ **记得同步 `Workspace.test.tsx` 里的快照夹具**（否则 `tsc` 报缺字段）。
 - ⛔ **`docs/pm/log.md` 没动**（那是需求人员的账本）。

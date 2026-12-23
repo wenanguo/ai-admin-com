@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { gotoModulePage, seedAuthState } from './helpers';
+import { gotoModulePage, mockPmWorkbenchLists, seedAuthState } from './helpers';
 import { CURRENT_INFO_URL, pmCurrentUserResponse } from './pm-project-fixture';
 
 /**
@@ -61,6 +61,8 @@ async function setupShell(page: Page): Promise<void> {
       body: JSON.stringify(pmCurrentUserResponse),
     }),
   );
+  // ⭐ issue #539：home 页就是 PM 工作台 ⇒ 它会发三个 list 请求 ⇒ 打桩（不 401）
+  await mockPmWorkbenchLists(page);
   await seedAuthState(page);
 }
 

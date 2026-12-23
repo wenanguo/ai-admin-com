@@ -5,7 +5,12 @@ import {
   PM_PROJECT_PREFIX,
   PM_TASK_PREFIX,
 } from '../src/services/api/pm/paths';
-import { gotoModulePage, mainContent, setupModulePage } from './helpers';
+import {
+  gotoModulePage,
+  mainContent,
+  mockPmWorkbenchLists,
+  setupModulePage,
+} from './helpers';
 
 /**
  * **任务工作台**（列表 / 看板 / 甘特三合一）的前端闭环,接口全部拦截。
@@ -164,6 +169,9 @@ const taskMenu = {
  * ⚠️ 请求计数是「切视图零请求」那条用例的尺子。
  */
 async function setupWorkspace(page: Page): Promise<string[]> {
+  // ⭐ issue #539：首页（`/` → `/app/home`）就是 PM 工作台 ⇒ 它会发三个 list 请求
+  //   ⇒ 打桩掉（⇒ 不 401 · 不会被踢回登录页）
+  await mockPmWorkbenchLists(page);
   const requests = await setupModulePage(page, {
     menus: [taskMenu],
     parent: { routePath: '/pm', title: '项目管理' },
@@ -383,6 +391,35 @@ test.describe('任务工作台(列表/看板/甘特)', () => {
 
     let gateSeen = false;
     await page.route(TASK_LIST_URL, async (route) => {
+      /*
+       * ⭐ **issue #539**：首页（`/`）就是 **PM 工作台** ⇒ 它**也会请求任务列表**
+       *   （取数用 `page_no=1&page_size=100`）⇒ ⇒ 那**不是**「任务页在载入」
+       *   ⇒ ⇒ 直接放行（**不触发本用例的闸门**）⇒ 不然闸门会在首页上跑断言。
+       *
+       * ⚠️ **怎么区分**：任务页的 ProTable 请求**带 `order_by`**（默认按 id 倒序）
+       *   ⇒ ⇒ 「带 order_by」= 任务页 ⇒ 走闸门；「不带」= 工作台 ⇒ 直接放行。
+       *   （⚠️ 不能用 `page_size` 区分：任务页也是 `page_size=100`。）
+       */
+      if (!route.request().url().includes('order_by=')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            code: 0,
+            msg: 'ok',
+            data: {
+              items: [],
+              total: 0,
+              page_no: 1,
+              page_size: 100,
+              has_next: false,
+            },
+            status_code: 200,
+            success: true,
+          }),
+        });
+        return;
+      }
       gateSeen = true;
       // ⚠️ **任何时刻最多一个载入指示**（issue #66）
       //    ⚠️ 用**尺寸**判定「看得见」（0×0 的节点不算）

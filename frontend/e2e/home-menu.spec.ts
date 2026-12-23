@@ -25,7 +25,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import type { MenuNode } from './helpers';
-import { expandSider, seedAuthState, waitForApp } from './helpers';
+import { expandSider, mockPmWorkbenchLists, seedAuthState, waitForApp } from './helpers';
 
 const CURRENT_INFO_URL = '**/api/v1/system/user/current/info';
 
@@ -73,6 +73,9 @@ async function setupMenu(page: Page, menus: MenuNode[]): Promise<void> {
       body: JSON.stringify(currentUserResponse(menus)),
     }),
   );
+  // ⭐ issue #539：home 页就是 PM 工作台 ⇒ 它会发三个 list 请求
+  //    ⇒ 打桩成空页 ⇒ 不 401（⇒ 不会把用户踢回登录页）
+  await mockPmWorkbenchLists(page);
   await seedAuthState(page);
 }
 
