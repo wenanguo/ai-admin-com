@@ -52,7 +52,9 @@ function openProject(id: number): void {
 
 /** 按延期率倒序（⇒ 最该看的项目在前） */
 function sortByDelayRate(rows: DashboardProjectRow[]): DashboardProjectRow[] {
-  return [...rows].sort((a, b) => b.delayRate - a.delayRate);
+  // ⚠️ 用 `toSorted()`（ES2023）⇒ 排序**不拷贝**原数组（React Doctor 的
+  //    `js-tosorted-immutable` ⇒ 别写 `[...rows].sort()`）
+  return rows.toSorted((a, b) => b.delayRate - a.delayRate);
 }
 
 const Analysis: FC = () => {

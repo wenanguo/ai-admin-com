@@ -66,6 +66,20 @@ function percent(rate: number): string {
 /** 无值时的占位（**不显示 0**） */
 const DASH = '—';
 
+/**
+ * **口径说明的 tooltip**（文案来自 `KPI_DEFINITIONS` ⇒ 唯一出处）
+ *
+ * ⚠️ **放在模块作用域**（不进组件体内）：它不用任何 state ⇒ 放组件里每次渲染都会重建
+ * ⇒ 会打断 memo 化的子组件（React Doctor 的 `prefer-module-scope-pure-function`）。
+ */
+function caliberTip(caliber: string) {
+  return (
+    <Tooltip title={caliber}>
+      <InfoCircleOutlined />
+    </Tooltip>
+  );
+}
+
 export interface PmIntroduceRowProps {
   /** 工作台快照（`null` ⇒ 还没取到 / 取数失败） */
   snapshot: DashboardSnapshot | null;
@@ -92,13 +106,6 @@ const PmIntroduceRow = ({ snapshot, loading }: PmIntroduceRowProps) => {
 
   // ④ 红灯项目数
   const redProjects = kpis?.redProjects ?? null;
-
-  /** 口径说明的 tooltip（文案来自 `KPI_DEFINITIONS` ⇒ 唯一出处） */
-  const caliberTip = (caliber: string) => (
-    <Tooltip title={caliber}>
-      <InfoCircleOutlined />
-    </Tooltip>
-  );
 
   return (
     <Row gutter={24} data-testid="pm-home-kpi-row">
