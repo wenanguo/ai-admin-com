@@ -1,9 +1,9 @@
-import { PlusOutlined } from '@ant-design/icons';
+import { PlusOutlined, RobotOutlined } from '@ant-design/icons';
 import { type ProColumns, ProTable } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
 import { Button, Empty } from 'antd';
 import type React from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   CRUD_PAGINATION,
   useCrudColumns,
@@ -11,6 +11,7 @@ import {
 } from '@/components/CrudTable';
 import { deleteConfirmContent } from '@/components/CrudTable/deleteConfirmText';
 import { MeetingDetailDrawer } from '@/components/pm/meeting/MeetingDetailDrawer';
+import { AiMeetingSummaryModal } from '@/components/pm/meeting/AiMeetingSummaryModal';
 import MeetingModalForm from '@/components/pm/meeting/MeetingModalForm';
 import { meetingColumns } from '@/components/pm/meeting/meetingColumns';
 import type {
@@ -110,6 +111,49 @@ function MeetingTable({
   const [detailRecord, setDetailRecord] = useState<MeetingOut | undefined>(
     undefined,
   );
+
+  /*
+    **「AI 总结」弹窗**（issue #523）——
+
+    ⚠️ **针对某一条会议**（不是整个页签）⇒ 弹窗里带的是那条会议的内容。
+    ⛔ 没有「建任务 / 建风险」权限时 ⇒ 弹窗里那两个按钮**整个不渲染**
+      （在 `AiMeetingSummaryModal` 里判）。
+  */
+  const [summaryRecord, setSummaryRecord] = useState<MeetingOut | undefined>(
+    undefined,
+  );
+  const openSummary = useCallback((record: MeetingOut) => {
+    setSummaryRecord(record);
+  }, []);
+  const closeSummary = useCallback(() => {
+    setSummaryRecord(undefined);
+  }, []);
+
+  /**
+   * 「AI 总结」列（issue #523）—— 每行一个入口。
+   *
+   * ⚠️ 用 `useMemo` 建（不是每次渲染新建数组）⇒ 不破掉 memo 化的子组件。
+   */
+  const aiSummaryColumn = useMemo<ProColumns<MeetingOut>[]>(
+    () => [
+      {
+        title: 'AI 总结',
+        key: 'ai-summary',
+        valueType: 'option',
+        render: (_dom, record) => (
+          <Button
+            data-testid="meeting-ai-summary-button"
+            size="small"
+            icon={<RobotOutlined />}
+            onClick={() => openSummary(record)}
+          >
+            AI 总结
+          </Button>
+        ),
+      },
+    ],
+    [openSummary],
+  );
   const openDetail = useCallback((record: MeetingOut) => {
     setDetailRecord(record);
   }, []);
@@ -142,7 +186,7 @@ function MeetingTable({
         headerTitle="会议记录"
         rowKey="id"
         actionRef={crud.actionRef}
-        columns={[...MEETING_COLUMNS, ...operationColumns]}
+        columns={[...MEETING_COLUMNS, ...aiSummaryColumn, ...operationColumns]}
         request={requestMeetings}
         cardProps={embedded ? false : undefined}
         /*
@@ -190,6 +234,17 @@ function MeetingTable({
         open={detailRecord != null}
         record={detailRecord}
         onClose={closeDetail}
+      />
+      {/*
+        **「AI 总结」弹窗**（issue #523）——
+
+        ⚠️ 会议内容从**列表行**取（打开时不请求详情接口）⇒ 与「详情」抽屉同一口径。
+      */}
+      <AiMeetingSummaryModal
+        open={summaryRecord != null}
+        meeting={summaryRecord}
+        projectId={projectId}
+        onClose={closeSummary}
       />
     </>
   );
