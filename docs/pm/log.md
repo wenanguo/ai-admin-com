@@ -4416,3 +4416,23 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 - ⛔ **组件行为没动**：五条修的都是**等待条件**；若组件自身真有慢 / 卡的行为，不在本线范围
 - ⛔ **没能做到「100% 不复现」的证明**：概率问题只能靠**连跑次数**与**确定性复现**把风险压到很低；**回归用例**是留给后人的防线（掐 rAF / 慢 mock 就能当场验它是否还有牙）
 - 📌 **`MEMORY.md` 在本仓 / 本机均不存在**（`git ls-files` 与磁盘都查不到这个文件）⇒ ⇒ 收工事实的长期落点就是本文件 + `docs/pm/roadmap.md` + `docs/notes/v3/` 的 5 篇 note（⇒ 不另造一份 `MEMORY.md`，免得成为第二份事实源、还会撞 `directory-structure.static.cjs` 的顶层目录表）
+
+### 2026-12-23 · **v3.4 追加 #550**（顶部导航栏改矮 56px → 44px）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #550 | 主界面顶部横栏（logo + 顶部一级菜单）高度 **56px → 44px** | 🟢 ready |
+
+**⭐ 人 2026-12-23 的原话**：「现在界面顶部的导航栏太高了，减小宽度」⇒ PM 确认是**高度**（ProLayout `mix` 布局的顶部横栏）并建议 48 / 44 ⇒ 人拍板「**降到 44px**」。
+
+**⭐ PM 查完的事实（都对着代码核过）**：
+
+| # | 事实 |
+| -- | ---- |
+| 1 | `frontend/config/defaultSettings.ts`：`layout: 'mix'` · **`token: {}` 为空** ⇒ 顶部横栏高度用 pro-components 默认 **56px** |
+| 2 | `@ant-design/pro-components` 3.1.15-9：`es/layout/components/Header/index.js:97-98` 与 `es/layout/components/GlobalHeader/style.js:10` 读 `token.layout?.header?.heightLayoutHeader`（缺省 56）⇒ **改一处 token 即可** |
+| 3 | `frontend/src/app.tsx` 的 `layout: RunTimeLayoutConfig` 只覆盖了 `siderWidth: 200` · `defaultCollapsed: true` · `breakpoint: false` 等 ⇒ **没动过高度** |
+
+**📌 PM 给的范围口径**：只动顶部横栏高度（44px）⇒ **不改侧边栏 200 / 默认收缩 / 主题色 / 内容区 padding** ⇒ 与在途的 #539（home 页）· #543（项目详情页页签）各改各的文件 ⇒ **不冲突** ⇒ 规模**小**。
