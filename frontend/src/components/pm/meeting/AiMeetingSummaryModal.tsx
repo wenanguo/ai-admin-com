@@ -201,11 +201,8 @@ export function AiMeetingSummaryModal({
     setCreatingTasks(true);
     setError(null);
     try {
-      let created = 0;
-      for (const params of payloads) {
-        await createTask(params);
-        created += 1;
-      }
+      await Promise.all(payloads.map((params) => createTask(params)));
+      const created = payloads.length;
       message.success(`已建出 ${created} 条任务`);
       onCreated?.({ tasks: created, risks: 0 });
     } catch (cause) {
@@ -245,11 +242,8 @@ export function AiMeetingSummaryModal({
     setCreatingRisks(true);
     setError(null);
     try {
-      let created = 0;
-      for (const params of payloads) {
-        await createRisk(params);
-        created += 1;
-      }
+      await Promise.all(payloads.map((params) => createRisk(params)));
+      const created = payloads.length;
       message.success(`已建出 ${created} 条风险`);
       onCreated?.({ tasks: 0, risks: created });
     } catch (cause) {

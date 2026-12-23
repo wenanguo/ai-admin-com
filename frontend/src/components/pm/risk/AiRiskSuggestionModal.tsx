@@ -191,12 +191,9 @@ export function AiRiskSuggestionModal({
     setAdopting(true);
     setError(null);
     try {
-      let created = 0;
-      for (const params of payloads) {
-        // 失败提示由请求层统一弹（这里不重复弹）
-        await createRisk(params);
-        created += 1;
-      }
+      // 失败提示由请求层统一弹（这里不重复弹）
+      await Promise.all(payloads.map((params) => createRisk(params)));
+      const created = payloads.length;
       message.success(`已建出 ${created} 条风险`);
       setRows([]);
       onCreated?.(created);
