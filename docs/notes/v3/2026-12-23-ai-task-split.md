@@ -43,9 +43,9 @@
         ⇒ 每行映射字典线上码 → EditableTaskRow[]（默认全勾选）
       用户在行内改标题 / 说明 / 类型 / 优先级 / 估时，或取消勾选
       点「采纳并创建（N 条）」
-        ⇒ buildSelectedPayloads：只取 selected 的行 ⇒ 逐条 await createTask(...)
+        ⇒ buildSelectedPayloads：只取 selected 的行 ⇒ Promise.allSettled(payloads.map(createTask))
         ⇒ 成功 ⇒ message.success('已创建 N 条任务') + onCreated?.(created) + onClose()
-        ⇒ 部分失败 ⇒ 提示「已创建 X 条，后面创建失败：…」
+        ⇒ 部分失败 ⇒ 提示「已创建 X 条，…创建失败：…」（按 fulfilled 条数如实统计）
 ```
 
 ## 二、字段映射（⭐ 本单最容易做错的地方）
@@ -79,7 +79,7 @@
 | 用户列表拉不到 | 不阻断 ⇒ 负责人全部留空（`assignee_id: null`） |
 | 拿不到当前登录用户 | 不阻断拆解 ⇒ 但「采纳并创建」禁用（不能缺 `reporter_id`） |
 | 一条都不勾选 / 全是空标题 | 「采纳并创建」禁用 / 提示 ⇒ 不调 `createTask` |
-| 批量创建中途失败 | 提示「已创建 X 条，后面创建失败：…」（不静默吞错；已建的不回滚 —— 后端无批量事务端点） |
+| 批量创建部分失败 | 提示「已创建 X 条，…创建失败：…」（不静默吞错；已建的不回滚 —— 后端无批量事务端点） |
 
 ## 四、决策记录（★ 最值钱的部分）
 
@@ -91,13 +91,14 @@
 | `type/priority` 必须映射到字典线上码 | 后端按字典校验；模型吐的是英文词 | 字典配置变了 ⇒ 映射候选链会兜底到字典第一个选项（不会提交非法码） |
 | `assignee_hint` 仅名字匹配 | 模型会给姓名，不是用户 id；直接填会 500/挂错人 | 同名/模糊匹配可能匹配错人 ⇒ 匹配逻辑精确名优先，模糊仅作兜底；界面显示匹配到谁 |
 | `dependencies` 只展示不提交 | 后端无字段/端点 | 用户需手工建依赖（与 #499 后端清单一致） |
-| 测试用 `data-testid` 直接查 DOM + `force click` | 本仓浏览器测试既有口径（#518：`userEvent.click` 的 actionability 依赖出帧 ⇒ 会挂） | 样式类名变化不影响，但 testid 改名要同步测试 |
+| 测试用 `data-testid` 查 DOM；点击用「先 `expect.element().toBeEnabled()` 再非 force `userEvent.click`」 | 本仓既有测试用 `force: true` 是为了避开 actionability 等待，但本轮实测：`force` 跳过稳定性检查 ⇒ antd Modal 入场动画期间按坐标点击**偶发点空**（表现为错误提示节点不存在 / 勾选框没变）⇒ 非 force 点击会等元素稳定后再点，更可靠 | 若某处非 force 真被遮挡再局部 `force`；testid 改名要同步测试 |
 
 ## 五、静态守卫 / 契约
 
 - 浏览器只走相对路径 `/ai-api/chat/structured` ⇒ `scripts/e2e/ai-no-direct-backend.static.cjs` 正向 + 负向断言照样通过（本单未新增直连字面量）。
 - `schema` 只传 id `'tasks'`（⛔ 不内联 schema）⇒ `scripts/e2e/ai-structured-schema.static.cjs` 的「schema 唯一出处」不受影响。
 - 既有只读抽屉守卫 `scripts/e2e/task-detail-drawer.static.cjs` 通过（AI 入口是按钮，不是输入控件）。
+- 真模型实跑：`node scripts/e2e/ai-structured-service.cjs`（在已有 `ai/node_modules` 的主 checkout 跑）⇒ 真模型按 `tasks` schema 返回并通过校验 ⇒ 422 拦截不合规输出 ⇒ 验收通过。
 
 ## 六、怎么验
 
@@ -112,7 +113,8 @@ cd .. && npm run e2e:static
 ## 七、坑与提醒
 
 - ⚠️ **既有测试的 `vi.mock('@/services/api/pm/task', …)` 是「白名单」式**：只写了自己用到的导出 ⇒ 新组件 import 了 `createTask` ⇒ 抽屉/看板等测试文件里要补上 `createTask: vi.fn()`，否则点开弹窗会报「does not provide an export named」。
-- ⚠️ **antd 的 `Checkbox` / `Select` 在 414 宽视口下弹窗会缩到 `calc(100vw - 32px)`** ⇒ 行内控件可能很窄，测试点按钮/勾选一律 `force: true` + 等 DOM 出现（本仓惯例）。
+- ⚠️ **antd 的 `Checkbox` / `Select` 在 414 宽视口下弹窗会缩到 `calc(100vw - 32px)`** ⇒ 行内控件可能很窄。测试里先等目标节点出现/可用，再用**非 force** `userEvent.click`（Playwright 会等元素稳定 ⇒ 不会在 Modal 入场动画期间点空）；不要照抄既有测试的 `force: true` 点击，本轮实测它偶发不触发。
+- ⚠️ 本文件单跑 ~6–8s（连跑 7 次全绿）；整目录并行时既有 `useContentHeight.test.tsx` 的「滚动祖先变小」会偶发红（与本单无关）。
 - ⚠️ **`useDictOptions` 的模块级缓存没有 TTL** ⇒ 测试 `beforeEach` 要调 `clearDictOptionsCache()`（已在 `AiTaskSplitModal.test.tsx` 里做）。
 - ⚠️ **`testTimeout` 为 15s**；整仓并行跑时单文件可能变慢 ⇒ 本文件单独跑 ~6s、三个文件一起跑 ~6-17s ⇒ 等待预算用仓库惯例 `{ timeout: 10_000 }`，不要加长 testTimeout。
 - ⚠️ 在**新 worktree** 里跑 `npm run tsc` 前要先 `npx max setup` 生成 `.umi` 类型，否则会报一堆 `@umijs/max has no exported member`（不是代码错）。
