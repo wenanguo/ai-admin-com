@@ -4,7 +4,7 @@
 
 ## 目标
 
-- **关联**：issue #525 · PR （本单）
+- **关联**：issue #525 · PR **#548**
 - **一句话**：在项目详情「进度」页签里加一块「**预测**」⇒ **完成率 / 剩余估时 / 基础速率外推全部在前端算**（数据已有 ⇒ 不依赖 AI、不依赖新后端接口）⇒ **AI 只负责把数字讲成人话**（当前进度点评 + 主要风险 + 建议关注点）⇒ ⛔ **不做 P50/P90**（要历史快照 ⇒ 后端）。
 
 ## 状态
@@ -15,12 +15,12 @@
 
 | 提交 | 做了什么 |
 | ---- | -------- |
-| （本单） | 新增 `frontend/src/components/pm/progress/prediction.ts`（**预测的纯函数**：剩余估时 · 速率 · 还需天数 · 预计完成日 · AI 数字校验） |
-| （本单） | `health.ts` 补 `computeRemainingEstimateHours()`（**剩余估时的口径收进唯一出处**）+ `TaskLike.created_time` |
-| （本单） | 新增 `frontend/src/components/pm/progress/ProgressPredictionPanel.tsx`（「预测」区：数字 + AI 说明 + 降级；取数中先显示「—」） |
-| （本单） | 新增 `frontend/src/services/ai/progressNarrative.ts`（打**相对路径** `/ai-api/chat` + 提示词 + 数字校验 ⇒ 编数字就降级） |
-| （本单） | `progressData.ts` 装配 `prediction`；`ProgressTab.tsx` 渲染「预测」区 |
-| （本单） | 单测：`prediction.test.ts`（15 条）· `progressNarrative.test.ts`（10 条）· `ProgressPredictionPanel.test.tsx`（5 条）· `ProgressTab.test.tsx` 加 2 条 |
+| `c4ae5bad` | 新增 `frontend/src/components/pm/progress/prediction.ts`（**预测的纯函数**：剩余估时 · 速率 · 还需天数 · 预计完成日 · AI 数字校验） |
+| `c4ae5bad` | `health.ts` 补 `computeRemainingEstimateHours()`（**剩余估时的口径收进唯一出处**）+ `TaskLike.created_time` |
+| `c4ae5bad` | 新增 `frontend/src/components/pm/progress/ProgressPredictionPanel.tsx`（「预测」区：数字 + AI 说明 + 降级；取数中先显示「—」） |
+| `c4ae5bad` | 新增 `frontend/src/services/ai/progressNarrative.ts`（打**相对路径** `/ai-api/chat` + 提示词 + 数字校验 ⇒ 编数字就降级） |
+| `c4ae5bad` | `progressData.ts` 装配 `prediction`；`ProgressTab.tsx` 渲染「预测」区 |
+| `c4ae5bad` | 单测：`prediction.test.ts`（15 条）· `progressNarrative.test.ts`（10 条）· `ProgressPredictionPanel.test.tsx`（5 条）· `ProgressTab.test.tsx` 加 2 条 |
 
 **下一步（具体到文件与命令）**：
 
