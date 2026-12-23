@@ -4338,3 +4338,30 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⇒ ⇒ 处置**：**一条守卫比「每次记得清」可靠**（⇒ ⇒ 人工检查会漏 · CI 不会）⇒ ⇒ 守卫进 `scripts/e2e/` ⇒ ⇒ `npm run e2e:static` 自动收集 ⇒ ⇒ **CI 自动拦** ⇒ ⇒ 且它要**反向验「有没有牙」**（临时造一个 `__tmp_probe` ⇒ ⇒ 守卫必须变红并点名它 ⇒ ⇒ 删掉回绿）⇒ ⇒ ⚠️ 守卫在**零命中时也要绿**（别写成「必须至少有一个文件」）。
 
 **📌 顺带记一条同源经验**：**多 worker 并行的环境里探测文件特别容易漏进 PR**（worker 在工作区反复造探测文件调试 ⇒ ⇒ 收尾忘了删）⇒ ⇒ **守卫是唯一的根治办法**。
+
+### 2026-12-23 · **v3.4 开单**（工作台并入 home 页 · 人定「位置不对」· milestone #60）
+
+**开什么**：| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #539 | 把 PM 工作台并进 home 页（`/dashboard/analysis`）：总销售额 → 活跃项目数 · 访问量 → 任务完成率 | 🟢 ready |
+
+**⭐ 人 2026-12-23 的原话**：「**先改第一个地方**，现在我看你已经做了工作台，但是**这个位置不对**，你直接**基于现有的 home 页面进行修改**，比如总销售额，改成 活跃项目数，访问量 改成 任务完成率，**按这个模式改**，**进入系统就可以看到现在的工作台**」
+
+**⭐ PM 核完的现状（都对着代码核过）**：
+
+| # | 事实 |
+| -- | ---- |
+| 1 | home 页 = **`/dashboard/analysis`**（`/dashboard` redirect 到它）⇒ ⇒ 顶部四张卡在 `pages/dashboard/analysis/components/IntroduceRow.tsx`：**总销售额**（¥126560 · 日销售额 · 周/日同比 Trend）· **访问量**（8846 · 日访问量 · Area 迷你图）· **支付笔数**（6560 · 转化率）· **运营活动效果** |
+| 2 | 下方三个模块：`SalesCard`（销售趋势 + 门店访问量排名）· `TopSearch`（全局搜索 · 保留）· `ProportionSales`（成交占比饼图）· `OfflineData`（离线数据表格） |
+| 3 | home 页的数据源是 **mock**（`service.ts` 的 `fakeChartData()`）⇒ ⇒ **同一个系统里两张「工作台」**，且用户先看到的是 mock 销售数据 |
+| 4 | #490 的实现**可整体复用**：`components/pm/dashboard/dashboardData.ts` 的 `loadDashboardSnapshot()` 一次返回**四个 KPI**（`activeProjects`/`taskCompletion`/`milestoneAchievement`/`redProjects`）+ 健康度分布 + 逐项目行；口径唯一出处是 `components/pm/progress/health.ts`（有守卫盯着「不许第二份算法」） |
+
+**⭐ PM 补的三条判断（主人没明说、但产品上必须定）**：
+
+| # | 判断 |
+| -- | ---- |
+| 1 | ⭐ **并进来顺手解决了一个已知边界** | home 页本来就是**菜单里的默认页** ⇒ ⇒ ⇒ **「工作台没有侧边栏入口（菜单由后端下发）」自动消失** ⇒ ⇒ ⇒ 不用再等后端 |
+| 2 | ⭐ **第三/第四张卡与下方模块的映射**（PM 建议） | 支付笔数 → **里程碑达成率** · 运营活动效果 → **红灯项目数** · SalesCard → **健康度分布 + 逾期项目排名** · ProportionSales → **状态分布** · **OfflineData → 删掉**（PM 没有「离线」概念）⇒ ⇒ **TopSearch 保留** |
+| 3 | ⭐ **⛔ 不编同比/趋势数字** | PM 侧**没有历史快照**（后端也没有）⇒ ⇒ 趋势位拿不到就写「—」⇒ ⇒ 宁可空着也不编 |
+
+**📌 另一条 PM 建议**：**`/pm/dashboard` 这条路由删掉**（⇒ ⇒ 不该有两张工作台 ⇒ ⇒ 功能全部并到 home 页 ⇒ ⇒ 组件与数据层复用 #490）⇒ ⇒ 若主人想保留它作「项目维度工作台」，也能做 ⇒ ⇒ 但 home 页就只放四张卡 + 一个入口 ⇒ ⇒ 请示下。
