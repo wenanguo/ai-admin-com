@@ -158,7 +158,8 @@ export function mapTypeCode(
 ): string {
   const normalized = (aiType ?? '').trim().toLowerCase();
   const values = options.map((option) => option.value);
-  if (normalized && values.includes(normalized)) return normalized;
+  const valueSet = new Set(values);
+  if (normalized && valueSet.has(normalized)) return normalized;
   // 用中文标签当线索（模型偶尔直接给中文）
   if (normalized) {
     const byLabel = options.find(
@@ -167,9 +168,9 @@ export function mapTypeCode(
     if (byLabel) return byLabel.value;
   }
   for (const candidate of TYPE_CANDIDATES[normalized] ?? []) {
-    if (values.includes(candidate)) return candidate;
+    if (valueSet.has(candidate)) return candidate;
   }
-  if (values.includes(FALLBACK_TYPE_CODE)) return FALLBACK_TYPE_CODE;
+  if (valueSet.has(FALLBACK_TYPE_CODE)) return FALLBACK_TYPE_CODE;
   return values[0] ?? FALLBACK_TYPE_CODE;
 }
 
@@ -185,6 +186,7 @@ export function mapPriorityCode(
 ): string {
   const normalized = (aiPriority ?? '').trim().toLowerCase();
   const values = options.map((option) => option.value);
+  const valueSet = new Set(values);
   // 万一模型直接给了线上码（P1 / p1）且字典里有 ⇒ 直接用
   if (normalized) {
     const direct = values.find((value) => value.toLowerCase() === normalized);
@@ -193,7 +195,7 @@ export function mapPriorityCode(
   const candidates =
     PRIORITY_CANDIDATES[normalized] ?? DEFAULT_PRIORITY_CANDIDATES;
   for (const candidate of candidates) {
-    if (values.includes(candidate)) return candidate;
+    if (valueSet.has(candidate)) return candidate;
   }
   return values[0] ?? candidates[0];
 }
@@ -259,27 +261,27 @@ export function buildSelectedPayloads(
   context: TaskSplitContext,
 ): TaskCreateParams[] {
   const statusCode = resolveStatusCode(context.statusOptions);
-  return rows
-    .filter((row) => row.selected)
-    .map((row) => {
-      const labels = row.labels.filter((label) => label.trim() !== '');
-      return {
-        project_id: context.projectId,
-        parent_id: context.parentId ?? null,
-        title: row.title.trim(),
-        description: row.description.trim() || null,
-        type_code: resolveRowTypeCode(row, context.typeOptions),
-        status_code: statusCode,
-        priority_code: resolveRowPriorityCode(row, context.priorityOptions),
-        estimate_hours: row.estimate_hours ?? null,
-        labels: labels.length > 0 ? JSON.stringify(labels) : null,
-        // ⭐ 只认匹配到的真实用户 id；assignee_hint 本身永远不进这个字段
-        assignee_id: row.assignee_id ?? null,
-        reporter_id: context.reporterId,
-        sort_order: 0,
-        created_via_code: 'manual',
-      } satisfies TaskCreateParams;
-    });
+  return rows.reduce<TaskCreateParams[]>((payloads, row) => {
+    if (!row.selected) return payloads;
+    const labels = row.labels.filter((label) => label.trim() !== '');
+    payloads.push({
+      project_id: context.projectId,
+      parent_id: context.parentId ?? null,
+      title: row.title.trim(),
+      description: row.description.trim() || null,
+      type_code: resolveRowTypeCode(row, context.typeOptions),
+      status_code: statusCode,
+      priority_code: resolveRowPriorityCode(row, context.priorityOptions),
+      estimate_hours: row.estimate_hours ?? null,
+      labels: labels.length > 0 ? JSON.stringify(labels) : null,
+      // ⭐ 只认匹配到的真实用户 id；assignee_hint 本身永远不进这个字段
+      assignee_id: row.assignee_id ?? null,
+      reporter_id: context.reporterId,
+      sort_order: 0,
+      created_via_code: 'manual',
+    } satisfies TaskCreateParams);
+    return payloads;
+  }, []);
 }
 
 /**
@@ -582,22 +584,35 @@ function AiTaskSplitModalInner({
     });
 
     setCreating(true);
-    let created = 0;
     try {
-      for (const payload of payloads) {
-        await createTask(payload);
-        created += 1;
+      // 逐条创建是独立请求 ⇒ 并发发；用 allSettled 如实统计成功条数（有一条失败就提示）
+      const results = await Promise.allSettled(
+        payloads.map((payload) => createTask(payload)),
+      );
+      let created = 0;
+      let failure: unknown = null;
+      for (const result of results) {
+        if (result.status === 'fulfilled') {
+          created += 1;
+        } else if (failure === null) {
+          failure = result.reason;
+        }
+      }
+      if (failure !== null) {
+        const reason =
+          failure instanceof Error && failure.message
+            ? failure.message
+            : String(failure);
+        setError(
+          created > 0
+            ? `已创建 ${created} 条，后面创建失败：${reason}`
+            : `创建任务失败：${reason}`,
+        );
+        return;
       }
       message.success(`已创建 ${created} 条任务`);
       onCreated?.(created);
       onClose();
-    } catch (err) {
-      const reason = err instanceof Error && err.message ? err.message : String(err);
-      setError(
-        created > 0
-          ? `已创建 ${created} 条，后面创建失败：${reason}`
-          : `创建任务失败：${reason}`,
-      );
     } finally {
       setCreating(false);
     }

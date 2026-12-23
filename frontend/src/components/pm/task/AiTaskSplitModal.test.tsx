@@ -150,7 +150,7 @@ const AI_TASKS = {
 async function clickTestId(testId: string): Promise<void> {
   await expect.element(page.getByTestId(testId)).toBeInTheDocument();
   await expect.element(page.getByTestId(testId)).toBeEnabled();
-  await userEvent.click(page.getByTestId(testId), { force: true });
+  await userEvent.click(page.getByTestId(testId));
 }
 
 /** 渲染弹窗。 */
@@ -454,9 +454,7 @@ describe('AI 拆任务弹窗（issue #522）', () => {
     );
 
     // 取消勾选第二条
-    await userEvent.click(page.getByTestId('ai-split-row-1-check'), {
-      force: true,
-    });
+    await clickTestId('ai-split-row-1-check');
     // 手改第一条标题
     await page.getByTestId('ai-split-row-0-title').fill('改后的标题');
 
@@ -502,12 +500,8 @@ describe('AI 拆任务弹窗（issue #522）', () => {
       { timeout: 10_000 },
     );
 
-    await userEvent.click(page.getByTestId('ai-split-row-0-check'), {
-      force: true,
-    });
-    await userEvent.click(page.getByTestId('ai-split-row-1-check'), {
-      force: true,
-    });
+    await clickTestId('ai-split-row-0-check');
+    await clickTestId('ai-split-row-1-check');
 
     await expect
       .element(page.getByTestId('ai-task-split-accept'))
