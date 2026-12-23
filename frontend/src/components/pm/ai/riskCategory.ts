@@ -118,6 +118,26 @@ export function normalizeScale(value: unknown): number | null {
   return numeric;
 }
 
+/**
+ * 算**展示用**的分数（= 概率 × 影响 · PRD §6.5 / INV-08）。
+ *
+ * ⚠️ **只是给人看的** ⇒ ⛔ **不进 create 入参** —— 按 INV-08，这个值由**后端**算
+ * ⇒ ⇒ 前端传了会覆盖后端算出来的值（issue #523 · 需求人员的合并前确认）。
+ *
+ * @param probability 概率 1-5。
+ * @param impact 影响 1-5。
+ * @returns 分数；入参不合法 ⇒ `null`。
+ */
+export function computeRiskScore(
+  probability: number | null | undefined,
+  impact: number | null | undefined,
+): number | null {
+  const p = normalizeScale(probability);
+  const i = normalizeScale(impact);
+  if (p == null || i == null) return null;
+  return p * i;
+}
+
 /** PRD §6.5 的默认状态（`identified`）。 */
 export const DEFAULT_RISK_STATUS_CODE = 'identified';
 

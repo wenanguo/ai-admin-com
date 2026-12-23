@@ -42,7 +42,10 @@ import {
   resolveRowCategoryCode,
   toRiskDraftRows,
 } from '@/components/pm/ai/riskDraft';
-import { resolveRiskStatusCode } from '@/components/pm/ai/riskCategory';
+import {
+  computeRiskScore,
+  resolveRiskStatusCode,
+} from '@/components/pm/ai/riskCategory';
 import { requestStructured } from '@/components/pm/ai/structured';
 import { useDictOptions } from '@/components/pm/useDictOptions';
 import { listMilestones } from '@/services/api/pm/milestone';
@@ -311,7 +314,9 @@ export function AiRiskSuggestionModal({
                   options={SCALE_OPTIONS}
                   onChange={(value) => patchRow(row.key, { impact: value })}
                 />
-                <Tag>分数 = 概率 × 影响</Tag>
+                <Tag data-testid="ai-risk-row-score">
+                  分数 {computeRiskScore(row.probability, row.impact) ?? '-'}
+                </Tag>
               </Space>
               <Input.TextArea
                 data-testid="ai-risk-row-mitigation"

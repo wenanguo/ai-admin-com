@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { DictOption } from '@/components/pm/useDictOptions';
 import {
   CANONICAL_RISK_CATEGORIES,
+  computeRiskScore,
   mapRiskCategory,
   normalizeScale,
   resolveRiskStatusCode,
@@ -88,6 +89,21 @@ describe('概率 / 影响的规整（issue #523）', () => {
     expect(normalizeScale('abc')).toBeNull();
     expect(normalizeScale(null)).toBeNull();
     expect(normalizeScale(undefined)).toBeNull();
+  });
+});
+
+describe('展示用的分数（issue #523 · 需求人员的合并前确认）', () => {
+  it('= 概率 × 影响（只给人看 ⇒ 不进 create 入参）', () => {
+    expect(computeRiskScore(4, 3)).toBe(12);
+    expect(computeRiskScore(1, 1)).toBe(1);
+    expect(computeRiskScore(5, 5)).toBe(25);
+  });
+
+  it('入参不合法 ⇒ null', () => {
+    expect(computeRiskScore(0, 3)).toBeNull();
+    expect(computeRiskScore(3, 7)).toBeNull();
+    expect(computeRiskScore(null, 3)).toBeNull();
+    expect(computeRiskScore(undefined, undefined)).toBeNull();
   });
 });
 

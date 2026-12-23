@@ -6,8 +6,9 @@
  *
  * 1. **解析**模型给的结果（不合规 ⇒ 抛异常 ⇒ **零落库**）；
  * 2. **映射**分类（英文名/中文名 ⇒ 字典真实值，见 `./riskCategory`）；
- * 3. **组装** `pm_risk/create` 的入参（`score` 由前端按概率 × 影响算好送进去
- *    —— 后端只存不算）。
+ * 3. **组装** `pm_risk/create` 的入参（⛔ **不传 `score`** —— PRD §6.5 / INV-08
+ *    规定它由**后端**按 `probability × impact` 算 ⇒ 前端传了会覆盖后端算出来的值；
+ *    展示层要这个数 ⇒ 走 `computeRiskScore`，**只给人看**）。
  *
  * ## ⭐ 失败不落半截
  *
@@ -183,8 +184,9 @@ export function buildRiskCreateParams(
       category_code: categoryCode,
       probability,
       impact,
-      // ⭐ 后端**只存不算** ⇒ 分数由前端按概率 × 影响算好送进去
-      score: probability * impact,
+      // ⛔ **不传 `score`**：PRD §6.5 / INV-08 规定它 = `probability × impact`
+      //    ⇒ **由后端算** ⇒ 前端传了会覆盖后端算出来的值（issue #523）
+      //    ⇒ 展示层要这个数 ⇒ 走 `computeRiskScore`（只给人看）
       status_code: context.statusCode,
       owner_id: context.ownerId,
       mitigation_plan: row.mitigationPlan.trim() || null,

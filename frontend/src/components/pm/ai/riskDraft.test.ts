@@ -10,6 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { DictOption } from '@/components/pm/useDictOptions';
+import { computeRiskScore } from './riskCategory';
 import {
   buildRiskContextMessage,
   buildRiskCreateParams,
@@ -77,7 +78,14 @@ describe('建风险的入参（issue #523）', () => {
     expect(result.params.category_code).toBe('schedule');
     expect(result.params.probability).toBe(4);
     expect(result.params.impact).toBe(3);
-    expect(result.params.score).toBe(12);
+    // ⛔ **不传 score**：PRD §6.5 / INV-08 ⇒ 它由后端按 概率 × 影响 算
+    //    ⇒ 前端传了会覆盖后端算出来的值 ⇒ ⇒ 入参里**不许有这个键**
+    expect('score' in result.params).toBe(false);
+    expect(result.params.score).toBeUndefined();
+    // ⭐ 展示层仍然算得出这个数（只给人看 ⇒ 不进 payload）
+    expect(
+      computeRiskScore(result.params.probability, result.params.impact),
+    ).toBe(12);
     expect(result.params.status_code).toBe('identified');
     expect(result.params.owner_id).toBe(9);
     expect(result.params.created_via_code).toBe('ai_suggested');

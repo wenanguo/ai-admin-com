@@ -91,11 +91,65 @@ const MEETING = {
   content: '张三说要先做灰度，李四负责压测报告。',
 };
 
-/** 点一个按钮（跳过 Playwright 的「元素稳定」判定）。 */
+/**
+ * 等这个按钮**不动了**。
+ *
+ * ⚠️ **为什么必须等**：弹窗有入场动效 ⇒ 动效期间按钮的盒子在移动 ⇒
+ *   按坐标点下去会**落空**（点到了别处）⇒ 事件根本没到按钮上
+ *   ⇒ 断言「错误提示出现了」就永远等不到（CI 上随机红，实测本地 5 跑里红 2 次）。
+ *   ⇒ ⇒ 与 issue #517 的修法同一族：**等「按钮不动了」再点**。
+ * ⚠️ 用**定时器**采样（不是 `requestAnimationFrame`）⇒ 浏览器不出帧时也照样能判。
+ * ⚠️ 要求**连续三次**采样一致（约 300ms）⇒ 避免「刚好在动效开始前采到两次一样」。
+ */
+async function waitStable(locator: {
+  element: () => HTMLElement;
+}): Promise<void> {
+  let previous: string | null = null;
+  let stableCount = 0;
+  await vi.waitFor(
+    () => {
+      const rect = locator.element().getBoundingClientRect();
+      const now = `${rect.x},${rect.y},${rect.width},${rect.height}`;
+      expect(rect.width).toBeGreaterThan(0);
+      stableCount = previous === now ? stableCount + 1 : 0;
+      previous = now;
+      expect(stableCount).toBeGreaterThanOrEqual(2);
+    },
+    { timeout: 10_000, interval: 150 },
+  );
+}
+
+/**
+ * 点一个按钮（跳过 Playwright 的「元素稳定」判定）。
+ *
+ * ⚠️ **先等它不动了**（弹窗动效期间按坐标点会落空 ⇒ CI 上随机红）
+ * ⚠️ 预算沿用**仓库既有惯例** `{ timeout: 10_000 }`。
+ */
 async function click(testId: string) {
-  await expect.element(page.getByTestId(testId)).toBeInTheDocument();
-  await expect.element(page.getByTestId(testId)).toBeEnabled();
-  await userEvent.click(page.getByTestId(testId), { force: true });
+  const locator = page.getByTestId(testId);
+  await expect.element(locator).toBeInTheDocument({ timeout: 10_000 });
+  await expect.element(locator).toBeEnabled({ timeout: 10_000 });
+  await waitStable(locator);
+  await userEvent.click(locator, { force: true });
+}
+
+/**
+ * 等一个 mock 被调用到期望的次数。
+ *
+ * ⚠️ **不许**在点击之后**立刻**断言调用次数 —— 「建任务 / 建风险」是**异步**的
+ * （先校验全部勾选行 ⇒ 再逐条建）⇒ ⇒ 点击返回时请求可能还没发出去
+ * ⇒ ⇒ 必须**等**（`vi.waitFor` + 仓库惯例的 10s 预算）。
+ */
+async function waitCalls(
+  mock: { mock: { calls: unknown[][] } },
+  times: number,
+) {
+  await vi.waitFor(
+    () => {
+      expect(mock.mock.calls.length).toBe(times);
+    },
+    { timeout: 10_000 },
+  );
 }
 
 describe('AI 会议纪要总结弹窗（issue #523）', () => {
@@ -132,30 +186,41 @@ describe('AI 会议纪要总结弹窗（issue #523）', () => {
 
     await click('ai-meeting-generate');
 
-    await expect.element(page.getByTestId('ai-meeting-decisions')).toBeVisible();
-    await expect.element(page.getByTestId('ai-meeting-actions')).toBeVisible();
-    await expect.element(page.getByTestId('ai-meeting-risks')).toBeVisible();
-    await expect.element(page.getByTestId('ai-meeting-questions')).toBeVisible();
+    await expect
+      .element(page.getByTestId('ai-meeting-decisions'))
+      .toBeVisible({ timeout: 10_000 });
+    await expect
+      .element(page.getByTestId('ai-meeting-actions'))
+      .toBeVisible({ timeout: 10_000 });
+    await expect
+      .element(page.getByTestId('ai-meeting-risks'))
+      .toBeVisible({ timeout: 10_000 });
+    await expect
+      .element(page.getByTestId('ai-meeting-questions'))
+      .toBeVisible({ timeout: 10_000 });
 
     // actions ⇒ 建任务
     await click('ai-meeting-create-tasks');
-    expect(mocks.createTask).toHaveBeenCalledTimes(1);
+    // ⭐ 建任务是**异步**的 ⇒ 等它真的建出来
+    await waitCalls(mocks.createTask, 1);
     const taskPayload = mocks.createTask.mock.calls[0][0];
     expect(taskPayload.project_id).toBe(7);
     expect(taskPayload.title).toBe('补一份压测报告');
     expect(taskPayload.reporter_id).toBe(9);
     expect(taskPayload.sort_order).toBe(0);
 
-    // risks ⇒ 建风险（分类是字典真实值 · 分数 = 概率 × 影响）
+    // risks ⇒ 建风险（分类是字典真实值 · ⛔ 不传 score）
     await click('ai-meeting-create-risks');
-    expect(mocks.createRisk).toHaveBeenCalledTimes(1);
+    await waitCalls(mocks.createRisk, 1);
     const riskPayload = mocks.createRisk.mock.calls[0][0];
     expect(riskPayload.project_id).toBe(7);
     expect(riskPayload.title).toBe('灰度期间可能影响老用户');
     expect(riskPayload.category_code).toBe('compliance');
     expect(riskPayload.probability).toBe(2);
     expect(riskPayload.impact).toBe(4);
-    expect(riskPayload.score).toBe(8);
+    // ⛔ **不传 score**：PRD §6.5 / INV-08 ⇒ 它由后端按 概率 × 影响 算
+    expect('score' in riskPayload).toBe(false);
+    expect(riskPayload.score).toBeUndefined();
   });
 
   it('⭐ 模型不可用 ⇒ 明确提示且**零任务零风险被创建**', async () => {
@@ -178,7 +243,9 @@ describe('AI 会议纪要总结弹窗（issue #523）', () => {
 
     await click('ai-meeting-generate');
 
-    await expect.element(page.getByTestId('ai-meeting-error')).toBeVisible();
+    await expect
+      .element(page.getByTestId('ai-meeting-error'))
+      .toBeVisible({ timeout: 10_000 });
     expect(mocks.createTask).not.toHaveBeenCalled();
     expect(mocks.createRisk).not.toHaveBeenCalled();
   });
@@ -202,7 +269,9 @@ describe('AI 会议纪要总结弹窗（issue #523）', () => {
 
     await click('ai-meeting-generate');
 
-    await expect.element(page.getByTestId('ai-meeting-error')).toBeVisible();
+    await expect
+      .element(page.getByTestId('ai-meeting-error'))
+      .toBeVisible({ timeout: 10_000 });
     expect(mocks.createTask).not.toHaveBeenCalled();
     expect(mocks.createRisk).not.toHaveBeenCalled();
   });
