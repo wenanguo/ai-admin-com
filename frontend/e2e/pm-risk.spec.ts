@@ -7,6 +7,7 @@ import {
 import {
   gotoModulePage,
   mainContent,
+  mockPmProgressLists,
   modalFormItem,
   pickInModal,
   pickToday,
@@ -1282,6 +1283,10 @@ async function setupRiskDetailPage(page: Page): Promise<string[]> {
   );
 
   await seedAuthState(page);
+
+  // ⚠️ issue #543：「进度」内容并进了「概览」页签 ⇒ 进详情页就会拉任务/里程碑列表
+  // ⇒ ⇒ 不打桩 ⇒ 401 ⇒ 全局跳登录页 ⇒ 断言全落空。
+  await mockPmProgressLists(page);
 
   return listRequests;
 }

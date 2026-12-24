@@ -198,8 +198,8 @@ test.describe('通知中心（issue #435）', () => {
   });
 });
 
-test.describe('「我的统计」（issue #435）', () => {
-  test('项目详情页顶部渲染出后端给的三个数', async ({ page }) => {
+test.describe('「我的统计」（issue #435 · issue #543 并进概览）', () => {
+  test('「概览」页签里渲染出后端给的三个数', async ({ page }) => {
     await setupShell(page);
     await setupNotifyFeed(page);
 
@@ -268,5 +268,18 @@ test.describe('「我的统计」（issue #435）', () => {
     // ⚠️ `ai_used` 后端恒为 0 ⇒ 前端照常显示这张卡，值就是 0
     await expect(aiUsed).toContainText('0');
     await expect(aiUsed).toContainText('AI 使用次数');
+    // ⚠️ issue #543：搬进「概览」⇒ **说明也跟着搬**（不许把口径说明丢了）
+    await expect(aiUsed).toContainText('后端暂未统计，恒为 0');
+
+    // ⚠️ issue #543：「我的统计」在**概览页签里**（页签之上不再有那三个框）
+    //    ⇒ 它在 tab 的内容面板里，且带「我的统计」小标题与说明。
+    const overview = page.locator('.ant-tabs-content-active');
+    await expect(overview.getByTestId('my-stats')).toBeVisible();
+    await expect(
+      overview.getByTestId('pm-overview-my-stats-title'),
+    ).toHaveText('我的统计');
+    await expect(
+      overview.getByTestId('pm-overview-my-stats-note'),
+    ).toContainText('不是本项目的');
   });
 });

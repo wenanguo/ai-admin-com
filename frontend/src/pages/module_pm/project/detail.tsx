@@ -29,8 +29,23 @@ import { TaskWorkspace } from '@/components/pm/task/TaskWorkspace';
 import { getProjectDetail, type ProjectOut } from '@/services/api/pm/project';
 import { MembersTab } from './MembersTab';
 
-/** 概览 tab:详情接口的字段原样呈现(字典字段用 DictTag 转成中文标签) */
-function OverviewTab({ project }: { project: ProjectOut }) {
+/**
+ * **概览 tab**（issue #543）—— 自上而下三块：
+ *
+ * ① **项目基本信息**（详情接口的字段原样呈现 · 字典字段用 DictTag 转成中文标签）；
+ * ② **我的统计**（issue #435 的三个框 ⇒ ⚠️ **是「我」的统计、不是本项目的统计**
+ *    ⇒ 必须有小标题说明，别让人误读）；
+ * ③ **进度**（issue #491 的四个指标 ⇒ ⚠️ **组件复用、不重写**
+ *    ⇒ 口径仍来自 `@/components/pm/progress/health`（唯一口径实现））。
+ */
+function OverviewTab({
+  project,
+  projectId,
+}: {
+  project: ProjectOut;
+  /** 当前项目 id（进度取数按它过滤 ⇒ 单项目口径） */
+  projectId: number;
+}) {
   const items: DescriptionsProps['items'] = [
     { key: 'code', label: '项目编码', children: project.code ?? '-' },
     { key: 'name', label: '项目名称', children: project.name ?? '-' },
@@ -95,7 +110,57 @@ function OverviewTab({ project }: { project: ProjectOut }) {
     },
   ];
 
-  return <Descriptions column={{ xs: 1, md: 2, xl: 3 }} items={items} />;
+  return (
+    <div data-testid="pm-overview-tab">
+      {/* ① 项目基本信息 */}
+      <Descriptions column={{ xs: 1, md: 2, xl: 3 }} items={items} />
+
+      {/*
+        ② **我的统计**（issue #435 ⇒ issue #543 从「页签之上」搬进「概览」）。
+
+        ⚠️ **它是「我」的统计、不是「这个项目」的统计**（数据源是 `meStats`
+          ⇒ 我名下的任务）⇒ ⇒ 所以这里**必须有小标题与一句说明**
+          ⇒ ⇒ 别让人把它误读成项目维度的数据。
+
+        ⚠️ `ai_used` 后端恒为 0 ⇒ 照常显示这张卡（说明在 MyStatsCards 里）。
+      */}
+      <section
+        data-testid="pm-overview-my-stats"
+        style={{ marginTop: 16 }}
+      >
+        <div
+          data-testid="pm-overview-my-stats-title"
+          style={{ fontSize: 14, fontWeight: 600 }}
+        >
+          我的统计
+        </div>
+        <div
+          data-testid="pm-overview-my-stats-note"
+          style={{ fontSize: 12, color: 'rgba(0, 0, 0, 0.45)' }}
+        >
+          这是我个人的统计（我名下的任务），不是本项目的统计。
+        </div>
+        <MyStatsCards />
+      </section>
+
+      {/*
+        ③ **进度**（issue #491 ⇒ issue #543 从「进度」页签搬进「概览」）。
+
+        ⚠️ **组件复用、不重写** ⇒ 四个指标的口径与文案一字未改
+          ⇒ ⇒ 口径仍全部来自 `@/components/pm/progress/health`
+          ⇒ ⇒ 仓里**不许出现第二份算法**（守卫 `progress-health-single-source.static.cjs` 盯着）。
+      */}
+      <section data-testid="pm-overview-progress" style={{ marginTop: 16 }}>
+        <div
+          data-testid="pm-overview-progress-title"
+          style={{ fontSize: 14, fontWeight: 600 }}
+        >
+          进度
+        </div>
+        <ProgressTab projectId={projectId} embedded />
+      </section>
+    </div>
+  );
 }
 
 /** 日期区间的展示:两个日期中缀一个 ~,空值用占位符 */
@@ -106,7 +171,8 @@ function dateRange(start?: string | null, end?: string | null): string {
 /**
  * 项目详情页 —— 路由 /pm/project/:id(菜单里没有这一项,从列表页进)。
  *
- * 八个 tab:概览/里程碑/任务/风险/评论/会议记录/成员/进度。
+ * 七个 tab:概览/里程碑/任务/风险/评论/会议记录/成员。
+ * ⚠️ issue #543：「进度」页签**已删** ⇒ 它的内容并进「概览」（页签 8 → 7）。
  * antd Tabs 默认懒挂载:面板首次激活才渲染 ⇒ 各 tab 的数据在首次
  * 打开时才拉,进页面只发 detail 一个业务请求;切走的面板保持挂载,
  * 切回不重拉
@@ -177,14 +243,6 @@ const ProjectDetail: React.FC = () => {
 
   return (
     <>
-      {/*
-        「我的统计」数据卡区（issue #435）。
-
-        ⚠️ **位置由开发侧选**（主人可另拍板）⇒ 现在放**项目详情页顶部**
-          （PM 的建议之一）⇒ 组件是独立的 ⇒ 挪位置 = 换个 import。
-        ⚠️ `ai_used` 后端恒为 0 ⇒ 照常显示这张卡（见 MyStatsCards）。
-      */}
-      <MyStatsCards />
       <Card
         title={
         <Space size="middle" wrap>
@@ -268,12 +326,19 @@ const ProjectDetail: React.FC = () => {
         styles={{ header: { marginBottom: 0 } }}
         items={[
           {
+            /*
+              **「概览」页签**（issue #543）——
+
+              ⚠️ **「进度」页签已删**（页签 8 → 7）⇒ 它的内容并进这里
+                ⇒ ⇒ 概览自上而下 = 项目基本信息 · **我的统计** · **进度**。
+              ⛔ **其余六个页签的内容与顺序一字不动**。
+            */
             key: 'overview',
             label: '概览',
             children: loading ? (
               <Spin />
             ) : project ? (
-              <OverviewTab project={project} />
+              <OverviewTab project={project} projectId={projectId} />
             ) : (
               <Empty description="项目不存在或已被删除" />
             ),
@@ -343,23 +408,6 @@ const ProjectDetail: React.FC = () => {
             key: 'members',
             label: '成员',
             children: <MembersTab projectId={projectId} />,
-          },
-          {
-            /*
-              **「进度」页签**（issue #491）——
-
-              ⭐ 四个指标（任务完成率 · 估时完成率 · 里程碑达成率 · 项目健康度）
-                ⇒ **口径全部来自 `@/components/pm/progress/health`**（与 #490 的
-                PM 工作台**同一套** ⇒ 同一个项目两个页面算出同一个数）。
-
-              ⚠️ **放在最后**（前几个页签的 key 与顺序一字不动 ⇒ #493 把「评论」
-                页签插在「风险」之后 ⇒ 最终顺序 = 概览/里程碑/任务/风险/评论/
-                会议记录/成员/进度）。
-              ⛔ **只读**：不发任何写请求；⛔ **不做真燃尽图**（缺后端快照表）。
-            */
-            key: 'progress',
-            label: '进度',
-            children: <ProgressTab projectId={projectId} embedded />,
           },
         ]}
       />

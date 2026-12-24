@@ -253,8 +253,8 @@ console.log('③ 「进度」页签与装配都 import 共享口径（不自己�
   }
 }
 
-// ───────────────────── ④ 详情页的「进度」页签 ─────────────────────
-console.log('④ 项目详情页：「进度」页签加在最后');
+// ───────────────────── ④ 详情页的「进度」内容（issue #543：并进「概览」） ─────────────────────
+console.log('④ 项目详情页：「进度」内容在「概览」页签里（不再有独立的「进度」页签）');
 {
   const detailPath = 'frontend/src/pages/module_pm/project/detail.tsx';
   const detail = read(detailPath);
@@ -264,17 +264,29 @@ console.log('④ 项目详情页：「进度」页签加在最后');
     'detail.tsx 没有引 ProgressTab',
   );
   check(
-    "detail.tsx：有「进度」页签",
-    detail.includes("label: '进度'"),
-    'detail.tsx 里没有「进度」页签',
+    'detail.tsx：渲染了 <ProgressTab',
+    detail.includes('<ProgressTab'),
+    'detail.tsx 里没有渲染 <ProgressTab',
   );
-  const progressIndex = detail.indexOf("key: 'progress'");
-  const membersIndex = detail.indexOf("key: 'members'");
-  const meetingsIndex = detail.indexOf("key: 'meetings'");
   check(
-    'detail.tsx：「进度」页签在最后（members 之后）',
-    progressIndex > membersIndex && progressIndex > meetingsIndex,
-    '「进度」页签不在最后',
+    '⛔ detail.tsx：不再有独立的「进度」页签（issue #543 ⇒ 页签 8 → 7）',
+    !detail.includes("key: 'progress'") && !detail.includes("label: '进度'"),
+    'detail.tsx 里还有独立的「进度」页签 ⇒ 页签还是 8 个',
+  );
+  const overviewIndex = detail.indexOf("key: 'overview'");
+  const overviewTabIndex = detail.indexOf('<OverviewTab');
+  const overviewFnIndex = detail.indexOf('function OverviewTab');
+  const progressIndex = detail.indexOf('<ProgressTab');
+  const detailFnIndex = detail.indexOf('const ProjectDetail');
+  check(
+    'detail.tsx：概览页签的内容是 <OverviewTab>',
+    overviewTabIndex > overviewIndex,
+    '概览页签没有渲染 <OverviewTab>',
+  );
+  check(
+    'detail.tsx：<ProgressTab 在 OverviewTab 里（口径与文案一字未改 ⇒ 组件复用）',
+    progressIndex > overviewFnIndex && progressIndex < detailFnIndex,
+    '<ProgressTab 不在 OverviewTab 里',
   );
   check(
     'detail.tsx：既有页签的 key 与顺序一字不动',
@@ -282,7 +294,8 @@ console.log('④ 项目详情页：「进度」页签加在最后');
       detail.includes("key: 'milestones'") &&
       detail.includes("key: 'tasks'") &&
       detail.includes("key: 'risks'") &&
-      detail.includes("key: 'meetings'"),
+      detail.includes("key: 'meetings'") &&
+      detail.includes("key: 'members'"),
     '既有页签的 key 被动过了',
   );
 }
