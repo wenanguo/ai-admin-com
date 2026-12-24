@@ -1,4 +1,4 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { useAccess, useParams } from '@umijs/max';
 import {
   Button,
   Card,
@@ -259,19 +259,11 @@ const ProjectDetail: React.FC = () => {
           <span>{project?.name ?? (loading ? '加载中…' : '项目详情')}</span>
           {project?.code ? <span>编码 {project.code}</span> : null}
           {/*
-            **回工作台的链接**（issue #490 ⇒ issue #539 改指 home 页）——
-
-            ⚠️ **PM 工作台已经并进 home 页**（issue #539 ⇒ 路由 `/dashboard/analysis`）
-              ⇒ ⇒ `/pm/dashboard` 这条路由**已删**（不两张工作台）
-              ⇒ ⇒ 这里的回链改指 home 页。
-            ⚠️ 用 `Link`（不是 `history.push`）⇒ 刷新 / 新标签页打开都对。
+            ⚠️ 这里**曾经**有一个「← 工作台」回链（issue #490 ⇒ #539 改指 home 页）——
+              **issue #560 把它删了**（人 2026-12-24 的需求「把项目详情页里面的 工作台的链接删除」）
+              ⇒ ⇒ 标题栏只留「项目名 + 编码」，不再有回链。
+              ⇒ ⇒ 「工作台」入口仍在 **ProjectListView 的工具栏**里（那一处不动）。
           */}
-          <Link
-            data-testid="pm-project-back-to-dashboard"
-            to="/dashboard/analysis"
-          >
-            ← 工作台
-          </Link>
         </Space>
       }
       /*

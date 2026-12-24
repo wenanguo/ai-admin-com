@@ -246,11 +246,13 @@ console.log('⑥ 入口：项目列表页工具栏 + 项目详情页回链（都
   );
 
   const detail = read(FILES.projectDetail);
+  // ⚠️ issue #560：详情页标题栏的「← 工作台」回链**已删**（人 2026-12-24 的需求）
+  //    ⇒ 这里**钉住「不再有」**（不许简单删掉这条断言 ⇒ 防止以后又被加回来）
   check(
-    '项目详情页：有回工作台的链接',
-    detail.includes('pm-project-back-to-dashboard') &&
-      detail.includes('to="/dashboard/analysis"'),
-    '详情页没有回工作台的链接',
+    '项目详情页：**不再有**回工作台的链接（issue #560）',
+    !detail.includes('pm-project-back-to-dashboard') &&
+      !detail.includes('to="/dashboard/analysis"'),
+    '详情页又出现了回工作台的链接',
   );
 }
 
