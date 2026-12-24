@@ -1,24 +1,8 @@
-import { useAccess, useModel } from '@umijs/max';
-import { Button, Drawer, Empty, Input, Select, Spin } from 'antd';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type {
-  CommentCreateParams,
-  CommentOut,
-} from '@/services/api/pm/comment';
-import {
-  createComment,
-  deleteComments,
-  listComments,
-  updateComment,
-} from '@/services/api/pm/comment';
-import {
-  extractMentionedUserIds,
-  extractMentionedUserNames,
-  toMentionsPayload,
-} from '@/services/api/pm/mentionShape';
-import { loadAssigneeOptions } from '../columns/assigneeOptions';
-import { CommentCard } from './CommentCard';
-import { buildCommentTree } from './commentThread';
+import { Drawer } from 'antd';
+import { CommentEditor } from './CommentEditor';
+import { CommentList } from './CommentList';
+import { PM_COMMENT_PERMS } from './commentPerms';
+import { useCommentPanel } from './useCommentPanel';
 import './CommentsPanel.css';
 
 /**
@@ -82,15 +66,18 @@ import './CommentsPanel.css';
  *
  * `ai_summary` / `ai_action_items` 是 PRD §6.6 的 AI 能力（留 v3.3）
  * ⇒ ⇒ 这里**一个都不渲染**（也不留占位）。
+ *
+ * ## 这个文件为什么这么短（issue #564）
+ *
+ * - **权限码** ⇒ `./commentPerms`（`useCommentPanel` 也要用 ⇒ 不做循环依赖）；
+ * - **逻辑**（状态 + 取数 + 增删改 + 回复）⇒ `./useCommentPanel`；
+ * - **列表** ⇒ `./CommentList` · **卡片** ⇒ `./CommentCard` · **输入区** ⇒ `./CommentEditor`。
+ *
+ * ⇒ ⇒ 每个文件都短 ⇒ ⇒ react-doctor 的 `no-giant-component` 不报警。
  */
 
 /** 权限码（后端 `module_pm_comment` 的按钮权限，与 controller 里的逐字一致） */
-export const PM_COMMENT_PERMS = {
-  query: 'module_pm_comment:pm_comment:query',
-  create: 'module_pm_comment:pm_comment:create',
-  update: 'module_pm_comment:pm_comment:update',
-  delete: 'module_pm_comment:pm_comment:delete',
-} as const;
+export { PM_COMMENT_PERMS };
 
 /**
  * **允许的目标类型**（后端字典 `module_pm_comment_target_type` 的五类）。
@@ -160,11 +147,6 @@ export interface CommentsPanelProps {
    * - 传 `'task'` ⇒ `task-comments-panel` / `task-comment-item` …
    */
   testIdPrefix?: string;
-}
-/** 被 @ 的用户（id + 名字） */
-interface MentionedUser {
-  id: number;
-  name: string;
 }
 
 /**
@@ -254,352 +236,42 @@ function CommentsPanelBody({
   /** 测试 id 前缀（带连字符；不传 ⇒ 空串） */
   const tp = testIdPrefix ? `${testIdPrefix}-` : '';
 
-  const access = useAccess();
-  const { initialState } = useModel('@@initialState');
-  const currentUserId = initialState?.currentUser?.id;
-
-  const canQuery = access.hasPermission(PM_COMMENT_PERMS.query);
-  const canCreate = access.hasPermission(PM_COMMENT_PERMS.create);
-  const canUpdate = access.hasPermission(PM_COMMENT_PERMS.update);
-  const canDelete = access.hasPermission(PM_COMMENT_PERMS.delete);
-
-  /** 评论列表（**一次全取** ⇒ 前端自己组树） */
-  const [comments, setComments] = useState<CommentOut[]>([]);
-  /** 取数中 */
-  const [loading, setLoading] = useState(false);
-  /** 输入框的内容 */
-  const [content, setContent] = useState('');
-  /** 被 @ 的用户（id + 名字） */
-  const [mentioned, setMentioned] = useState<MentionedUser[]>([]);
-  /** @ 选择器的候选（远程搜索的结果） */
-  const [userOptions, setUserOptions] = useState<
-    { label: string; value: number }[]
-  >([]);
-  /** 正在编辑的那条评论（null = 不是编辑态） */
-  const [editingComment, setEditingComment] = useState<CommentOut | null>(null);
-  /** 正在回复的那条评论的 id（null = 没展开回复框） */
-  const [replyingToId, setReplyingToId] = useState<number | null>(null);
-  /** 回复框里的内容 */
-  const [replyContent, setReplyContent] = useState('');
-  /** 写操作进行中 */
-  const [submitting, setSubmitting] = useState(false);
-
-  /**
-   * **组好的评论树**（issue #564：先排序 ⇒ 再组树 ⇒ 孤儿当根）。
-   */
-  const tree = useMemo(() => buildCommentTree(comments), [comments]);
-
-  /**
-   * 拉评论列表。
-   *
-   * ⚠️ **一次全取**（`page_size: 100` = 后端上限）⇒ 面板里不分页。
-   */
-  const loadComments = useCallback(async () => {
-    if (targetId == null) return;
-    setLoading(true);
-    try {
-      const res = await listComments({
-        target_type_code: targetTypeCode,
-        target_id: targetId,
-        page_no: 1,
-        page_size: 100,
-      });
-      setComments(res?.data?.items ?? []);
-    } catch {
-      // 失败提示由请求层统一弹（见 src/requestErrorConfig.ts）⇒ 这里只兜住状态
-      setComments([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [targetId, targetTypeCode]);
-
-  /** 打开面板时取数（换了目标也要重取） */
-  useEffect(() => {
-    if (!active) return;
-    if (targetId == null) return;
-    if (!canQuery) return;
-    void loadComments();
-  }, [active, canQuery, loadComments, targetId]);
-
-  /**
-   * @ 选择器的远程搜索。
-   *
-   * ⚠️ **复用** `loadAssigneeOptions`（`components/pm/columns/assigneeOptions.ts`）
-   *    —— 它就是「项目编辑弹窗里『负责人』」那套 `listUsers` 远程搜索
-   *    ⇒ ⇒ **不另写一个用户搜索**（PM 的要求：别写两遍）。
-   */
-  const handleMentionSearch = useCallback(async (keyword: string) => {
-    try {
-      setUserOptions(await loadAssigneeOptions({ keyWords: keyword }));
-    } catch {
-      setUserOptions([]);
-    }
-  }, []);
-
-  /** 选中 / 取消选中 @ 的人 */
-  const handleMentionChange = useCallback(
-    (ids: number[]) => {
-      setMentioned((previous) => {
-        const byId = new Map(previous.map((item) => [item.id, item]));
-        // ⛔ 别在循环里 `find`（react-doctor 的 `js-index-maps`）⇒ 先建索引
-        const nameById = new Map(userOptions.map((item) => [item.value, item.label]));
-        for (const id of ids) {
-          if (!byId.has(id)) {
-            byId.set(id, { id, name: nameById.get(id) ?? String(id) });
-          }
-        }
-        return ids.map((id) => byId.get(id) ?? { id, name: String(id) });
-      });
-    },
-    [userOptions],
-  );
-
-  /** 清空输入区（发完 / 改完 / 取消编辑） */
-  const resetEditor = useCallback(() => {
-    setContent('');
-    setMentioned([]);
-    setEditingComment(null);
-  }, []);
-
-  /** 发一条新评论（**根评论** ⇒ `parent_id` = null） */
-  const handleSend = useCallback(async () => {
-    if (targetId == null) return;
-    const trimmed = content.trim();
-    if (!trimmed) return;
-    const payload: CommentCreateParams = {
-      target_type_code: targetTypeCode,
-      target_id: targetId,
-      content: trimmed,
-      // ⚠️ **对象**（`{"user_ids": [...]}`）—— 见 ./mentionShape
-      mentions: toMentionsPayload(
-        mentioned.map((item) => item.id),
-        Object.fromEntries(
-          mentioned.map((item) => [item.id, item.name] as const),
-        ),
-      ),
-      // ⭐ 根评论 ⇒ 没有父评论
-      parent_id: null,
-    };
-    setSubmitting(true);
-    try {
-      await createComment(payload);
-      resetEditor();
-      await loadComments();
-    } catch {
-      // 失败提示由请求层统一弹 ⇒ 这里保留输入内容，别把人写的东西弄丢
-    } finally {
-      setSubmitting(false);
-    }
-  }, [content, loadComments, mentioned, resetEditor, targetId, targetTypeCode]);
-
-  /** 进入编辑态（把评论内容与 @ 的人搬进输入区） */
-  const handleStartEdit = useCallback((comment: CommentOut) => {
-    setEditingComment(comment);
-    setContent(comment.content ?? '');
-    const ids = extractMentionedUserIds(comment.mentions);
-    const names = extractMentionedUserNames(comment.mentions);
-    setMentioned(
-      ids.map((id, index) => ({ id, name: names[index] ?? String(id) })),
-    );
-  }, []);
-
-  /** 取消编辑 */
-  const handleCancelEdit = useCallback(() => {
-    resetEditor();
-  }, [resetEditor]);
-
-  /** 保存编辑 */
-  const handleSaveEdit = useCallback(async () => {
-    if (targetId == null || editingComment?.id == null) return;
-    const trimmed = content.trim();
-    if (!trimmed) return;
-    setSubmitting(true);
-    try {
-      await updateComment(editingComment.id, {
-        target_type_code: targetTypeCode,
-        target_id: targetId,
-        content: trimmed,
-        mentions: toMentionsPayload(
-          mentioned.map((item) => item.id),
-          Object.fromEntries(
-            mentioned.map((item) => [item.id, item.name] as const),
-          ),
-        ),
-        // ⚠️ 改的是**回复**时 ⇒ `parent_id` 保持原样（别把回复降级成根评论）
-        parent_id: editingComment.parent_id ?? null,
-      });
-      resetEditor();
-      await loadComments();
-    } catch {
-      // 同上：失败提示由请求层弹
-    } finally {
-      setSubmitting(false);
-    }
-  }, [
-    content,
-    editingComment,
-    loadComments,
-    mentioned,
-    resetEditor,
-    targetId,
+  /** 面板的全部逻辑（状态 + 取数 + 增删改 + 回复） */
+  const panel = useCommentPanel({
+    active,
     targetTypeCode,
-  ]);
-
-  /** 删一条评论（只删自己的） */
-  const handleDelete = useCallback(
-    async (comment: CommentOut) => {
-      if (comment.id == null) return;
-      try {
-        await deleteComments([comment.id]);
-        if (editingComment?.id === comment.id) resetEditor();
-        if (replyingToId === comment.id) {
-          setReplyingToId(null);
-          setReplyContent('');
-        }
-        await loadComments();
-      } catch {
-        // 失败提示由请求层统一弹
-      }
-    },
-    [editingComment, loadComments, replyingToId, resetEditor],
-  );
-
-  /** 点「回复」⇒ 就地展开回复框 */
-  const handleStartReply = useCallback((comment: CommentOut) => {
-    if (comment.id == null) return;
-    setReplyingToId(comment.id);
-    setReplyContent('');
-  }, []);
-
-  /** 取消回复 */
-  const handleCancelReply = useCallback(() => {
-    setReplyingToId(null);
-    setReplyContent('');
-  }, []);
-
-  /** 回复框内容变了 */
-  const handleReplyContentChange = useCallback((value: string) => {
-    setReplyContent(value);
-  }, []);
-
-  /** 发送回复（⭐ `parent_id` = 被回复的那条评论的 id） */
-  const handleSendReply = useCallback(async () => {
-    if (targetId == null || replyingToId == null) return;
-    const trimmed = replyContent.trim();
-    if (!trimmed) return;
-    const payload: CommentCreateParams = {
-      target_type_code: targetTypeCode,
-      target_id: targetId,
-      content: trimmed,
-      mentions: toMentionsPayload([]),
-      // ⭐ **父评论 id** ⇒ 后端把它挂成子回复
-      parent_id: replyingToId,
-    };
-    setSubmitting(true);
-    try {
-      await createComment(payload);
-      setReplyingToId(null);
-      setReplyContent('');
-      await loadComments();
-    } catch {
-      // 失败提示由请求层统一弹 ⇒ 保留回复内容
-    } finally {
-      setSubmitting(false);
-    }
-  }, [loadComments, replyContent, replyingToId, targetId, targetTypeCode]);
-
-  /** @ 选择器的值（被 @ 的用户 id） */
-  const mentionValues = useMemo(
-    () => mentioned.map((item) => item.id),
-    [mentioned],
-  );
+    targetId,
+    testIdPrefix,
+  });
 
   return (
     <>
       {/* 列表（**卡片式** ⇒ 一条评论一张卡片 ⇒ 子回复缩进） */}
-      <div data-testid={`${tp}comments-list`}>
-        {loading && comments.length === 0 ? (
-          <div style={{ padding: 24, textAlign: 'center' }}>
-            <Spin />
-          </div>
-        ) : tree.length === 0 ? (
-          <div style={{ padding: 24 }}>
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有评论" />
-          </div>
-        ) : (
-          tree.map((node) => (
-            <CommentCard
-              key={node.comment.id ?? node.comment.created_time ?? ''}
-              node={node}
-              tp={tp}
-              currentUserId={currentUserId}
-              canCreate={canCreate}
-              canUpdate={canUpdate}
-              canDelete={canDelete}
-              editingId={editingComment?.id ?? null}
-              replyingToId={replyingToId}
-              replyContent={replyContent}
-              submitting={submitting}
-              onStartReply={handleStartReply}
-              onCancelReply={handleCancelReply}
-              onReplyContentChange={handleReplyContentChange}
-              onSendReply={handleSendReply}
-              onStartEdit={handleStartEdit}
-              onDelete={handleDelete}
-            />
-          ))
-        )}
-      </div>
+      <CommentList
+        tree={panel.tree}
+        loading={panel.loading}
+        total={panel.total}
+        tp={tp}
+        currentUserId={panel.currentUserId}
+        actions={panel.cardActions}
+      />
 
       {/* 输入区：没有 create 权限 ⇒ 整个不渲染（只读列表） */}
-      {canCreate ? (
-        <div data-testid={`${tp}comment-editor`} style={{ marginTop: 16 }}>
-          <Input.TextArea
-            value={content}
-            onChange={(event) => setContent(event.target.value)}
-            rows={3}
-            placeholder="说点什么…（支持 Markdown）"
-            aria-label="评论内容"
-          />
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <div data-testid={`${tp}comment-mention-select`} style={{ flex: 1 }}>
-              <Select
-                mode="multiple"
-                showSearch
-                filterOption={false}
-                allowClear
-                value={mentionValues}
-                onChange={handleMentionChange}
-                onSearch={handleMentionSearch}
-                options={userOptions}
-                placeholder="@ 某人（按姓名搜索）"
-                style={{ width: '100%' }}
-              />
-            </div>
-            {editingComment != null ? (
-              <>
-                <Button onClick={handleCancelEdit}>取消</Button>
-                <Button
-                  type="primary"
-                  data-testid={`${tp}comment-save`}
-                  loading={submitting}
-                  onClick={handleSaveEdit}
-                >
-                  保存
-                </Button>
-              </>
-            ) : (
-              <Button
-                type="primary"
-                data-testid={`${tp}comment-send`}
-                loading={submitting}
-                onClick={handleSend}
-              >
-                发送
-              </Button>
-            )}
-          </div>
-        </div>
+      {panel.canCreate ? (
+        <CommentEditor
+          tp={tp}
+          content={panel.content}
+          onContentChange={panel.setContent}
+          mentionValues={panel.mentionValues}
+          userOptions={panel.userOptions}
+          onMentionChange={panel.handleMentionChange}
+          onMentionSearch={panel.handleMentionSearch}
+          editing={panel.editing}
+          submitting={panel.submitting}
+          onCancelEdit={panel.handleCancelEdit}
+          onSave={panel.handleSaveEdit}
+          onSend={panel.handleSend}
+        />
       ) : null}
     </>
   );

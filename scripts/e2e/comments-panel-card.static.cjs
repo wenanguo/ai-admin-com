@@ -37,6 +37,7 @@ const FILES = {
   panel: 'frontend/src/components/pm/comment/CommentsPanel.tsx',
   card: 'frontend/src/components/pm/comment/CommentCard.tsx',
   thread: 'frontend/src/components/pm/comment/commentThread.ts',
+  hook: 'frontend/src/components/pm/comment/useCommentPanel.ts',
   css: 'frontend/src/components/pm/comment/CommentsPanel.css',
   service: 'frontend/src/services/api/pm/comment.ts',
 };
@@ -68,6 +69,7 @@ function readDir() {
 const panel = read(FILES.panel);
 const card = read(FILES.card);
 const thread = read(FILES.thread);
+const hook = read(FILES.hook);
 const css = read(FILES.css);
 const service = read(FILES.service);
 const dir = readDir();
@@ -170,13 +172,13 @@ check(
 
 check(
   '发**回复**时 `createComment` 的载荷带上了父评论 id',
-  /parent_id:\s*replyingToId/.test(panel),
+  /parent_id:\s*(replyingToId|sentFor)/.test(panel + hook),
   '面板里发回复没传 parent_id ⇒ 后端会把它当根评论',
 );
 
 check(
   '发**根评论**时 `parent_id` 显式为 null',
-  /parent_id:\s*null/.test(panel),
+  /parent_id:\s*null/.test(panel + hook),
   '根评论的 parent_id 没显式置 null ⇒ 可能被当成回复',
 );
 
