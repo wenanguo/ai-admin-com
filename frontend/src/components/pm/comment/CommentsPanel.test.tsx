@@ -87,6 +87,28 @@ const OTHER_COMMENT: CommentOut = {
   created_time: '2026-12-20T09:00:00',
 };
 
+/** ⭐ 一条**回复**（issue #564：挂在 `OWN_COMMENT` 下面） */
+const REPLY_COMMENT: CommentOut = {
+  id: 103,
+  target_type_code: 'task',
+  target_id: 12,
+  parent_id: 101,
+  content: '收到，我来跟进',
+  mentions: null,
+  created_id: 1,
+  created_by: { id: 1, name: '管理员' },
+  created_time: '2026-12-20T10:00:00',
+};
+
+/** ⭐ 一条**别人的回复**（只读 ⇒ 没有编辑 / 删除） */
+const OTHER_REPLY_COMMENT: CommentOut = {
+  ...REPLY_COMMENT,
+  id: 104,
+  created_id: 7,
+  created_by: { id: 7, name: '张三' },
+  created_time: '2026-12-20T11:00:00',
+};
+
 /** 面板里的那块内容（portal 渲染 ⇒ 从 document 里找） */
 function panel(): HTMLElement {
   const node = document.querySelector<HTMLElement>(
@@ -457,5 +479,267 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
       page_no: 1,
       page_size: 100,
     });
+  });
+});
+
+/**
+ * **issue #564：评论区改版（卡片式 + 嵌套回复）**。
+ *
+ * 钉死七件事：
+ * 1. **卡片式渲染**（每条评论是一张卡片容器）；
+ * 2. **头像**取姓名首字 · 同一个名字两次渲染**颜色一致**；
+ * 3. **@ 的人**是**蓝色行内**（⛔ **不是灰色 Tag**）；
+ * 4. 点「回复」⇒ 展开输入框 ⇒ 发送 ⇒ `createComment` 收到 **`parent_id`**；
+ * 5. 父评论下**缩进**显示回复；
+ * 6. ⭐ **删掉有子回复的父评论**（软删 ⇒ 子回复仍返回）⇒ ⇒ **不崩** + **孤儿回复仍显示**；
+ * 7. 「编辑 / 删除」**只在自己的评论上**出现（**回复也一样**）。
+ */
+describe('CommentsPanel 的卡片式 + 嵌套回复（issue #564）', () => {
+  it('① 卡片式渲染：每条评论是一张卡片容器（头像 / 姓名 / 时间 / 内容）', async () => {
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(2);
+    });
+
+    const cards = panel().querySelectorAll('[data-testid="comment-card"]');
+    expect(cards.length, '每条评论都该有一张卡片').toBe(2);
+    for (const card of Array.from(cards)) {
+      expect(card.querySelector('[data-testid="comment-avatar"]')).toBeTruthy();
+      expect(card.querySelector('[data-testid="comment-author"]')).toBeTruthy();
+      expect(card.querySelector('[data-testid="comment-time"]')).toBeTruthy();
+      expect(card.querySelector('[data-testid="comment-content"]')).toBeTruthy();
+    }
+  });
+
+  it('② 头像取姓名首字；同一个名字两次渲染颜色一致', async () => {
+    mocks.listComments.mockResolvedValue({
+      data: {
+        items: [
+          { ...OTHER_COMMENT, id: 201, created_by: { id: 7, name: '张三' } },
+          { ...OTHER_COMMENT, id: 202, created_by: { id: 8, name: '张三' } },
+        ],
+      },
+    });
+
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(2);
+    });
+
+    const avatars = Array.from(
+      panel().querySelectorAll<HTMLElement>('[data-testid="comment-avatar"]'),
+    );
+    expect(avatars.length).toBe(2);
+    // 首字
+    expect(avatars[0].textContent).toBe('张');
+    expect(avatars[1].textContent).toBe('张');
+    // 底色**稳定**（同一个名字 ⇒ 同一个颜色）
+    expect(avatars[0].style.background).not.toBe('');
+    expect(avatars[0].style.background).toBe(avatars[1].style.background);
+  });
+
+  it('③ @ 的人是蓝色行内（⛔ 不是灰色 Tag）', async () => {
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(2);
+    });
+
+    const mention = panel().querySelector<HTMLElement>(
+      '[data-testid="comment-mention"]',
+    );
+    expect(mention, '没有 @ 的人').toBeTruthy();
+    // ⛔ 不是 Tag（旧的灰色 Tag 口径）
+    expect(mention?.closest('.ant-tag')).toBeNull();
+    expect(panel().querySelectorAll('.ant-tag').length).toBe(0);
+    // 蓝色
+    expect(mention?.style.color).toBe('rgb(22, 119, 255)');
+  });
+
+  it('③ 内容里**有** @ 文字 ⇒ 就地染蓝（行内），不再在后面追加一份', async () => {
+    mocks.listComments.mockResolvedValue({
+      data: {
+        items: [
+          {
+            ...OWN_COMMENT,
+            content: '请 @管理员 看下这个',
+            mentions: { user_ids: [1], user_names: { '1': '管理员' } },
+          },
+        ],
+      },
+    });
+
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(1);
+    });
+
+    const content = panel().querySelector<HTMLElement>(
+      '[data-testid="comment-content"]',
+    );
+    const inline = content?.querySelector<HTMLElement>(
+      '[data-testid="comment-mention"]',
+    );
+    expect(inline, '内容里的 @ 没有就地染蓝').toBeTruthy();
+    expect(inline?.style.color).toBe('rgb(22, 119, 255)');
+    // 只染了一处（⛔ 没有重复追加）
+    expect(
+      panel().querySelectorAll('[data-testid="comment-mention"]').length,
+    ).toBe(1);
+  });
+
+  it('④ 点「回复」⇒ 展开输入框 ⇒ 发送 ⇒ createComment 收到 parent_id = 父评论 id', async () => {
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(2);
+    });
+
+    // 点第一条（自己的那条 · id=101）的「回复」
+    await userEvent.click(
+      panel().querySelector('[data-testid="comment-reply"]') as HTMLElement,
+    );
+
+    const editor = panel().querySelector<HTMLElement>(
+      '[data-testid="comment-reply-editor"]',
+    );
+    expect(editor, '回复输入框没展开').toBeTruthy();
+
+    const textarea = editor?.querySelector('textarea') as HTMLTextAreaElement;
+    await userEvent.fill(textarea, '这是一条回复');
+
+    await userEvent.click(
+      panel().querySelector('[data-testid="comment-reply-send"]') as HTMLElement,
+    );
+
+    await vi.waitFor(() => {
+      expect(mocks.createComment).toHaveBeenCalled();
+    });
+
+    const [payload] = mocks.createComment.mock.calls[0] as unknown as [
+      { parent_id: number | null; content: string; target_id: number },
+    ];
+    expect(payload.parent_id, '回复没带上父评论 id').toBe(101);
+    expect(payload.content).toBe('这是一条回复');
+    expect(payload.target_id).toBe(12);
+  });
+
+  it('⑤ 父评论下缩进显示回复（每层 24px）', async () => {
+    mocks.listComments.mockResolvedValue({
+      data: { items: [OWN_COMMENT, REPLY_COMMENT] },
+    });
+
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(2);
+    });
+
+    const reply = items()[1];
+    expect(reply.getAttribute('data-parent-id')).toBe('101');
+    expect(reply.getAttribute('data-depth')).toBe('1');
+
+    const container = panel().querySelector<HTMLElement>(
+      '[data-testid="comment-replies"]',
+    );
+    expect(container, '没有回复的容器').toBeTruthy();
+    expect(container?.style.marginLeft).toBe('24px');
+    // 回复**在**父评论的容器里
+    expect(container?.contains(reply)).toBe(true);
+  });
+
+  it('⭐ ⑥ 删掉有子回复的父评论（后端软删 ⇒ 子回复仍返回）⇒ 不崩 + 孤儿回复仍显示', async () => {
+    // 后端的软删：父评论**不再返回**，但**子回复照样返回**
+    let parentDeleted = false;
+    mocks.listComments.mockImplementation(async () => ({
+      data: {
+        items: parentDeleted
+          ? [REPLY_COMMENT]
+          : [OWN_COMMENT, REPLY_COMMENT],
+      },
+    }));
+    mocks.deleteComments.mockImplementation(async () => {
+      parentDeleted = true;
+      return { data: null };
+    });
+
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(2);
+    });
+
+    // 删父评论（自己的 ⇒ 有删除按钮）
+    await userEvent.click(
+      panel().querySelector('[data-testid="comment-delete"]') as HTMLElement,
+    );
+
+    // Popconfirm 的确认按钮（「删除」）
+    await vi.waitFor(() => {
+      const buttons = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '.ant-popconfirm-buttons button',
+        ),
+      );
+      expect(buttons.length).toBeGreaterThan(0);
+    });
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLElement>('.ant-popconfirm-buttons button'),
+    ).find((node) =>
+      // ⚠️ antd 会在两个汉字之间插空格（「删 除」）⇒ 先去掉空白再比
+      node.textContent?.replace(/\s/g, '').includes('删除'),
+    ) as HTMLElement;
+    await userEvent.click(confirm);
+
+    await vi.waitFor(() => {
+      expect(mocks.deleteComments).toHaveBeenCalledWith([101]);
+    });
+
+    // ⭐ 子回复**仍在**（不丢数据）⇒ 且被标成孤儿（父评论不在了）
+    await vi.waitFor(() => {
+      const list = items();
+      expect(list.length, '孤儿回复丢了').toBe(1);
+      expect(list[0].getAttribute('data-comment-id')).toBe('103');
+      expect(list[0].getAttribute('data-orphan')).toBe('true');
+      expect(list[0].textContent).toContain('收到，我来跟进');
+    });
+  });
+
+  it('⑦ 自己的回复也能编辑 / 删除；别人的回复只读', async () => {
+    mocks.listComments.mockResolvedValue({
+      data: { items: [OWN_COMMENT, REPLY_COMMENT, OTHER_REPLY_COMMENT] },
+    });
+
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(3);
+    });
+
+    const ownReply = items()[1];
+    expect(ownReply.getAttribute('data-comment-id')).toBe('103');
+    expect(ownReply.querySelector('[data-testid="comment-edit"]')).toBeTruthy();
+    expect(ownReply.querySelector('[data-testid="comment-delete"]')).toBeTruthy();
+
+    const otherReply = items()[2];
+    expect(otherReply.getAttribute('data-comment-id')).toBe('104');
+    expect(otherReply.querySelector('[data-testid="comment-edit"]')).toBeNull();
+    expect(otherReply.querySelector('[data-testid="comment-delete"]')).toBeNull();
+  });
+
+  it('⛔ 没有 create 权限 ⇒ 连「回复」按钮都没有', async () => {
+    mocks.grantedPerms = new Set(['module_pm_comment:pm_comment:query']);
+
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(2);
+    });
+
+    expect(panel().querySelector('[data-testid="comment-reply"]')).toBeNull();
+    expect(panel().querySelector('[data-testid="comment-reply-editor"]')).toBeNull();
   });
 });
