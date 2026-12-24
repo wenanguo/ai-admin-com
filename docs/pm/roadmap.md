@@ -1919,6 +1919,7 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | -- | ---- | ---- | ---- | ---- |
 | #539 | **把 PM 工作台并进 home 页**（`/dashboard/analysis`）：**总销售额 → 活跃项目数** · **访问量 → 任务完成率** · 支付笔数 → 里程碑达成率 · 运营活动效果 → 红灯项目数 · 下方 SalesCard → 健康度分布 + 逾期项目排名 · ProportionSales → 状态分布 · OfflineData → 删掉或替换 | 中 | 低 | 🟢 **ready** |
 | #550 | **顶部导航栏改矮**：ProLayout header 高度 **56px → 44px**（人 2026-12-23 反馈「顶部导航栏太高」⇒ 拍板「降到 44px」） | 小 | 低 | 🟢 **ready** |
+| #560 | **删除项目详情页标题栏的「← 工作台」回链**（人 2026-12-24 新需求 ⇒ 同步把 `pm-dashboard.static.cjs` 断言反转成「详情页不再有回链」） | 小 | 低 | 🟢 **ready** |
 
 #### ⭐ 本单的关键判断
 
@@ -2050,3 +2051,4 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2026-12-23 | **v3.4 开单**（工作台并入 home 页 · 人定「**位置不对** ⇒ 直接基于现有的 home 页修改」⇒ ⇒ #539：总销售额 → **活跃项目数** · 访问量 → **任务完成率** · 支付笔数 → 里程碑达成率 · 运营活动效果 → 红灯项目数 · 下方 SalesCard → 健康度分布 + 逾期项目排名 · ProportionSales → 状态分布 · OfflineData → 删掉 ⇒ ⇒ ⭐ **不重写**（#490 的 `dashboardData.ts` 与 `progress/health.ts` 全部复用）⇒ ⇒ ⭐ **并进来顺手解决「工作台没有侧边栏入口」那条已知边界**（home 页本来就是菜单默认页）⇒ ⇒ ⛔ 不编同比数字（PM 没有历史快照）⇒ ⇒ 失败显示「—」不是 0 ⇒ ⇒ PM 建议删掉 `/pm/dashboard` 路由） |
 | 2026-12-23 | **v3.2 · 测试可靠性 收工**（五条 flaky 全合 ⇒ #509 PR #514 `1789ef8` · #516 PR #534 `810b0831` · #517 PR #528 `44de7c89` · #518 PR #530 `ed069844` · #519 PR #533 `9197859f` ⇒ ⇒ **PM 独立验收**：五条根因**全是「等待条件写错」**（后四条触发条件是**测试环境时序 · 不出帧**）· 每条都有**确定性复现**（慢 mock / 掐 rAF ⇒ 修前必红、修后必绿 · 后四条已入库成回归用例）· 连跑 20–45 次全绿 · 新增行里 **0** 处 skip/retry/加长超时 · 断言 diff 逐条核过**未放松**（#534 还加了一条契约断言）· 5 个测试文件在最新 main 实跑 43 passed · **35 个 static 全过** · note 5 篇（v3 = 15 篇 · 全仓 126 篇 · 与 INDEX 表头一致）⇒ ⇒ **milestone #58 归档**（⚠️ #531 探测残留守卫仍在途 · 走自己的 PR）） |
 | 2026-12-23 | **v3.4 追加 #550**（顶部导航栏改矮：ProLayout header 高度 **56px → 44px** · 人 2026-12-23 反馈「界面顶部的导航栏太高了」⇒ 拍板「**降到 44px**」⇒ ⇒ PM 查实：`frontend/config/defaultSettings.ts` 的 `token` 为空 ⇒ 高度走 pro-components 默认 56px（`Header/index.js:97-98` 读 `token.layout?.header?.heightLayoutHeader` 缺省 56）⇒ ⇒ 只改一处 token · 不改侧边栏 200 / 默认收缩） |
+| 2026-12-24 | **v3.4 追加 #560**（删除项目详情页标题栏的「← 工作台」回链 ⇒ 人 2026-12-24 新需求 ⇒ 只删详情页那一处 ⇒ 项目列表页工具栏的「工作台」入口与 `/dashboard/analysis` 路由不动 ⇒ 守卫断言改成钉住「不再有回链」） |
