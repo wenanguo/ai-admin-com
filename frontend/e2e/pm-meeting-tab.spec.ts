@@ -4,6 +4,7 @@ import { PM_MEETING_PREFIX } from '../src/services/api/pm/paths';
 import {
   buildCurrentUserResponse,
   gotoModulePage,
+  mockPmProgressLists,
   modalFormItem,
   pickInModal,
   seedAuthState,
@@ -237,6 +238,10 @@ async function setupMeetingPage(
       }),
     }),
   );
+
+  // ⚠️ issue #543：「进度」内容并进了「概览」页签 ⇒ 进详情页就会拉任务/里程碑列表
+  // ⇒ ⇒ 不打桩 ⇒ 401 ⇒ 全局跳登录页 ⇒ 断言全落空。
+  await mockPmProgressLists(page);
 
   await seedAuthState(page);
 

@@ -319,15 +319,17 @@ describe('项目详情页 · 「会议记录」页签（issue #471）', () => {
 });
 
 /**
- * **「进度」页签**（issue #491）。
+ * **「进度」内容并进「概览」页签**（issue #543）。
  *
- * 钉死三件事：
- * 1. 详情页**最后**一个页签是「进度」（⭐ 加在最后 ⇒ 前几个页签不动）；
- * 2. **前 5 个页签的顺序与文案一字不动**（⭐ #493 会把第 5 个扩成「评论」
- *    ⇒ 本单只管「进度」在最后）；
- * 3. 它**只看当前项目**（`projectId` = 路由里的项目 id）且**嵌在页签里**。
+ * 钉死四件事：
+ * 1. **页签是 7 个**（⭐ 8 → 7 ⇒ 「进度」页签没了 ⇒ 顺序为
+ *    概览/里程碑/任务/风险/评论/会议记录/成员）；
+ * 2. **概览里依次有**：项目基本信息 · **我的统计** · **进度**；
+ * 3. **我的统计只在概览里出现一次**（⭐ 页签之上不再有那三个框）
+ *    ⇒ 且它**带着小标题与说明**（是「我」的统计、不是本项目的）；
+ * 4. 进度内容**只看当前项目**（`projectId` = 路由里的项目 id）且**嵌在页签里**。
  */
-describe('项目详情页 · 「进度」页签（issue #491）', () => {
+describe('项目详情页 · 「进度」并进「概览」页签（issue #543）', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.hasPermission.mockReturnValue(true);
@@ -336,7 +338,7 @@ describe('项目详情页 · 「进度」页签（issue #491）', () => {
     });
   });
 
-  it('「进度」是最后一个页签，前面的页签顺序与文案一字不动', async () => {
+  it('页签是 7 个：「进度」页签没了，其余页签顺序与文案一字不动', async () => {
     const { container } = await render(<ProjectDetail />);
 
     const labels = Array.from(
@@ -352,19 +354,72 @@ describe('项目详情页 · 「进度」页签（issue #491）', () => {
       '评论',
       '会议记录',
       '成员',
-      '进度',
     ]);
+    // ⛔ 「进度」不再是页签
+    expect(labels).not.toContain('进度');
   });
 
-  it('点开「进度」⇒ 只算当前项目的指标（并嵌在页签里，不套白卡）', async () => {
-    const { getByRole, getByTestId } = await render(<ProjectDetail />);
+  it('概览里依次是：项目基本信息 → 我的统计 → 进度', async () => {
+    const { getByTestId } = await render(<ProjectDetail />);
 
-    await userEvent.click(getByRole('tab', { name: '进度' }));
+    const overview = getByTestId('pm-overview-tab').element();
+    const descriptions = overview.querySelector('.ant-descriptions');
+    const myStats = getByTestId('pm-overview-my-stats').element();
+    const progress = getByTestId('pm-overview-progress').element();
+
+    expect(descriptions).toBeTruthy();
+    expect(myStats).toBeTruthy();
+    expect(progress).toBeTruthy();
+
+    // 顺序：基本信息 → 我的统计 → 进度
+    const order = Array.from(overview.children);
+    const descIndex = descriptions ? order.indexOf(descriptions) : -1;
+    expect(descIndex).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf(myStats)).toBeGreaterThan(descIndex);
+    expect(order.indexOf(progress)).toBeGreaterThan(order.indexOf(myStats));
+  });
+
+  it('我的统计**只在概览里出现一次**（页签之上不再有那三个框）', async () => {
+    const { container, getByTestId } = await render(<ProjectDetail />);
+
+    // 全页只有一处
+    expect(container.querySelectorAll('[data-testid="my-stats"]').length).toBe(1);
+
+    // ⭐ 而且它在**页签内容里**（不是页签之上的独立卡片区）
+    const myStats = getByTestId('my-stats').element();
+    expect(myStats.closest('.ant-tabs-content')).toBeTruthy();
+  });
+
+  it('「我的统计」有小标题与说明（是「我」的统计、不是本项目的）', async () => {
+    const { getByTestId } = await render(<ProjectDetail />);
+
+    const title = getByTestId('pm-overview-my-stats-title').element();
+    expect(title.textContent).toContain('我的统计');
+    const note = getByTestId('pm-overview-my-stats-note').element();
+    expect(note.textContent).toContain('我个人的统计');
+    expect(note.textContent).toContain('不是本项目的');
+  });
+
+  it('「AI 使用次数」那张卡仍在（值是后端返回的 0）且保留说明', async () => {
+    const { getByTestId } = await render(<ProjectDetail />);
+
+    const aiUsed = getByTestId('my-stats-ai_used').element();
+    // ⚠️ 取数是异步的 ⇒ 等它落到值上再断言
+    await vi.waitFor(() => {
+      expect(aiUsed.textContent).toContain('AI 使用次数');
+      // ⚠️ 后端恒为 0 ⇒ 照常显示这张卡（说明也保留）
+      expect(aiUsed.textContent).toContain('0');
+      expect(aiUsed.textContent).toContain('后端暂未统计，恒为 0');
+    });
+  });
+
+  it('进度内容在概览里，只算当前项目（并嵌在页签里，不套白卡）', async () => {
+    const { getByTestId } = await render(<ProjectDetail />);
 
     const view = getByTestId('progress-view');
     expect(
       view.element().getAttribute('data-project-id'),
-      '「进度」页签没有限定到当前项目',
+      '概览里的进度没有限定到当前项目',
     ).toBe('1');
     expect(view.element().getAttribute('data-embedded')).toBe('true');
   });
@@ -374,7 +429,8 @@ describe('项目详情页 · 「进度」页签（issue #491）', () => {
  * **「评论」页签**（issue #493）。
  *
  * 钉死四件事：
- * 1. 详情页有 **8 个**页签，「评论」**插在「风险」之后**（既有页签顺序不动）；
+ * 1. 详情页有 **7 个**页签（⭐ issue #543 把「进度」并进「概览」⇒ 8 → 7），
+ *    「评论」**插在「风险」之后**（既有页签顺序不动）；
  * 2. 点开「评论」⇒ 请求里的 `target_type_code='project'` + `target_id=项目 id`；
  * 3. 形态与其它页签一致（**内嵌**，不套抽屉）；
  * 4. ⛔ 没有 `module_pm_comment:pm_comment:query` ⇒ **页签整个不渲染**。
@@ -389,7 +445,7 @@ describe('项目详情页 · 「评论」页签（issue #493）', () => {
     mocks.listComments.mockResolvedValue({ data: { items: [] } });
   });
 
-  it('8 个页签：「评论」插在「风险」之后、「会议记录」之前', async () => {
+  it('7 个页签：「评论」插在「风险」之后、「会议记录」之前', async () => {
     const { container } = await render(<ProjectDetail />);
 
     const labels = Array.from(
@@ -404,7 +460,6 @@ describe('项目详情页 · 「评论」页签（issue #493）', () => {
       '评论',
       '会议记录',
       '成员',
-      '进度',
     ]);
   });
 
@@ -436,6 +491,7 @@ describe('项目详情页 · 「评论」页签（issue #493）', () => {
     ).map((tab) => tab.textContent?.trim());
 
     expect(labels).not.toContain('评论');
-    expect(labels).toContain('进度');
+    expect(labels).toContain('概览');
+    expect(labels).toContain('成员');
   });
 });

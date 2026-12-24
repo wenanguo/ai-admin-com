@@ -312,6 +312,44 @@ export async function mockPmWorkbenchLists(page: Page): Promise<void> {
 }
 
 /**
+ * **「进度」内容的取数打桩**（issue #543）。
+ *
+ * ## 为什么需要它
+ * ⭐ issue #543：「进度」内容从**独立页签**搬进了**「概览」页签**
+ * ⇒ ⇒ 「概览」是**默认激活**的页签 ⇒ ⇒ **进页面就会拉**任务 / 里程碑两个 list
+ * ⇒ ⇒ 不打桩 ⇒ 请求打到真后端 ⇒ **401 ⇒ 全局清登录态并跳登录页** ⇒ 断言全落空。
+ *
+ * ⚠️ 只打桩**这两个只读 list** ⇒ 不影响用例自己关心的接口。
+ */
+export async function mockPmProgressLists(page: Page): Promise<void> {
+  const body = {
+    code: 0,
+    msg: '成功',
+    data: {
+      items: [],
+      total: 0,
+      page_no: 1,
+      page_size: 100,
+      has_next: false,
+    },
+    status_code: 200,
+    success: true,
+  };
+  for (const url of [
+    '**/api/v1/pm_project/pm_task/list**',
+    '**/api/v1/pm_project/pm_milestone/list**',
+  ]) {
+    await page.route(url, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      }),
+    );
+  }
+}
+
+/**
  * 装好登录态:前端认为已登录,请求拦截器会带上这个 Bearer。
  *
  * 必须在 goto 之前调用(addInitScript 只对之后的导航生效)。

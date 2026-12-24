@@ -442,7 +442,9 @@ async function setupProjectDetailPage(
 test.describe('项目详情页', () => {
   const DETAIL_PAGE_PATH = '/pm/project/1';
 
-  test('渲染项目的概览信息，懒加载不在进页面时预取子列表', async ({ page }) => {
+  test('渲染项目的概览信息，子列表仍然懒加载（除了概览里的「进度」）', async ({
+    page,
+  }) => {
     const requests = await setupProjectDetailPage(page);
 
     await gotoModulePage(
@@ -474,13 +476,62 @@ test.describe('项目详情页', () => {
     }
     await expect(page.getByRole('tab', { name: '评论' })).toHaveCount(0);
 
-    // 懒加载：tab 首次打开才拉数据，进页面只发 detail 一个业务请求。
-    // 负向断言留一个缓冲窗口：上面的文案都渲染完了，四个子列表仍然一个请求都没有
+    // ⚠️ issue #543：「进度」内容并进了「概览」⇒ 任务/里程碑两个 list
+    //    **进页面就会拉**（概览是默认页签）⇒ 这两个不再是「零请求」。
+    await expect.poll(() => requests.tasks.length).toBeGreaterThan(0);
+    await expect.poll(() => requests.milestones.length).toBeGreaterThan(0);
+    // ⭐ 且都**限定到当前项目**（单项目口径 ⇒ 不许串味）
+    expect(requests.tasks[0]).toContain('project_id=1');
+    expect(requests.milestones[0]).toContain('project_id=1');
+
+    // 懒加载：其余子列表仍然一个请求都没有（负向断言留一个缓冲窗口：
+    // 上面的文案都渲染完了，风险/成员两个列表仍然一个请求都没有）
     await page.waitForTimeout(500);
-    expect(requests.milestones).toHaveLength(0);
-    expect(requests.tasks).toHaveLength(0);
     expect(requests.risks).toHaveLength(0);
     expect(requests.members).toHaveLength(0);
+  });
+
+  /**
+   * **「进度」内容在「概览」页签里**（issue #543）。
+   *
+   * ⭐ 页签从 8 个变 7 个 ⇒ **没有独立的「进度」页签**了
+   * ⇒ ⇒ 进度内容（四个指标 + 口径）**在概览里**。
+   */
+  test('「进度」内容在「概览」页签里（没有独立的「进度」页签）', async ({
+    page,
+  }) => {
+    await setupProjectDetailPage(page, {
+      tasks: [taskRow],
+      milestones: [milestoneRow],
+    });
+
+    await gotoModulePage(
+      page,
+      DETAIL_PAGE_PATH,
+      page.getByText('AIPM 核心项目'),
+    );
+
+    // ⛔ 不再有独立的「进度」页签
+    await expect(page.getByRole('tab', { name: '进度' })).toHaveCount(0);
+
+    // 进度内容在**概览面板**里（四个指标 + 口径）
+    const overview = activePanel(page);
+    await expect(overview.getByTestId('pm-progress-tab')).toBeVisible();
+    await expect(overview.getByTestId('pm-progress-kpis')).toBeVisible();
+    await expect(overview.getByTestId('pm-progress-caliber')).toBeVisible();
+    // 四个指标（#491 的口径文案 ⇒ 一字未改）
+    for (const id of [
+      'pm-progress-kpi-taskCompletion',
+      'pm-progress-kpi-effortCompletion',
+      'pm-progress-kpi-milestoneAchievement',
+      'pm-progress-kpi-health',
+    ]) {
+      await expect(overview.getByTestId(id)).toBeVisible();
+    }
+    // 口径小字（#491 的四行）
+    await expect(
+      overview.getByTestId('pm-progress-caliber-taskCompletion'),
+    ).toContainText('done 任务数 / 该项目任务总数');
   });
 
   test('里程碑 tab 用后端缓存的 progress 渲染进度条，不在前端重算', async ({
