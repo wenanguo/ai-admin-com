@@ -108,6 +108,54 @@ type ChatPayload = {
 };
 
 /**
+ * ⭐ **调一次 `/chat`** —— **模块作用域的纯函数**。
+ *
+ * ## 为什么放在组件外面
+ *
+ * 它**用不到任何 local state / props** ⇒ ⇒ 放在组件里的话**每次 render 都重建**
+ * ⇒ ⇒ React Doctor 的 `prefer-module-scope-pure-function` 会报 warning
+ * ⇒ ⇒ 移到**模块作用域**（行为一个字没变）。
+ *
+ * @param message 发给模型的那段话。
+ * @returns 回复正文 + 元信息。
+ */
+async function callChat(
+  message: string,
+): Promise<{ text: string; meta?: string }> {
+  const response = await fetch(CHAT_ENDPOINT, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message }),
+  });
+
+  const raw = await response.text();
+  let payload: ChatPayload = {};
+  let parsed = true;
+  try {
+    payload = raw ? (JSON.parse(raw) as ChatPayload) : {};
+  } catch {
+    payload = {};
+    parsed = false;
+  }
+
+  if (!parsed) {
+    // ⛔ 服务返回的不是 JSON（生产 SPA fallback）⇒ 干净提示，别抛解析错误
+    throw new Error(`${UNAVAILABLE_TEXT}（服务返回的不是 JSON）`);
+  }
+
+  if (!response.ok || payload.ok !== true) {
+    const reason = payload.error || `HTTP ${response.status}`;
+    throw new Error(`${failurePrefix(response.status)}${reason}`);
+  }
+
+  const meta = [payload.model, payload.provider].filter(Boolean).join(' · ');
+  return {
+    text: String(payload.reply ?? ''),
+    ...(meta ? { meta } : {}),
+  };
+}
+
+/**
  * 探一次健康检查 ⇒ 看 AI 服务**到底在不在**。
  *
  * ## 为什么必须探
@@ -198,48 +246,6 @@ export default function AssistantChat(props: AssistantChatProps) {
       ...previous,
       { ...bubble, id: `${Date.now()}-${previous.length}` },
     ]);
-  };
-
-  /**
-   * 调一次 `/chat`。
-   *
-   * @param message 发给模型的那段话。
-   * @returns 回复正文 + 元信息。
-   */
-  const callChat = async (
-    message: string,
-  ): Promise<{ text: string; meta?: string }> => {
-    const response = await fetch(CHAT_ENDPOINT, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ message }),
-    });
-
-    const raw = await response.text();
-    let payload: ChatPayload = {};
-    let parsed = true;
-    try {
-      payload = raw ? (JSON.parse(raw) as ChatPayload) : {};
-    } catch {
-      payload = {};
-      parsed = false;
-    }
-
-    if (!parsed) {
-      // ⛔ 服务返回的不是 JSON（生产 SPA fallback）⇒ 干净提示，别抛解析错误
-      throw new Error(`${UNAVAILABLE_TEXT}（服务返回的不是 JSON）`);
-    }
-
-    if (!response.ok || payload.ok !== true) {
-      const reason = payload.error || `HTTP ${response.status}`;
-      throw new Error(`${failurePrefix(response.status)}${reason}`);
-    }
-
-    const meta = [payload.model, payload.provider].filter(Boolean).join(' · ');
-    return {
-      text: String(payload.reply ?? ''),
-      ...(meta ? { meta } : {}),
-    };
   };
 
   /**
