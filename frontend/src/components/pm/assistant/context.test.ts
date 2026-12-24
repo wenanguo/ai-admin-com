@@ -268,7 +268,14 @@ describe('项目助理 · 取数（issue #524）', () => {
     });
 
     expect(request).toHaveBeenCalledTimes(1);
-    const [url, options] = vi.mocked(request).mock.calls[0];
+    /*
+      ⚠️ `request` 的 mock 没有真实签名（`vi.fn()` ⇒ 它的入参类型是空的）
+      ⇒ ⇒ 这里显式声明我们**期望**的形状（路径 + 查询参数）⇒ 才断言得下去。
+    */
+    const [url, options] = vi.mocked(request).mock.calls[0] as unknown as [
+      string,
+      { params?: Record<string, unknown> } | undefined,
+    ];
     expect(url).toBe('/pm_project/pm_task/list');
     expect(options?.params).toMatchObject({
       project_id: 12,

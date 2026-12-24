@@ -17,6 +17,17 @@ import { cleanup, render } from 'vitest-browser-react';
 
 import AiChatPage from './index';
 
+/*
+  **把取数用的 service 拦掉**（issue #524）。
+
+  ⛔ 不拦 ⇒ `@umijs/max` 会被打进浏览器 ⇒ `process is not defined` ⇒ 整个文件导入失败。
+  ⛔ `/ai` 页（自由对话模式）**不取数** ⇒ 拦掉不影响本页断言的行为。
+*/
+vi.mock('@/services/api/pm/task', () => ({ listTasks: vi.fn() }));
+vi.mock('@/services/api/pm/milestone', () => ({ listMilestones: vi.fn() }));
+vi.mock('@/services/api/pm/project', () => ({ getProjectDetail: vi.fn() }));
+vi.mock('@/services/api/pm/risk', () => ({ listRisks: vi.fn() }));
+
 /**
  * 造一个「像 fetch 响应」的东西。
  *
@@ -294,6 +305,26 @@ describe('AI 聊天页 /ai（issue #484）', () => {
     await clickSend();
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  /**
+   * ⭐ **「刷新即清空」在界面上写明了**（issue #524 · ⛔ 本版不做会话持久化）。
+   *
+   * 自由对话模式（`/ai` 不带 `project_id`）**也要写明** ⇒
+   * ⇒ 否则用户以为对话会被存下来。
+   */
+  it('⭐ 界面上写明了「刷新即清空」（不做会话持久化）', async () => {
+    mockFetch({
+      '/ai-api/health': healthy(),
+      '/ai-api/chat': makeResponse(200, { ok: true, reply: '好' }),
+    });
+
+    await render(<AiChatPage />);
+
+    await expect
+      .element(page.getByTestId('ai-assistant-no-persist'))
+      .toBeVisible();
+    await expect.element(page.getByText(/刷新即清空/)).toBeVisible();
   });
 });
 

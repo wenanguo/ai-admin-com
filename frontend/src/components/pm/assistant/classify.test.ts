@@ -31,22 +31,23 @@ describe('项目助理 · 意图分类（issue #524）', () => {
   });
 
   it('请求打的是相对路径 /ai-api/chat/structured，body 只传 schema id', async () => {
-    const fetchMock = vi.fn(async () =>
-      makeResponse(200, {
-        ok: true,
-        data: { intent: 'progress_query', need: ['tasks'], query: '项目进度' },
-      }),
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        makeResponse(200, {
+          ok: true,
+          data: { intent: 'progress_query', need: ['tasks'], query: '项目进度' },
+        }),
     );
     vi.stubGlobal('fetch', fetchMock);
 
     await classifyIntent('这个项目进度怎么样？');
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [url, options] = fetchMock.mock.calls[0];
     expect(url).toBe('/ai-api/chat/structured');
     // ⛔ 相对路径 ⇒ 走 dev 代理 ⇒ 浏览器碰不到后端端口
     expect(url).not.toMatch(/:\d{2,5}/);
-    expect(JSON.parse(String(options.body))).toEqual({
+    expect(JSON.parse(String(options?.body))).toEqual({
       message: '这个项目进度怎么样？',
       schema: 'intent',
     });

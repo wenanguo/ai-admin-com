@@ -214,10 +214,10 @@
 ### Task 9: 交接文档 + 索引登记
 
 **Files:**
-- Create: `docs/notes/v3/2026-12-23-project-assistant.md`
+- Create: `docs/notes/v3/2026-12-24-project-assistant.md`
 - Modify: `docs/notes/INDEX.md`
 
-- [ ] **Step 1: 写 note**（决策记录：为什么意图分类放 `ai/` · 数据取数放前端 · **7 类 / 8 类的口径与理由** · 引用怎么做 · 降级怎么做 · 查不到怎么做）
+- [ ] **Step 1: 写 note**（决策记录：为什么意图分类放 `ai/` · 数据取数放前端 · **10 类枚举 / 7 类可用（3 类 `supported: false`）的口径与理由** · 引用怎么做 · 降级怎么做 · 查不到怎么做）
 - [ ] **Step 2: 更新 `docs/notes/INDEX.md`**（**篇数按磁盘实数自数** ⇒ 先 `ls docs/notes/v3 | wc -l`）
 - [ ] **Step 3: 全量验证**
   - `node --test ai/test/`

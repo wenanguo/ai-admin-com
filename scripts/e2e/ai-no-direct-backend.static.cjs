@@ -20,7 +20,7 @@
  * | **正向 ②** | 该 target **必须可被环境变量覆盖**（`AI_PROXY_TARGET` / `AI_PORT`）⇒ ⇒ **不许纯写死一个端口** ⇒ ⇒ 换端口时前端不用改代码 |
  * | **正向 ③** | 该规则带 `pathRewrite`（`/ai-api/chat` ⇒ `/chat` ⇒ AI 服务才认） |
  * | **负向 ①** | `frontend/src/` 下（**只扫 `.ts` / `.tsx`**）**不许**出现「回环/本机 + 端口」这类**直连字面量** |
- * | **负向 ②** | AI 页面（`frontend/src/pages/ai/`）的请求**走相对路径** `/ai-api/…` ⇒ 且**不许**出现任何绝对地址（`http://` / `https://`） |
+ * | **负向 ②** | AI 页面（`frontend/src/pages/ai/`）**及其请求代码所在目录**（`frontend/src/components/pm/assistant/` —— issue #524 起请求搬到了那里）的请求**走相对路径** `/ai-api/…` ⇒ 且**不许**出现任何绝对地址（`http://` / `https://`） |
 
  * ⭐ **为什么必须「正向 + 负向」合起来**
  *
@@ -60,6 +60,20 @@ const FRONTEND_SRC = path.join(ROOT, 'frontend', 'src');
 
 /** AI 页面目录（**请求必须走相对路径**的那一侧）。 */
 const AI_PAGE_DIR = path.join(FRONTEND_SRC, 'pages', 'ai');
+
+/**
+ * ⭐ **AI 页面的请求现在住在哪**（issue #524 起）。
+ *
+ * #524 把 `/ai` 从「一个聊天页」扩成「项目助理」⇒ ⇒ 请求代码搬到了
+ * `components/pm/assistant/`（聊天 UI + 意图分类）⇒ ⇒ 页面文件本身**不再**含端点字面量
+ * ⇒ ⇒ **负向 ② 要一起扫这两个目录**（否则 ⇒ 「页面没有相对路径端点」⇒ 假红）。
+ *
+ * ⚠️ 纪律**没变**：这些文件里的请求**照样只许**打相对路径 `/ai-api/…`。
+ */
+const AI_PAGE_DIRS = [
+	AI_PAGE_DIR,
+	path.join(FRONTEND_SRC, 'components', 'pm', 'assistant'),
+];
 
 /** 代理配置（**正向断言**的那一侧 · **不扫**）。 */
 const PROXY_CONFIG = path.join(ROOT, 'frontend', 'config', 'proxy.ts');
@@ -180,15 +194,18 @@ for (const file of sourceFiles) {
 
 /* ───────────── 负向 ②：AI 页面走相对路径，不许出现绝对地址 ───────────── */
 
-const aiPageFiles = walk(AI_PAGE_DIR).filter(
-	(file) => file.endsWith('.ts') || file.endsWith('.tsx'),
+const aiPageFiles = AI_PAGE_DIRS.flatMap((dir) =>
+	walk(dir).filter((file) => file.endsWith('.ts') || file.endsWith('.tsx')),
 );
 
 /** 测试文件（**不会进浏览器包** ⇒ 不许直连的纪律对它们不适用）。 */
 const isTestFile = (file) => /\.test\.tsx?$/.test(file);
 
 if (aiPageFiles.length === 0) {
-	report('frontend/src/pages/ai/', '目录不存在（或没有 .ts/.tsx 文件）⇒ AI 聊天页不见了');
+	report(
+		'frontend/src/pages/ai/',
+		'目录不存在（或没有 .ts/.tsx 文件）⇒ AI 聊天页不见了',
+	);
 } else {
 	let sawRelativeEndpoint = false;
 	for (const file of aiPageFiles) {
@@ -216,7 +233,7 @@ if (aiPageFiles.length === 0) {
 	}
 	if (!sawRelativeEndpoint) {
 		report(
-			'frontend/src/pages/ai/',
+			'frontend/src/pages/ai/ + frontend/src/components/pm/assistant/',
 			'没有找到相对路径端点（形如 \'/ai-api/chat\'）⇒ AI 页面的请求必须走代理',
 		);
 	}

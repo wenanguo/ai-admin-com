@@ -54,10 +54,14 @@ function healthy(): Response {
 
 /** 装一个 fetch 桩 ⇒ 按 URL 分派。 */
 function mockFetch(handlers: Record<string, Response>) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    return handlers[url] ?? makeResponse(404, { ok: false, error: '没有这个接口' });
-  });
+  const fetchMock = vi.fn(
+    async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input);
+      return (
+        handlers[url] ?? makeResponse(404, { ok: false, error: '没有这个接口' })
+      );
+    },
+  );
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
@@ -95,15 +99,39 @@ async function clickSend() {
 /**
  * 在意图下拉里选一项。
  *
- * ⚠️ **点的是 `.ant-select` 的根节点**（不是那个 `role=combobox` 的 input ——
- * 它没有值时盒子是 0×0 ⇒ 点不到）。
+ * ## 为什么不用 Playwright 的点击
+ *
+ * antd 6 的 Select 是 **mousedown 打开**的 ⇒ 下拉渲染在 body 里的 portal
+ * ⇒ **在手机宽视口（414×896）下，那个选项可能落在视口外**
+ * ⇒ ⇒ Playwright 的 `locator.click()` 会报
+ * 「Element is outside of the viewport」（实测）。
+ *
+ * ⇒ 这里沿用**仓里既有的做法**（`MilestoneListView.test.tsx` 等）
+ * ⇒ **在 DOM 上派发 mousedown / click 事件** ⇒ 不依赖视口。
  */
 async function pickIntent(label: string) {
-  const root = document.querySelector(
-    '[data-testid="ai-assistant-intent-select"] .ant-select',
-  ) as HTMLElement;
-  await page.elementLocator(root).click({ force: true });
-  await page.getByTitle(label).click({ force: true });
+  const combo = document.querySelector(
+    '[data-testid="ai-assistant-intent-select"] input[role="combobox"]',
+  ) as HTMLInputElement | null;
+  expect(combo, '意图下拉里没有下拉输入框').toBeTruthy();
+  combo?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+
+  await vi.waitFor(() => {
+    expect(
+      document.querySelector(
+        '.ant-select-dropdown:not(.ant-select-dropdown-hidden)',
+      ),
+    ).toBeTruthy();
+  });
+
+  const dropdown = document.querySelector(
+    '.ant-select-dropdown:not(.ant-select-dropdown-hidden)',
+  );
+  const option = Array.from(
+    dropdown?.querySelectorAll<HTMLElement>('.ant-select-item-option') ?? [],
+  ).find((item) => item.textContent?.trim() === label);
+  expect(option, `意图下拉里没有「${label}」`).toBeTruthy();
+  option?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 }
 
 describe('项目助理 · 聊天 UI（issue #524）', () => {
@@ -276,13 +304,74 @@ describe('项目助理 · 聊天 UI（issue #524）', () => {
     const chatCall = fetchMock.mock.calls.find(
       (call) => String(call[0]) === '/ai-api/chat',
     );
-    const body = JSON.parse(String((chatCall?.[1] as RequestInit)?.body));
+    const body = JSON.parse(
+      String((chatCall?.[1] as RequestInit | undefined)?.body),
+    );
     expect(body.message).toContain('查不到');
     expect(body.message).toContain('禁止编造');
   });
 
-  it('⭐ 刷新即清空（⛔ 任何持久化都没有）⇒ 且界面上写明了', async () => {
-    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+  /**
+   * ⭐ **mock 空列表 ⇒ 回答里不许出现编造的项目名**（issue #524 的验收标准）。
+   *
+   * ## 它钉的是什么
+   *
+   * 「取不到 ⇒ 如实说查不到」**不能只靠模型自觉** ⇒
+   * ⇒ 喂给模型的上下文里**必须**没有任何可编的名字 ⇒
+   * ⇒ 这里把**整个上下文**都置空 ⇒ 断言提示词里：
+   * - 有「查不到」；
+   * - ⛔ **没有**任何项目名 / 任务名（连示例名字都不许出现）。
+   */
+  it('⭐ mock 空列表 ⇒ 提示词里不许出现编造的项目名 / 任务名', async () => {
+    const fetchMock = mockFetch({
+      '/ai-api/health': healthy(),
+      '/ai-api/chat/structured': makeResponse(200, {
+        ok: true,
+        data: { intent: 'progress_query', need: ['project', 'tasks'], query: '进度' },
+      }),
+      '/ai-api/chat': makeResponse(200, { ok: true, reply: '这个我查不到。' }),
+    });
+
+    await render(
+      <AssistantChat
+        projectId={12}
+        loadContext={async () => ({
+          ...makeContext(),
+          project: null,
+          tasks: [],
+          tasksTotal: 0,
+          milestones: [],
+          milestonesTotal: 0,
+          risks: [],
+          risksTotal: 0,
+        })}
+      />,
+    );
+
+    await userEvent.fill(page.getByTestId('ai-chat-input'), '这个项目叫什么？');
+    await clickSend();
+
+    const chatCall = fetchMock.mock.calls.find(
+      (call) => String(call[0]) === '/ai-api/chat',
+    );
+    const body = JSON.parse(
+      String((chatCall?.[1] as RequestInit | undefined)?.body),
+    );
+    // 「查不到」必须说清楚
+    expect(body.message).toContain('查不到');
+    // ⛔ 不许出现任何编造的名字
+    expect(body.message).not.toContain('星河项目');
+    expect(body.message).not.toContain('修复登录态失效');
+    expect(body.message).not.toContain('补齐接口文档');
+
+    // ⛔ 引用块里也没有条目（不许出现编造的对象）
+    const citationsText =
+      page.getByTestId('ai-assistant-citations').query()?.textContent ?? '';
+    expect(citationsText).toContain('没有可引用的数据');
+    expect(citationsText).not.toContain('星河项目');
+  });
+
+  it('⭐ 刷新即清空（⛔ 任何持久化都没有）⇒ 且界面上写明了', async () => {    const setItem = vi.spyOn(Storage.prototype, 'setItem');
     const sessionSetItem = vi.spyOn(Storage.prototype, 'setItem');
 
     mockFetch({

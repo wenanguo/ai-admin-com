@@ -412,14 +412,13 @@ export default function AssistantChat(props: AssistantChatProps) {
             本版可用 7 类意图：{SUPPORTED_INTENTS.map((item) => item.label).join(' / ')}。
             依赖查询 / 历史查询 / 文档查询的数据源不在本仓（后端还没有对应端点）⇒ 本版不做。
           </div>
-          <div
-            data-testid="ai-assistant-no-persist"
-            className="text-xs text-gray-500"
-          >
-            对话只保存在当前页面内存里，刷新即清空（本版不做会话持久化）。
-          </div>
         </div>
       ) : null}
+
+      {/* ⭐ 「刷新即清空」的说明（两种模式都写明 ⇒ ⛔ 不做会话持久化） */}
+      <div data-testid="ai-assistant-no-persist" className="text-xs text-gray-500">
+        对话只保存在当前页面内存里，刷新即清空（本版不做会话持久化）。
+      </div>
 
       {/* 气泡列表 */}
       <div
