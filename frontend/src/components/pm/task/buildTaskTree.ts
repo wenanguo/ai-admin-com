@@ -322,3 +322,21 @@ export function flattenTaskTree(
 
 /** 单测/调用方造数据的辅助（**不在组件里用**） */
 export { makeTask };
+
+/**
+ * 收集树里**有子任务**的节点 key（= 能展开/收起的那些）。
+ *
+ * @param tree 组装好的树
+ * @returns 有子任务的节点的 key 列表
+ */
+export function collectExpandableKeys(tree: TaskTree): string[] {
+  const keys: string[] = [];
+  // ⚠️ 迭代（不用递归）⇒ 深的链也不会爆栈
+  const stack: TaskTreeNode[] = [...tree.roots];
+  while (stack.length > 0) {
+    const node = stack.pop() as TaskTreeNode;
+    if (node.children.length > 0) keys.push(node.key);
+    for (const child of node.children) stack.push(child);
+  }
+  return keys;
+}

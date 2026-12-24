@@ -21,6 +21,10 @@
  * 4. **工作台不再自己渲染切换器**
  *    ⇒ 页面上只有一个切换器（两个切换器 = 用户不知道该点哪个）。
  *
+ * ⚠️ **issue #562 追加**：第 4 个视图「树」**没了**（树结构并进列表视图）
+ *    ⇒ 下面把「**只有三个选项**」「**没有 `tree`**」「**列表视图是树形表格**」
+ *    **钉住**（**改断言，不许删断言**）。
+ *
  * ⚠️ **「最右」有个物理上限**（issue #358 · 实测更正）：
  *    ProTable 工具栏行**最右固定是 3 个图标**
  *    （⟳ 刷新 · ⚙ 表格密度 · ⚙ 列设置 ⇒ 合计约 **88px**）
@@ -58,7 +62,8 @@ const FILES = {
   workspace: 'frontend/src/components/pm/task/TaskWorkspace.tsx',
   board: 'frontend/src/components/pm/task/TaskBoard.tsx',
   gantt: 'frontend/src/components/pm/task/TaskGantt.tsx',
-  tree: 'frontend/src/components/pm/task/TaskTreeView.tsx',
+  /** 树组装的纯函数（issue #562：列表视图复用它） */
+  tree: 'frontend/src/components/pm/task/buildTaskTree.ts',
 };
 
 const failures = [];
@@ -131,13 +136,19 @@ console.log('① 切换器：三个视图共用一个组件（TaskViewSwitcher�
     '少了某个视图 ⇒ 切不过去',
   );
   /*
-    ⚠️ **issue #492 追加**：第 4 个选项 = **树视图**
-    ⇒ 少了它 ⇒ 树视图切不过去（切过去了也回不来）。
+    ⚠️ **issue #562**：第 4 个选项「树」**没了**
+    ⇒ 树结构**并进列表视图**了 ⇒ 切换器回到**三个选项**。
   */
   check(
-    "TaskViewSwitcher：树视图的选项也在（'tree'）",
-    switcher.includes("'tree'"),
-    "少了 'tree' ⇒ 树视图切不过去",
+    "TaskViewSwitcher：没有第 4 个选项 'tree'（树结构并进列表视图了）",
+    !switcher.includes("'tree'"),
+    "还有 'tree' ⇒ 树视图又回来了（issue #562 要求只有三个选项）",
+  );
+  check(
+    'TaskViewSwitcher：视图类型 TaskView 只有 list / board / gantt 三种',
+    /export type TaskView =[^;]*'list'[^;]*'board'[^;]*'gantt'/.test(switcher) &&
+      !/export type TaskView =[^;]*'tree'/.test(switcher),
+    "TaskView 里还有 'tree' ⇒ 类型与切换器对不上",
   );
   check(
     'TaskViewSwitcher：导出了视图类型 TaskView（一处来源）',
@@ -233,7 +244,6 @@ console.log('③ 看板 / 甘特：切换器仍然可见可点（切过去回得
 for (const [label, file] of [
   ['TaskBoard', FILES.board],
   ['TaskGantt', FILES.gantt],
-  ['TaskTreeView', FILES.tree],
 ]) {
   const source = stripComments(read(file));
   /*
@@ -280,19 +290,30 @@ console.log('④ 工作台：不再自己渲染切换器（页面上只有一个
     '工作台里还有 Segmented ⇒ 页面上有两个切换器 ⇒ 用户不知道该点哪个',
   );
   /*
-    ⚠️ **issue #492 追加**：`parseTaskView` 必须认 `'tree'`
-    ⇒ 否则切到树视图后**刷新就退回列表**、`?view=tree` 深链接打不开。
+    ⚠️ **issue #562**：`parseTaskView` **不再产出 `'tree'`**
+    ⇒ 旧深链接 `?view=tree` **兜底落到「列表」**（不报错、不白屏）。
   */
   check(
-    "TaskWorkspace：parseTaskView 认 'tree'（刷新与深链接都留在树视图）",
-    /parseTaskView[\s\S]{0,400}?'tree'/.test(workspace),
-    "parseTaskView 不认 'tree' ⇒ 树视图刷新后退回列表",
+    "TaskWorkspace：parseTaskView 不再产出 'tree'（旧深链接兜底落列表）",
+    !/parseTaskView[\s\S]{0,400}?'tree'/.test(workspace),
+    "parseTaskView 还认 'tree' ⇒ 树视图又回来了（issue #562 要求树结构并进列表）",
+  );
+  check(
+    "TaskWorkspace：parseTaskView 认 'list' / 'board' / 'gantt'",
+    /parseTaskView[\s\S]{0,400}?'list'/.test(workspace) &&
+      /parseTaskView[\s\S]{0,400}?'board'/.test(workspace) &&
+      /parseTaskView[\s\S]{0,400}?'gantt'/.test(workspace),
+    "parseTaskView 认不出某个视图 ⇒ 切不过去",
+  );
+  check(
+    'TaskWorkspace：不再挂树视图（TaskTreeView 已删 · 树结构并进列表视图）',
+    !workspace.includes('TaskTreeView'),
+    '工作台里还挂 TaskTreeView ⇒ 那个组件已被 issue #562 删掉了',
   );
   for (const [label, tag] of [
     ['列表', 'TaskListView'],
     ['看板', 'TaskBoard'],
     ['甘特', 'TaskGantt'],
-    ['树', 'TaskTreeView'],
   ]) {
     check(
       `TaskWorkspace：${label}视图接到了 view / onViewChange`,
@@ -330,6 +351,76 @@ console.log('⑤ 切视图：只改 URL，不重新取数');
       !changeView.includes('reload') &&
       !changeView.includes('fetch'),
     '切视图里出现了取数调用 ⇒ 切一次视图发一次请求（老症状）',
+  );
+}
+
+// ───────────────────── ⑥ 列表视图 = 树形表格（issue #562） ─────────────────────
+console.log('⑥ 列表视图：树结构并进列表（可展开的树形表格 · 默认展开）');
+{
+  const list = stripComments(read(FILES.list));
+  const tree = stripComments(read(FILES.tree));
+
+  check(
+    'TaskListView：复用了组树的纯函数（buildTaskTree / flattenTaskTree）',
+    list.includes('buildTaskTree') && list.includes('flattenTaskTree'),
+    '列表视图没有用 buildTaskTree / flattenTaskTree ⇒ 树结构不是按父子层级渲染的',
+  );
+  check(
+    'buildTaskTree：还在（组树逻辑只有一份，列表与提示共用）',
+    tree.includes('export function buildTaskTree') &&
+      tree.includes('export function flattenTaskTree'),
+    '组树的纯函数不见了 ⇒ 列表视图的树结构没了依据',
+  );
+  /*
+    ⚠️ **顺序不能反**：**先过滤 → 再组树**
+    ⇒ 树里看到的行集合 == 过滤后的任务集合（一条不少）。
+  */
+  const filterIndex = list.indexOf('filterTasks(dataset.tasks)');
+  const treeIndex = list.indexOf('buildTaskTree(');
+  check(
+    'TaskListView：先过滤、再组树（filterTasks 在 buildTaskTree 之前）',
+    filterIndex !== -1 && treeIndex !== -1 && filterIndex < treeIndex,
+    '组树在过滤之前 ⇒ 树里看到的行 ≠ 过滤后的任务集合',
+  );
+  check(
+    'TaskListView：组树用的是**过滤后**的那一批（buildTaskTree(visibleTasks)）',
+    /buildTaskTree\(visibleTasks\)/.test(list),
+    'buildTaskTree 没吃过滤后的数据 ⇒ 顺序反了',
+  );
+  /* 展开 / 收起：默认全部展开（收起的 key 初始是空集） */
+  check(
+    'TaskListView：有展开 / 收起的交互（task-tree-toggle + 收起状态）',
+    list.includes('task-tree-toggle') && list.includes('collapsedKeys'),
+    '列表视图里没有展开 / 收起 ⇒ 树形表格不能收起',
+  );
+  check(
+    'TaskListView：默认全部展开（收起的 key 初始为空集）',
+    /useState<Set<string>>\(\s*\(\)\s*=>\s*new Set\(\)/.test(list),
+    '收起的 key 初始不是空集 ⇒ 默认不是「全部展开」',
+  );
+  /* 三条「不静默」提示（#492 的口径不许丢） */
+  for (const [label, testid] of [
+    ['层级超过 3 层', 'task-tree-depth-warning'],
+    ['孤儿任务当根', 'task-tree-orphan-warning'],
+    ['父子成环当根', 'task-tree-cycle-warning'],
+  ]) {
+    check(
+      `TaskListView：保留了「${label}」的提示（${testid}）`,
+      list.includes(testid),
+      `提示不见了 ⇒ ${label}变成静默的`,
+    );
+  }
+  /* 树形表格不分页 */
+  check(
+    'TaskListView：不分页（树形表格不分页 · pagination={false}）',
+    /pagination=\{false\}/.test(list),
+    '还在分页 ⇒ 分页器只数根节点却渲染整棵树 ⇒ 会数错',
+  );
+  /* 独立组件不许复活 */
+  check(
+    'TaskTreeView.tsx：已删除（不再有独立的「树视图」组件）',
+    !fs.existsSync(path.join(ROOT, 'frontend/src/components/pm/task/TaskTreeView.tsx')),
+    'TaskTreeView.tsx 又回来了 ⇒ 树视图变成第 4 个视图了',
   );
 }
 

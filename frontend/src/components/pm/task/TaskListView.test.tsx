@@ -82,7 +82,10 @@ vi.mock('@/services/api/pm/comment', () => ({
 }));
 
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
+import type { TaskOut } from '@/services/api/pm/task';
 import { TaskListView } from './TaskListView';
+import { SharedTaskFiltersProvider } from './useSharedTaskFilters';
+import type { TaskFilterValues } from './useTaskFilters';
 
 const TASKS = [
   { id: 1, title: '部署服务', status_code: 'doing', project_id: 1 },
@@ -723,5 +726,228 @@ describe('TaskListView 的「评论」入口（issue #493 · 任务侧行为不�
     expect(firstRowCommentButton(), '没权限时不该给一个点不开的「评论」').toBe(
       undefined,
     );
+  });
+});
+
+/**
+ * **列表视图 = 树形表格**（issue #562）。
+ *
+ * 第 4 个「树视图」没了 ⇒ 树结构**并进列表视图** ⇒ 下面钉死 #492 的行为
+ * （**并入**列表的测试，**不许**因为组件被删就少覆盖）：
+ *
+ * 1. **按 `parent_id` 分层**：子任务缩进挂在父任务行下面，**默认全部展开**；
+ * 2. **点箭头可收起 / 展开**；
+ * 3. **筛选先过滤、再组树** ⇒ 树里看到的行集合 == 过滤后的任务集合（一条不少）；
+ * 4. **超过 3 层**：数据一条不少（只是缩进到第 3 层）⇒ 且**有提示**（不静默）；
+ * 5. **孤儿任务**（父不存在）当根显示 ⇒ **有提示**；
+ * 6. **父子成环**当根显示（不死循环）⇒ **有提示**；
+ * 7. **树形表格不分页** ⇒ 超过一页大小的行也**全部可达**。
+ */
+
+/** 树形表格里的所有行（DOM 顺序） */
+function treeRows(): HTMLElement[] {
+  return Array.from(
+    document.querySelectorAll<HTMLElement>('.ant-table-tbody tr.ant-table-row'),
+  );
+}
+
+/** 每一行的标题 */
+function treeRowTitles(): string[] {
+  return treeRows().map(
+    (row) =>
+      row.querySelector('[data-role="task-tree-title"]')?.textContent ?? '',
+  );
+}
+
+/** 某一行的展开 / 收起按钮 */
+function toggleOf(row: HTMLElement): HTMLElement | null {
+  return row.querySelector<HTMLElement>('[data-testid="task-tree-toggle"]');
+}
+
+describe('TaskListView 的树形结构（issue #562）', () => {
+  /** 造一条任务 */
+  function task(
+    id: number,
+    parentId: number | null,
+    title: string,
+    extra?: Partial<TaskOut>,
+  ): TaskOut {
+    return { id, parent_id: parentId, title, ...extra };
+  }
+
+  /** 用一批任务渲染列表视图（可带初始筛选条件） */
+  async function renderWithTasks(
+    tasks: TaskOut[],
+    initial?: { applied?: TaskFilterValues },
+  ) {
+    setup();
+    mocks.listTasks.mockResolvedValue({
+      data: { items: tasks, total: tasks.length },
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    return render(
+      <QueryClientProvider client={queryClient}>
+        <SharedTaskFiltersProvider initial={initial}>
+          <TaskListView view="list" onViewChange={vi.fn()} />
+        </SharedTaskFiltersProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('按 parent_id 分层：子任务缩进挂在父任务行下面，默认全部展开', async () => {
+    await renderWithTasks([
+      task(1, null, '根任务'),
+      task(2, 1, '子任务'),
+      task(3, 2, '孙任务'),
+    ]);
+
+    await vi.waitFor(() => {
+      expect(treeRowTitles()).toEqual(['根任务', '子任务', '孙任务']);
+    });
+
+    // 层级：渲染层级（封顶 3 层）与真实层级都如实打在行上
+    expect(treeRows().map((row) => row.getAttribute('data-level'))).toEqual([
+      '1',
+      '2',
+      '3',
+    ]);
+    expect(treeRows().map((row) => row.getAttribute('data-depth'))).toEqual([
+      '1',
+      '2',
+      '3',
+    ]);
+
+    // 缩进：子任务比父任务多缩进一层
+    const indents = treeRows().map(
+      (row) =>
+        row.querySelector<HTMLElement>('[data-role="task-tree-indent"]')?.style
+          .width,
+    );
+    expect(indents).toEqual(['0px', '24px', '48px']);
+  });
+
+  it('点箭头 ⇒ 收起 / 展开（子任务出现 / 消失）', async () => {
+    await renderWithTasks([task(1, null, '根任务'), task(2, 1, '子任务')]);
+
+    await vi.waitFor(() => {
+      expect(treeRowTitles()).toEqual(['根任务', '子任务']);
+    });
+
+    // 有子任务的行才有箭头
+    const toggle = toggleOf(treeRows()[0]);
+    expect(toggle, '有子任务的行没有展开 / 收起按钮').toBeTruthy();
+    toggle?.click();
+
+    await vi.waitFor(() => {
+      expect(treeRowTitles()).toEqual(['根任务']);
+    });
+
+    // 再点一下 ⇒ 展开回来
+    toggleOf(treeRows()[0])?.click();
+    await vi.waitFor(() => {
+      expect(treeRowTitles()).toEqual(['根任务', '子任务']);
+    });
+  });
+
+  it('筛选先过滤、再组树 ⇒ 行集合 == 过滤后的任务集合（一条不少）', async () => {
+    await renderWithTasks(
+      [
+        task(1, null, '要做的任务', { status_code: 'doing' }),
+        task(2, 1, '它的子任务', { status_code: 'todo' }),
+        task(3, null, '别的任务', { status_code: 'todo' }),
+      ],
+      { applied: { status_code: 'todo' } },
+    );
+
+    // ⚠️ 只剩 status_code = todo 的两条（父被筛掉 ⇒ 子任务当根显示）
+    await vi.waitFor(() => {
+      expect(treeRowTitles()).toEqual(['它的子任务', '别的任务']);
+    });
+  });
+
+  it('超过 3 层 ⇒ 数据一条不少（缩进封顶第 3 层）+ 有提示（不静默）', async () => {
+    await renderWithTasks([
+      task(1, null, '第 1 层'),
+      task(2, 1, '第 2 层'),
+      task(3, 2, '第 3 层'),
+      task(4, 3, '第 4 层'),
+      task(5, 4, '第 5 层'),
+    ]);
+
+    // ⚠️ **五条都在**（默认全部展开 ⇒ 一条都没被隐藏）
+    await vi.waitFor(() => {
+      expect(treeRowTitles()).toEqual([
+        '第 1 层',
+        '第 2 层',
+        '第 3 层',
+        '第 4 层',
+        '第 5 层',
+      ]);
+    });
+
+    // 渲染层级封顶在 3（真实层级仍在 ⇒ UI 能说清楚「它其实更深」）
+    expect(treeRows().map((row) => row.getAttribute('data-level'))).toEqual([
+      '1',
+      '2',
+      '3',
+      '3',
+      '3',
+    ]);
+    expect(treeRows().map((row) => row.getAttribute('data-depth'))).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+    ]);
+
+    // 提示**照样出现**（不静默）
+    const warning = document.querySelector(
+      '[data-testid="task-tree-depth-warning"]',
+    );
+    expect(warning, '超过 3 层却没有提示 ⇒ 静默折叠了').toBeTruthy();
+    expect(warning?.textContent).toContain('折叠');
+  });
+
+  it('孤儿任务（父不存在）⇒ 照样渲染（当根）+ 有提示', async () => {
+    await renderWithTasks([task(1, null, '正常根'), task(2, 999, '孤儿任务')]);
+
+    await vi.waitFor(() => {
+      expect(treeRowTitles()).toEqual(['正常根', '孤儿任务']);
+    });
+    expect(
+      document.querySelector('[data-testid="task-tree-orphan-warning"]'),
+      '孤儿任务没有提示 ⇒ 用户以为它被丢了',
+    ).toBeTruthy();
+  });
+
+  it('父子关系成环 ⇒ 不死循环、不丢数据（环上的任务当根）+ 有提示', async () => {
+    await renderWithTasks([task(1, 2, 'A'), task(2, 1, 'B'), task(3, null, '正常根')]);
+
+    await vi.waitFor(() => {
+      expect(treeRowTitles().sort()).toEqual(['A', 'B', '正常根'].sort());
+    });
+    expect(
+      document.querySelector('[data-testid="task-tree-cycle-warning"]'),
+      '成环却没有提示',
+    ).toBeTruthy();
+  });
+
+  it('树形表格不分页 ⇒ 超过一页大小的行也全部可达', async () => {
+    const many = Array.from({ length: 12 }, (_, index) =>
+      task(index + 1, null, `任务 ${index + 1}`),
+    );
+    await renderWithTasks(many);
+
+    await vi.waitFor(() => {
+      expect(treeRows().length).toBe(12);
+    });
+    // ⚠️ 没有分页器（分页器只数根节点却渲染整棵树 ⇒ 会数错）
+    expect(
+      document.querySelector('.ant-pagination'),
+      '树形表格不该有分页器',
+    ).toBeFalsy();
   });
 });

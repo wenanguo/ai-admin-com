@@ -171,7 +171,15 @@ console.log('① 任务列表不再用 ProTable 自带的查询表单');
   );
   check(
     'TaskListView：走的是**共享的那一份** filterTasks（issue #418）',
-    /filterTasksRef\.current\(/.test(list),
+    /*
+      ⚠️ **issue #562 改的口径**：列表视图改成「先过滤 → 再组树」
+      ⇒ 过滤发生在**渲染期**（`filterTasks(dataset.tasks)`）
+      ⇒ 而不是在 `request` 回调里切片（分页已经去掉了）。
+      ⇒ 两种写法都算数，但**不许**直接引 `./filterTasks`（那就成第二份筛选了）。
+    */
+    (/filterTasks\(\s*dataset\.tasks\s*\)/.test(list) ||
+      /filterTasksRef\.current\(/.test(list)) &&
+      !/import\s*\{\s*filterTasks\s*\}\s*from\s*'\.\/filterTasks'/.test(list),
     '没有用共享的 filterTasks ⇒ 列表与甘特各筛一遍',
   );
 }

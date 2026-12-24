@@ -9,6 +9,9 @@ import { render } from 'vitest-browser-react';
  * 2. **点了会回调**（`onChange` 带上被点的那个视图）
  *    ⇒ 这条是「切过去**回得来**」的最小保证：三个视图各挂一个切换器，
  *    切换器本身必须是**通的**。
+ *
+ * ⚠️ **issue #562**：第 4 个选项「树」**没了**（树结构并进列表视图）
+ *    ⇒ 下面把「只有三个选项」**钉住**（不许悄悄加回来）。
  */
 
 import { TaskViewSwitcher } from './TaskViewSwitcher';
@@ -41,30 +44,19 @@ describe('视图切换器（issue #282）', () => {
   });
 
   /**
-   * **第四个选项 = 树视图**（issue #492）。
-   *
-   * ⚠️ 前三个选项的**文案一个字都不许改**（e2e 靠它们定位）⇒ 下面的用例
-   *    把「列表 / 看板 / 甘特」**逐字**钉住。
+   * **只有三个选项**（issue #562）—— 前三个选项的**文案一个字都不许改**
+   * （e2e 靠它们定位）⇒ 下面把「列表 / 看板 / 甘特」**逐字**钉住。
    */
-  it('四个选项都在（前三个文案不变 + 新增「树」）', async () => {
+  it('只有三个选项（列表 / 看板 / 甘特），没有第 4 个「树」', async () => {
     const { container } = await render(
-      <TaskViewSwitcher value="tree" onChange={vi.fn()} />,
+      <TaskViewSwitcher value="list" onChange={vi.fn()} />,
     );
 
     const labels = Array.from(
       container.querySelectorAll('.ant-segmented-item'),
     ).map((item) => item.textContent);
-    expect(labels).toEqual(['列表', '看板', '甘特', '树']);
-  });
-
-  it('点了「树」⇒ onChange 带上 tree（切得过去）', async () => {
-    const onChange = vi.fn();
-    const { getByText } = await render(
-      <TaskViewSwitcher value="list" onChange={onChange} />,
-    );
-
-    await getByText('树').click();
-
-    expect(onChange).toHaveBeenCalledWith('tree');
+    expect(labels).toEqual(['列表', '看板', '甘特']);
+    // ⛔ 「树」这个视图没了（树结构并进了列表视图）
+    expect(labels).not.toContain('树');
   });
 });
