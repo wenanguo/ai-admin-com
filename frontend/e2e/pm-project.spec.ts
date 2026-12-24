@@ -576,6 +576,9 @@ test.describe('项目详情页', () => {
       ⚠️ 以前详情页的子列表是「一次拉 100 条 + 截断提示」。
       现在详情页用的是**与独立列表页同一个组件** ⇒ **翻页**
       ⇒ 超过 100 条也能翻到 ⇒ 那个「上限不静默」的提示不再需要。
+
+      ⚠️ **例外：任务 tab 不分页**（issue #562）—— 它是**树形表格**
+      ⇒ 分页器只数根节点却渲染整棵树 ⇒ 会数错 ⇒ 不分页。
     */
     // 里程碑:后端一共 250 个（每页 10 条 ⇒ 25 页）
     const requests = await setupProjectDetailPage(page, {
@@ -600,9 +603,16 @@ test.describe('项目详情页', () => {
     // ⚠️ **不再有截断提示**（能翻页就不存在「只加载了一部分」这回事）
     await expect(milestonePanel.locator('.ant-alert')).toHaveCount(0);
 
-    // 任务 tab：同样有分页器
+    // ⚠️ **任务 tab 不分页**（issue #562）：任务列表是**树形表格**
+    //    ⇒ 分页器只数**根节点**却把**整棵树**都渲染出来 ⇒ 会数错
+    //    ⇒ ⇒ 任务 tab **没有**分页器（里程碑 / 风险不受影响）
     await page.getByRole('tab', { name: '任务' }).click();
-    await expect(activePanel(page).locator('.ant-pagination')).toBeVisible();
+    await expect(activePanel(page).locator('.ant-pagination')).toHaveCount(0);
+    // 行照旧渲染（树形表格 ⇒ 任务一条不少）
+    // ⚠️ **限定在当前页签里**（antd 的 Tabs 不销毁切走的面板 ⇒ 里程碑那一页签的行还在 DOM 里）
+    await expect(
+      activePanel(page).locator('.ant-table-tbody tr.ant-table-row').first(),
+    ).toContainText('输出需求规格说明书');
 
     // 风险 tab：同样有分页器
     await page.getByRole('tab', { name: '风险' }).click();

@@ -26,17 +26,13 @@
  *    切换器（列表/看板/甘特）**住在列表视图的工具栏行里**
  *    ⇒ 它得知道当前是哪个视图、点了要切到哪去。
  */
-import { PlusOutlined } from '@ant-design/icons';
+import { DownOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons';
 import { type ProColumns, ProTable } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
 import { Alert, Button } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CRUD_PAGINATION,
-  useCrudColumns,
-  useCrudTable,
-} from '@/components/CrudTable';
+import { useCrudColumns, useCrudTable } from '@/components/CrudTable';
 import { deleteConfirmContent } from '@/components/CrudTable/deleteConfirmText';
 import { taskColumns } from '@/components/pm/columns/task';
 import {
@@ -67,6 +63,13 @@ import TaskModalForm from './TaskModalForm';
 import { TaskToolbar } from './TaskToolbar';
 import type { TaskView } from './TaskViewSwitcher';
 import { TaskViewSwitcher } from './TaskViewSwitcher';
+import {
+  buildTaskTree,
+  collectExpandableKeys,
+  flattenTaskTree,
+  TASK_TREE_MAX_DEPTH,
+  type TaskTreeRow,
+} from './buildTaskTree';
 import { useContentHeight } from './useContentHeight';
 import { useTableBodyHeight } from './useTableBodyHeight';
 import { useTaskDataset } from './useTaskDataset';
@@ -176,14 +179,87 @@ export function TaskListView({
   const datasetRef = useRef(dataset);
   datasetRef.current = dataset;
 
+  /*
+    **树形结构**（issue #562）—— 列表视图**本身就是一棵可展开的树**
+    （第 4 个「树视图」没了 ⇒ 树结构并进这里）。
+
+    ⚠️ **顺序不能反**：**先过滤 → 再组树**
+    ⇒ 树里看到的行集合 == 过滤后的任务集合（**一条不少**）。
+  */
+  const visibleTasks = useMemo(
+    () => filterTasks(dataset.tasks),
+    [dataset.tasks, filterTasks],
+  );
+
+  /** 组树（纯函数 —— 孤儿 / 环 / 超 3 层的处理见 ./buildTaskTree） */
+  const tree = useMemo(() => buildTaskTree(visibleTasks), [visibleTasks]);
+
+  /** 有子任务的节点（= 能展开/收起的那些） */
+  const expandableKeys = useMemo(
+    () => collectExpandableKeys(tree),
+    [tree],
+  );
+
   /**
-   * **共享的那份过滤**的最新值（给异步回调用）。
+   * **收起的节点**（issue #562）。
    *
-   * ⚠️ 同上：`requestLocal` 是 async 回调 ⇒ 闭包里的 `filterTasks`
-   *    可能是上一轮条件 ⇒ 用 ref 保证用的是**调用那一刻**的条件。
+   * ⚠️ **默认全部展开**（人 2026-12-24 拍板）⇒ 初始是**空集**
+   *    ⇒ 一进来就看到完整层级；点箭头才收起。
    */
-  const filterTasksRef = useRef(filterTasks);
-  filterTasksRef.current = filterTasks;
+  const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  /** 真正展开着的 key（默认全展开 ⇒ 除非用户手动收起过） */
+  const expandedKeys = useMemo(
+    () => expandableKeys.filter((key) => !collapsedKeys.has(key)),
+    [collapsedKeys, expandableKeys],
+  );
+  const expandedKeySet = useMemo(() => new Set(expandedKeys), [expandedKeys]);
+
+  /** 摊平成一行行（层级封顶 3 层 ⇒ 超出部分缩进显示，**不隐藏**） */
+  const treeRows = useMemo(
+    () => flattenTaskTree(tree, { expandedKeys }),
+    [expandedKeys, tree],
+  );
+
+  /** 任务 id → 它那一行的树信息（渲染时用） */
+  const treeRowById = useMemo(() => {
+    const map = new Map<number, TaskTreeRow>();
+    for (const row of treeRows) {
+      if (row.node.id != null) map.set(row.node.id, row);
+    }
+    return map;
+  }, [treeRows]);
+
+  /**
+   * **树行的最新快照**（给异步回调用 —— `request` 是 async 回调）。
+   *
+   * ⚠️ 同 `datasetRef`：闭包里的可能是上一轮的 ⇒ 用 ref 保证用的是
+   *    **调用那一刻**的树。
+   */
+  const treeRowsRef = useRef(treeRows);
+  treeRowsRef.current = treeRows;
+
+  /** 展开 / 收起一个节点（点箭头） */
+  const toggleTreeRow = useCallback((key: string) => {
+    setCollapsedKeys((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  /**
+   * **收起状态的签名**（变了 ⇒ ProTable 重跑一次 `request` ⇒ 表格重画）。
+   *
+   * ⚠️ 不加它 ⇒ 点箭头后表格**不会**重画（ProTable 只在 `params` 变时重新取数）。
+   */
+  const collapsedSignature = useMemo(
+    () => Array.from(collapsedKeys).sort().join(','),
+    [collapsedKeys],
+  );
 
   /**
    * 等数据集到位（issue #9）。
@@ -325,13 +401,20 @@ export function TaskListView({
   }, []);
 
   /**
-   * 列表的取数：**在本地做**（过滤 + 分页）。
+   * 列表的取数：**在本地做**（过滤 → 组树 → 摊平成行）。
    *
    * ⚠️ 筛选语义照后端（LIKE / eq 的区别）—— 见 ./filterTasks。
    *
    * ⚠️ **过滤只发生在这一处**（issue #418 验收标准第 4 条）：
    * `filterTasks` 是**共享 hook 绑定好的那个函数**（同一份已生效条件）
    * ⇒ 列表看到的行集合 == 甘特画出来的条形集合 == 看板上的卡片集合。
+   *
+   * ⚠️ **顺序不能反**（issue #562）：**先过滤 → 再组树**
+   * ⇒ 树里看到的行集合 == 过滤后的任务集合（一条不少）。
+   *
+   * ⚠️ **不分页**（issue #562）：**树形表格不分页**
+   * ⇒ 分页器只数根节点却把整棵树都渲染出来 ⇒ 会数错
+   * （口径与部门管理 `frontend/e2e/dept.spec.ts` 一致）。
    */
   const requestLocal = useCallback(
     async (params: {
@@ -341,14 +424,10 @@ export function TaskListView({
     }) => {
       // ⚠️ **等数据集到位**（issue #9）：见 `waitForDataset` 的注释。
       await waitForDataset();
-      const { current, pageSize } = params;
-      // ⚠️ **共享的那一份过滤**（条件来自共享状态，不是本地 state）
-      const filtered = filterTasksRef.current(datasetRef.current.tasks);
-      const size = pageSize ?? 10;
-      const start = ((current ?? 1) - 1) * size;
+      const rows = treeRowsRef.current;
       return {
-        data: filtered.slice(start, start + size),
-        total: filtered.length,
+        data: rows.map((row) => row.node.task),
+        total: rows.length,
         success: true,
       };
     },
@@ -363,7 +442,31 @@ export function TaskListView({
       projectOptions,
       projectNames,
       milestoneNames,
-    }),
+    }).map((column) =>
+      /*
+        **标题列 = 树形的落点**（issue #562）。
+
+        ⚠️ **只改「渲染」**（`render`）⇒ **列定义一个字不动**
+        （字段、宽度、顺序全部照旧 ⇒ 其它视图 / 导出 / 列设置都不受影响）。
+      */
+      column.dataIndex === 'title'
+        ? {
+            ...column,
+            render: (_: unknown, record: TaskOut) => {
+              const row =
+                record.id == null ? undefined : treeRowById.get(record.id);
+              return (
+                <TaskTreeTitleCell
+                  record={record}
+                  row={row}
+                  expanded={row ? expandedKeySet.has(row.key) : false}
+                  onToggle={toggleTreeRow}
+                />
+              );
+            },
+          }
+        : column,
+    ),
   ];
 
   /*
@@ -498,6 +601,38 @@ export function TaskListView({
           description={`${truncatedText}。表单的「所属里程碑」下拉按所选项目单独拉取(只含所选项目的里程碑),但它自己也受后端 100 条的上限约束 —— 所选项目的里程碑超过 100 个时,下拉里只有最新的 100 个。`}
         />
       ) : null}
+      {/*
+        **三条「不静默」提示**（issue #562 保留 #492 的口径）——
+        树结构并进列表视图后**不许丢**：
+
+        - **层级超过 3 层** ⇒ 一条提示（数据**一条不少**，只是缩进到第 3 层）；
+        - **孤儿任务**（父任务不存在）⇒ 一条提示（它们**当根**显示，不是被丢了）；
+        - **父子关系成环** ⇒ 一条提示（环上的任务**当根**显示，不会死循环）。
+      */}
+      {tree.deepCount > 0 ? (
+        <Alert
+          type="info"
+          showIcon
+          title={`有 ${tree.deepCount} 个任务超过了 ${TASK_TREE_MAX_DEPTH} 层，已折叠显示（缩进到第 ${TASK_TREE_MAX_DEPTH} 层）`}
+          data-testid="task-tree-depth-warning"
+        />
+      ) : null}
+      {tree.orphanCount > 0 ? (
+        <Alert
+          type="warning"
+          showIcon
+          title={`有 ${tree.orphanCount} 个任务的父任务不存在，已按根任务显示`}
+          data-testid="task-tree-orphan-warning"
+        />
+      ) : null}
+      {tree.hasCycle ? (
+        <Alert
+          type="warning"
+          showIcon
+          title="部分任务的父子关系构成了环，已按根任务显示"
+          data-testid="task-tree-cycle-warning"
+        />
+      ) : null}
       <ProTable<TaskOut>
         /*
           ⚠️ **标题在这里**（issue #272）：「任务管理」落在**表格上方那一行的左侧**，
@@ -540,13 +675,43 @@ export function TaskListView({
           就是 `title` / `status_code` … ⇒ **筛选语义完全由 filterTasks 决定**
           ⇒ 与改造前完全一致（不多一套筛选逻辑）。
         */
-        params={{ ...filters.params, __v: dataset.dataUpdatedAt }}
+        params={{
+          ...filters.params,
+          __v: dataset.dataUpdatedAt,
+          /*
+            ⚠️ **收起状态的变化**（issue #562）⇒ ProTable 重跑一次 `request`
+            ⇒ 表格重画（否则点箭头后行数不变 ⇒ 看起来没反应）。
+          */
+          __tree: collapsedSignature,
+        }}
         /*
           ⚠️ **关掉 ProTable 自带的搜索表单**：搜索与筛选都收进工具栏
           （搜索框 + 「查询」+ 「筛选」面板）⇒ 不要那一整块表单。
         */
         search={false}
-        pagination={CRUD_PAGINATION}
+        /*
+          ⚠️ **不分页**（issue #562）—— **树形表格不分页**。
+
+          为什么：分页器只数**根节点**，却把**整棵树**都渲染出来 ⇒ 数错
+          （页脚说 N 条，页面里其实有 N + 所有后代）。
+          ⇒ 与部门管理（`frontend/e2e/dept.spec.ts`）**同一口径**。
+        */
+        pagination={false}
+        /*
+          ⚠️ **每行带上树的信息**（issue #562）：
+          `data-level` = **渲染层级**（封顶 3 层）· `data-depth` = **真实层级**
+          ⇒ UI 上能说清楚「它其实更深」⇒ 单测 / e2e 也能据此断言。
+        */
+        onRow={(record) => {
+          const row =
+            record.id == null ? undefined : treeRowById.get(record.id);
+          return {
+            'data-testid': 'task-tree-row',
+            'data-task-id': record.id ?? undefined,
+            'data-level': row?.level,
+            'data-depth': row?.depth,
+          } as React.HTMLAttributes<HTMLTableRowElement>;
+        }}
         /*
           ⚠️ **载入期间不显示「暂无数据」**（issue #66）：
           自绘覆盖层删掉以后，antd 的空状态文字会露在载入遮罩下面
@@ -696,5 +861,74 @@ export function TaskListView({
           ⇒ 空区有高度 ⇒ 圈有地方待着。
       */}
     </div>
+  );
+}
+
+/** 一层的缩进（px）—— 与 #492 的树视图同一口径 */
+const INDENT_PX = 24;
+
+/** 展开 / 收起按钮的宽度（各行对齐 ⇒ 固定宽度占位） */
+const TOGGLE_PX = 24;
+
+/**
+ * **标题列里的树形装饰**（issue #562）。
+ *
+ * 组成：**缩进**（按层级）+ **展开 / 收起箭头**（有子任务时）+ **标题**。
+ *
+ * ⚠️ **缩进挂在标题列里**（不是整行）⇒ 勾选与状态那些列**横向对齐**
+ *    ⇒ 层级只由标题的缩进表达。
+ * ⚠️ `row.level` 是**渲染层级**（封顶 3 层）⇒ 超过 3 层的照样显示（只是缩进一样）。
+ */
+function TaskTreeTitleCell({
+  record,
+  row,
+  expanded,
+  onToggle,
+}: {
+  /** 这一行的任务 */
+  record: TaskOut;
+  /** 这一行的树信息（没有 ⇒ 不在树里 ⇒ 当平铺的一行显示） */
+  row?: TaskTreeRow;
+  /** 展开 / 收起图标（由父组件按状态传进来） */
+  expanded: boolean;
+  /** 展开 / 收起 */
+  onToggle(key: string): void;
+}): React.ReactElement {
+  const level = row?.level ?? 1;
+  return (
+    <span
+      className="flex min-w-0 items-center gap-1"
+      data-role="task-tree-title-cell"
+    >
+      {/* 缩进（按层级；没有树信息时 = 0） */}
+      <span
+        data-role="task-tree-indent"
+        style={{ width: (level - 1) * INDENT_PX, flexShrink: 0 }}
+      />
+      {row?.hasChildren ? (
+        <Button
+          type="text"
+          size="small"
+          data-testid="task-tree-toggle"
+          aria-label="展开 / 收起子任务"
+          icon={
+            <span data-role="task-tree-toggle-icon">
+              {expanded ? <DownOutlined /> : <RightOutlined />}
+            </span>
+          }
+          onClick={() => {
+            onToggle(row.key);
+          }}
+        />
+      ) : (
+        <span style={{ width: TOGGLE_PX, flexShrink: 0 }} />
+      )}
+      {/*
+        ⚠️ **不许截断**（issue #562）：标题**照旧换行**（与改造前的列表一致）
+        ⇒ 标题太长时行会变高 ⇒ 表格体**吃得下**、会自己滚
+        ⇒ （`truncate` 会把行压扁 ⇒ 内容变矮 ⇒ 表格体不再吃满高度）
+      */}
+      <span data-role="task-tree-title">{record.title ?? '-'}</span>
+    </span>
   );
 }

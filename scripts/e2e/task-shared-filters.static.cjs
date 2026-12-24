@@ -205,7 +205,14 @@ console.log('④ 过滤只走同一份 filterTasks（三个视图共用）');
   );
   check(
     '列表视图：用共享的那份 filterTasks 过滤（不自己再筛一遍）',
-    /filterTasksRef\.current\(/.test(list) &&
+    /*
+      ⚠️ **issue #562 改的口径**：列表视图改成「**先过滤 → 再组树**」
+      ⇒ 过滤发生在**渲染期**（`filterTasks(dataset.tasks)`）
+      ⇒ 而不是在 `request` 回调里切片（分页已经去掉了）。
+      ⇒ 两种写法都算数，但**不许**直接引 `./filterTasks`（那就成第二份筛选了）。
+    */
+    (/filterTasks\(\s*dataset\.tasks\s*\)/.test(list) ||
+      /filterTasksRef\.current\(/.test(list)) &&
       !/import\s*\{\s*filterTasks\s*\}\s*from\s*'\.\/filterTasks'/.test(list),
     '列表视图没有走共享的 filterTasks（或直接引了 filterTasks.ts）',
   );

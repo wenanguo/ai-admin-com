@@ -1,5 +1,4 @@
 import {
-  ApartmentOutlined,
   AppstoreOutlined,
   BarChartOutlined,
   UnorderedListOutlined,
@@ -8,16 +7,20 @@ import { Segmented } from 'antd';
 import type React from 'react';
 
 /**
- * **视图切换器**（列表 / 看板 / 甘特 / **树**）—— **四个视图共用**这一个组件。
+ * **视图切换器**（列表 / 看板 / 甘特）—— **三个视图共用**这一个组件。
  *
  * ## 为什么抽出来
  *
- * 切换器现在**住在四个视图里**（issue #282 · #492）：
+ * 切换器现在**住在三个视图里**（issue #282）：
  * - 列表视图 ⇒ 落在 ProTable 的**工具栏行末尾**（= 齿轮左边 ⇒ 最右）；
- * - 看板 / 甘特 / 树 ⇒ 落在各自 `ProCard` 的 **`extra`**（标题行右侧）。
+ * - 看板 / 甘特 ⇒ 落在各自 `ProCard` 的 **`extra`**（标题行右侧）。
  *
- * ⇒ 四个视图各写一份的话，**选项与图标会漂**（改一个忘了另一个）
+ * ⇒ 三个视图各写一份的话，**选项与图标会漂**（改一个忘了另一个）
  * ⇒ 而且「切换器长什么样」这件事要改就得改多处 ⇒ **抽成一份**。
+ *
+ * ⚠️ **只有三个选项**（issue #562）：第 4 个「树」视图**没了**
+ *    ⇒ 树结构**并进列表视图**了（列表 = 可展开的树形表格）
+ *    ⇒ ⇒ 切换器回到 **列表 / 看板 / 甘特**。
  *
  * ## 为什么放在这个文件里（而不是 `TaskWorkspace`）
  *
@@ -26,21 +29,20 @@ import type React from 'react';
  * ⇒ 切换器的类型（`TaskView`）跟着组件走 ⇒ 一处来源。
  */
 
-/** 四种展现形式（树视图 = issue #492） */
-export type TaskView = 'list' | 'board' | 'gantt' | 'tree';
+/** 三种展现形式（issue #562：树结构并进「列表」⇒ 少了第 4 种） */
+export type TaskView = 'list' | 'board' | 'gantt';
 
 /**
  * Segmented 的选项（图标 + 文案）。
  *
- * ⚠️ **前三个选项的文案一个字都不许改**（`列表` / `看板` / `甘特`）
+ * ⚠️ **这三个选项的文案一个字都不许改**（`列表` / `看板` / `甘特`）
  *    ⇒ e2e 靠它们定位。
- * ⚠️ 第四个是**树视图**（issue #492）⇒ 文案 `树`（新的 ⇒ 没有历史包袱）。
+ * ⛔ **不许再加回「树」**（issue #562）⇒ 树结构在**列表视图**里呈现。
  */
 const VIEW_OPTIONS = [
   { label: '列表', value: 'list', icon: <UnorderedListOutlined /> },
   { label: '看板', value: 'board', icon: <AppstoreOutlined /> },
   { label: '甘特', value: 'gantt', icon: <BarChartOutlined /> },
-  { label: '树', value: 'tree', icon: <ApartmentOutlined /> },
 ];
 
 /** 视图切换器的 props */
