@@ -1953,6 +1953,32 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 #### 📌 **后续**（候选，未开单）
 
 - **v3.4 其余**：会话持久化 + 模型切换（要后端配合 ⇒ ⇒ 走 #499 的 B25 / B26）· P50/P90 进度预测（要 #499 B1–B5）· 会话数据源与冲突规则
+### 2026-12-24 · **v3.4 · #574 收工**（评论回复改线程式嵌套）
+
+- **领活**：人 2026-12-24 指示「**你去获取 issue 开发**」⇒ ⇒ PM 从 `ready` 队列领了 **#574**（`pick-next --issue 574 --claim`）⇒ ⇒ 派给开发 agent
+- **落了什么**（PR #576 `d8ec36b7`）：
+  | # | 结果 |
+  | -- | ---- |
+  | ① | ⭐ **子回复不再渲染成带边框的独立卡片** ⇒ ⇒ 改走 `REPLY_STYLE`（父评论仍走 `CARD_STYLE`）⇒ ⇒ `comment-replies` **移进父卡片 DOM 内** |
+  | ② | ⭐ **线程线**：**2px 浅灰竖线**（`rgba(5,5,5,0.08)`）⇒ ⇒ 实现比要求更讲究：**做成内层 flex 项**（`THREAD_RAIL_STYLE`）⇒ ⇒ **从头贯穿到脚**，而不是父容器 `borderLeft` |
+  | ③ | **子回复头像 24px**（主评论 28px）· 姓名 · 时间 · 内容 · 操作行齐全 · 更深层继续按层缩进（沿用 `INDENT_MAX_LEVEL=3`） |
+  | ④ | ⭐ **回复输入框进竖线区域**（`REPLY_EDITOR_STYLE`）⇒ ⇒ 紧跟父评论操作行下方、缩进对齐子回复 |
+  | ⑤ | ⛔ **口径不变**：`parent_id` 提交 · 编辑保留原 `parent_id` · 孤儿回复当根 · 权限门控 · `commentThread.ts` 组树纯函数 · 既有 `data-testid` 全部保留 · **不加「回复 @某人」前缀** |
+  | ⑥ | **测试齐**：单测 **+188** · e2e **+74** · 静态守卫 `comments-panel-card.static.cjs` **+60**（钉新口径）· 一篇 note |
+- **PM 的独立验收**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | ① 子回复不再带边框 | ✅ `style={isReply ? REPLY_STYLE : CARD_STYLE}` |
+  | ② 竖线 | ✅ `THREAD_RAIL_STYLE`（内层 flex · 2px · `rgba(5,5,5,0.08)`）|
+  | ③ 子回复头像 | ✅ `SUB_AVATAR_STYLE` = **24px**（`AVATAR_STYLE` 是 28px）|
+  | ④ `comment-replies` 在父卡片内 | ✅ DOM 顺序：父 `comment-card` ⇒ 内含 `THREAD_ROW` ⇒ `comment-replies` |
+  | static 守卫 | ✅ **39 个全过** |
+  | 前端单测 | ✅ **137 文件 / 1263 用例**全过 |
+  | **Playwright 真浏览器** | ✅ **275 passed** |
+
+- ⚠️ **一条本地 flake 的观察**（**不是代码问题**）：第一次全量跑时 `AiMeetingSummaryModal.test.tsx` 与 `PermissionModal.test.tsx` 失败
+  ⇒ ⇒ 但**单独跑这两个文件通过**（17 用例）· **CI 的 build job（全量覆盖率跑法）success** · **本地复跑全绿** ⇒ ⇒ ⇒ 判定为**本地全量跑的相互干扰**，**与 #574 无关**（#574 只改评论模块）
+
 ## 变更记录
 
 | 日期 | 变更 |
