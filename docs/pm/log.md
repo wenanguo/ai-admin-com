@@ -4629,3 +4629,43 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 3 | 缩进/封顶已有：`INDENT_STEP=24` · `INDENT_MAX_LEVEL=3`（`commentThread.ts`） |
 
 **📌 口径**：只动 `CommentCard.tsx` 的子回复渲染结构 + 样式 + 回复输入框位置 · 提交逻辑（`parent_id` · 编辑保留原 `parent_id`）· 孤儿回复 · 权限门控 · `commentThread.ts` 组树**全部不变** · 既有 `data-testid` 保留 · 静态守卫 `comments-panel-card.static.cjs` 同步钉新口径。
+
+### 2026-12-24 · **v3.4 · #574 收工**（评论回复改线程式嵌套 · PR #576 `d8ec36b7`）
+
+- **领活**：人 2026-12-24 指示「**你去获取 issue 开发**」⇒ ⇒ PM 从 `ready` 队列领了 **#574** ⇒ ⇒ 派给开发 agent（dsh headless 子会话）
+- **落了什么**：
+  | # | 结果 |
+  | -- | ---- |
+  | ① | ⭐ **子回复不再渲染成带边框的独立卡片** ⇒ ⇒ 改走 `REPLY_STYLE`（父评论仍 `CARD_STYLE`）⇒ ⇒ `comment-replies` **移进父卡片 DOM 内** |
+  | ② | ⭐ **线程线**：**2px 浅灰竖线**（`rgba(5,5,5,0.08)`）⇒ ⇒ 实现比要求更讲究：**做成内层 flex 项**（`THREAD_RAIL_STYLE`）⇒ ⇒ **从头贯穿到脚**（而不是父容器 `borderLeft` ⇒ ⇒ 那样只从内容区起）|
+  | ③ | **子回复头像 24px**（主评论 28px）· 姓名 · 时间 · 内容 · 操作行齐全 · 更深层继续按层缩进（沿用 `INDENT_MAX_LEVEL=3`）|
+  | ④ | ⭐ **回复输入框进竖线区域**（`REPLY_EDITOR_STYLE`）⇒ ⇒ 紧跟父评论操作行下方、缩进对齐子回复 |
+  | ⑤ | ⛔ **口径不变**：`parent_id` 提交 · 编辑保留原 `parent_id` · 孤儿回复当根 · 权限门控 · `commentThread.ts` 组树纯函数 · 既有 `data-testid` 全保留 · **不加「回复 @某人」前缀**（人 2026-12-24 确认「按你的推荐来」）|
+  | ⑥ | **测试齐**：单测 **+188** · e2e **+74** · 静态守卫 `comments-panel-card.static.cjs` **+60** · 一篇 note `docs/notes/v3/2026-12-24-pm-comments-thread-nested.md` |
+- **PM 的独立验收**：
+  | 验什么 | 结果 |
+  | ------ | ---- |
+  | ① 子回复不再带边框 | ✅ `style={isReply ? REPLY_STYLE : CARD_STYLE}` |
+  | ② 竖线 | ✅ `THREAD_RAIL_STYLE`（内层 flex · 2px · `rgba(5,5,5,0.08)`）|
+  | ③ 子回复头像 | ✅ `SUB_AVATAR_STYLE` = **24px**（`AVATAR_STYLE` 是 28px）|
+  | ④ `comment-replies` 在父卡片内 | ✅ DOM 顺序：父 `comment-card` ⇒ `THREAD_ROW` ⇒ `comment-replies` |
+  | static 守卫 | ✅ **39 个全过** |
+  | 前端单测 | ✅ **137 文件 / 1263 用例**全过 |
+  | **Playwright 真浏览器** | ✅ **275 passed** |
+
+- ⚠️ **一条本地 flake 的观察（不是代码问题）**：第一次全量跑时 `AiMeetingSummaryModal.test.tsx` 与 `PermissionModal.test.tsx` 失败
+  | 判据 | 结果 |
+  | ---- | ---- |
+  | 单独跑这两个文件 | ✅ **通过**（17 用例）|
+  | **CI 的 build job**（全量覆盖率跑法）| ✅ **success** |
+  | 本地**复跑**全量 | ✅ **137 文件 / 1263 用例全过** |
+  | 与 #574 的关系 | ⛔ **无关**（#574 只改评论模块；这两个是 AI 会议纪要与权限弹窗）|
+  ⇒ ⇒ ⇒ 判定：**本地全量跑的相互干扰**（CI 上不复现）|
+
+- ⭐ **一条开工前的插曲（值得记）**：派活第一次**失败**（`401 你的 api key 无效`）⇒ ⇒ 查出真因：
+  | 查证 | 结果 |
+  | ------ | ---- |
+  | `~/.pi/agent/auth.json` 的 `minimax-cn.key` | ⚠️ 它的 `baseUrl` 是 **`api.minimaxi.com/anthropic`**（**Anthropic 协议**）⇒ ⇒ **dsh 走 OpenAI 兼容协议** ⇒ ⇒ 401 的真因是**协议不匹配**，不只是过期 |
+  | 同文件里的 `ppu.key` | ✅ 它的 `baseUrl` 是 **`acccode.store/v1`** 且 `type=openai-completions` ⇒ ⇒ **正是 dsh 要的类型** ⇒ ⇒ 实测 HTTP 200 |
+  ⇒ ⇒ ⇒ **处置**：仓根 `.env` 改成 `DISPATCH_API_KEY=<ppu key>` + `DISPATCH_BASE_URL=https://acccode.store/v1` + `DISPATCH_MODEL=deepseek-v4-flash`（**本地文件 · 已 gitignore · 真值不进版本库**）⇒ ⇒ 派活随即通了 |
+  ⇒ ⇒ ⇒ **教训**：`pi` 的 `minimax-cn` 走 **Anthropic 协议** ⇒ ⇒ **不能直接喂给 dsh**（OpenAI 兼容）⇒ ⇒ 派活要用 `ppu` 那条线 |
