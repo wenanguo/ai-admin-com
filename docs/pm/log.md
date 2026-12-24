@@ -4436,3 +4436,23 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 3 | `frontend/src/app.tsx` 的 `layout: RunTimeLayoutConfig` 只覆盖了 `siderWidth: 200` · `defaultCollapsed: true` · `breakpoint: false` 等 ⇒ **没动过高度** |
 
 **📌 PM 给的范围口径**：只动顶部横栏高度（44px）⇒ **不改侧边栏 200 / 默认收缩 / 主题色 / 内容区 padding** ⇒ 与在途的 #539（home 页）· #543（项目详情页页签）各改各的文件 ⇒ **不冲突** ⇒ 规模**小**。
+
+### 2026-12-24 · **v3.4 追加 #560**（删除项目详情页标题栏的「← 工作台」回链）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #560 | 删除项目详情页标题栏的「← 工作台」链接（`data-testid="pm-project-back-to-dashboard"`） | 🟢 ready |
+
+**⭐ 人 2026-12-24 的原话**：「把项目详情页里面的 工作台的链接删除」⇒ PM 确认只删详情页标题栏那一处，**项目列表页工具栏的「工作台」入口保留**。
+
+**⭐ PM 查完的事实**：
+
+| # | 事实 |
+| -- | ---- |
+| 1 | 链接在 `frontend/src/pages/module_pm/project/detail.tsx` 标题栏 `Space` 里（约 258–264 行，注释：issue #490 引入 ⇒ #539 后改指 `/dashboard/analysis`） |
+| 2 | 结构守卫 `scripts/e2e/pm-dashboard.static.cjs` 第 249–254 行有一条「项目详情页：有回工作台的链接」⇒ **要求反转为钉住「详情页不再有回链」**（不是删掉断言） |
+| 3 | `frontend/src/pages/module_pm/project/detail.test.tsx` 顶部注释提到该回链 ⇒ 同步更新 |
+
+**📌 范围口径**：只删详情页标题栏那个链接 + 同步守卫/单测 ⇒ 不动 `ProjectListView` 工具栏的「工作台」入口 · 不动 `/dashboard/analysis` 路由 · 不动页签 ⇒ 规模**小**。
