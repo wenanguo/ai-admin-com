@@ -1,9 +1,5 @@
-import XMarkdown from '@ant-design/x-markdown';
-import '@ant-design/x-markdown/es/XMarkdown/index.css';
 import { useAccess, useModel } from '@umijs/max';
-import { Button, Drawer, Empty, Input, Popconfirm, Select, Spin, Tag } from 'antd';
-import dayjs from 'dayjs';
-import relativeTime from 'dayjs/plugin/relativeTime';
+import { Button, Drawer, Empty, Input, Select, Spin } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   CommentCreateParams,
@@ -21,11 +17,13 @@ import {
   toMentionsPayload,
 } from '@/services/api/pm/mentionShape';
 import { loadAssigneeOptions } from '../columns/assigneeOptions';
-
-dayjs.extend(relativeTime);
+import { CommentCard } from './CommentCard';
+import { buildCommentTree } from './commentThread';
+import './CommentsPanel.css';
 
 /**
- * **评论面板**（通用）—— issue #470（任务评论）泛化而来，issue #493 扩到 5 类目标。
+ * **评论面板**（通用）—— issue #470（任务评论）泛化而来，issue #493 扩到 5 类目标，
+ * issue #564 改成**卡片式 + 嵌套回复**。
  *
  * ## 为什么是**独立面板**而不是详情抽屉的一个页签
  *
@@ -55,11 +53,20 @@ dayjs.extend(relativeTime);
  *
  * ⚠️ 「编辑 / 删除」还要**是自己的评论**（`created_id === 当前用户 id`）
  *    ⇒ **别人的评论一律只读**（没有那两个按钮）。
+ *    ⇒ 「回复」也要 `create` 权限（**没有 create ⇒ 连回复都不给**）。
  *
  * ## 评论列表**不分页**
  *
  * 后端 `list` 虽分页，但按 `target_id` 过滤后量很小 ⇒ **一次全取**
  * ⇒ ⇒ 面板里**没有翻页控件**（这是明确口径，不是漏了）。
+ *
+ * ## 卡片式 + 嵌套回复（issue #564）
+ *
+ * - **一条评论 = 一张卡片**（头像 · 姓名 · 时间 · 内容 · 底部操作行）⇒ 见 `./CommentCard`；
+ * - **回复**：点「回复」⇒ 就地展开输入框 ⇒ 发送时 `parent_id` = 该条评论的 id
+ *   ⇒ ⇒ 子回复**缩进**显示（每层 24px）；
+ * - ⭐ **孤儿回复**：父评论被**软删** ⇒ 子回复**照样返回**（`parent_id` 指向不存在的 id）
+ *   ⇒ ⇒ 前端**当根显示**（**不丢数据**、**不崩**）⇒ 组树见 `./commentThread`。
  *
  * ## @ 的人怎么选
  *
@@ -256,7 +263,7 @@ function CommentsPanelBody({
   const canUpdate = access.hasPermission(PM_COMMENT_PERMS.update);
   const canDelete = access.hasPermission(PM_COMMENT_PERMS.delete);
 
-  /** 评论列表 */
+  /** 评论列表（**一次全取** ⇒ 前端自己组树） */
   const [comments, setComments] = useState<CommentOut[]>([]);
   /** 取数中 */
   const [loading, setLoading] = useState(false);
@@ -268,10 +275,19 @@ function CommentsPanelBody({
   const [userOptions, setUserOptions] = useState<
     { label: string; value: number }[]
   >([]);
-  /** 正在编辑的那条评论的 id（null = 不是编辑态） */
-  const [editingId, setEditingId] = useState<number | null>(null);
+  /** 正在编辑的那条评论（null = 不是编辑态） */
+  const [editingComment, setEditingComment] = useState<CommentOut | null>(null);
+  /** 正在回复的那条评论的 id（null = 没展开回复框） */
+  const [replyingToId, setReplyingToId] = useState<number | null>(null);
+  /** 回复框里的内容 */
+  const [replyContent, setReplyContent] = useState('');
   /** 写操作进行中 */
   const [submitting, setSubmitting] = useState(false);
+
+  /**
+   * **组好的评论树**（issue #564：先排序 ⇒ 再组树 ⇒ 孤儿当根）。
+   */
+  const tree = useMemo(() => buildCommentTree(comments), [comments]);
 
   /**
    * 拉评论列表。
@@ -288,7 +304,7 @@ function CommentsPanelBody({
         page_no: 1,
         page_size: 100,
       });
-      setComments(sortByTime(res?.data?.items ?? []));
+      setComments(res?.data?.items ?? []);
     } catch {
       // 失败提示由请求层统一弹（见 src/requestErrorConfig.ts）⇒ 这里只兜住状态
       setComments([]);
@@ -342,10 +358,10 @@ function CommentsPanelBody({
   const resetEditor = useCallback(() => {
     setContent('');
     setMentioned([]);
-    setEditingId(null);
+    setEditingComment(null);
   }, []);
 
-  /** 发一条新评论 */
+  /** 发一条新评论（**根评论** ⇒ `parent_id` = null） */
   const handleSend = useCallback(async () => {
     if (targetId == null) return;
     const trimmed = content.trim();
@@ -361,6 +377,8 @@ function CommentsPanelBody({
           mentioned.map((item) => [item.id, item.name] as const),
         ),
       ),
+      // ⭐ 根评论 ⇒ 没有父评论
+      parent_id: null,
     };
     setSubmitting(true);
     try {
@@ -376,7 +394,7 @@ function CommentsPanelBody({
 
   /** 进入编辑态（把评论内容与 @ 的人搬进输入区） */
   const handleStartEdit = useCallback((comment: CommentOut) => {
-    setEditingId(comment.id ?? null);
+    setEditingComment(comment);
     setContent(comment.content ?? '');
     const ids = extractMentionedUserIds(comment.mentions);
     const names = extractMentionedUserNames(comment.mentions);
@@ -392,12 +410,12 @@ function CommentsPanelBody({
 
   /** 保存编辑 */
   const handleSaveEdit = useCallback(async () => {
-    if (targetId == null || editingId == null) return;
+    if (targetId == null || editingComment?.id == null) return;
     const trimmed = content.trim();
     if (!trimmed) return;
     setSubmitting(true);
     try {
-      await updateComment(editingId, {
+      await updateComment(editingComment.id, {
         target_type_code: targetTypeCode,
         target_id: targetId,
         content: trimmed,
@@ -407,6 +425,8 @@ function CommentsPanelBody({
             mentioned.map((item) => [item.id, item.name] as const),
           ),
         ),
+        // ⚠️ 改的是**回复**时 ⇒ `parent_id` 保持原样（别把回复降级成根评论）
+        parent_id: editingComment.parent_id ?? null,
       });
       resetEditor();
       await loadComments();
@@ -417,7 +437,7 @@ function CommentsPanelBody({
     }
   }, [
     content,
-    editingId,
+    editingComment,
     loadComments,
     mentioned,
     resetEditor,
@@ -431,14 +451,62 @@ function CommentsPanelBody({
       if (comment.id == null) return;
       try {
         await deleteComments([comment.id]);
-        if (editingId === comment.id) resetEditor();
+        if (editingComment?.id === comment.id) resetEditor();
+        if (replyingToId === comment.id) {
+          setReplyingToId(null);
+          setReplyContent('');
+        }
         await loadComments();
       } catch {
         // 失败提示由请求层统一弹
       }
     },
-    [editingId, loadComments, resetEditor],
+    [editingComment, loadComments, replyingToId, resetEditor],
   );
+
+  /** 点「回复」⇒ 就地展开回复框 */
+  const handleStartReply = useCallback((comment: CommentOut) => {
+    if (comment.id == null) return;
+    setReplyingToId(comment.id);
+    setReplyContent('');
+  }, []);
+
+  /** 取消回复 */
+  const handleCancelReply = useCallback(() => {
+    setReplyingToId(null);
+    setReplyContent('');
+  }, []);
+
+  /** 回复框内容变了 */
+  const handleReplyContentChange = useCallback((value: string) => {
+    setReplyContent(value);
+  }, []);
+
+  /** 发送回复（⭐ `parent_id` = 被回复的那条评论的 id） */
+  const handleSendReply = useCallback(async () => {
+    if (targetId == null || replyingToId == null) return;
+    const trimmed = replyContent.trim();
+    if (!trimmed) return;
+    const payload: CommentCreateParams = {
+      target_type_code: targetTypeCode,
+      target_id: targetId,
+      content: trimmed,
+      mentions: toMentionsPayload([]),
+      // ⭐ **父评论 id** ⇒ 后端把它挂成子回复
+      parent_id: replyingToId,
+    };
+    setSubmitting(true);
+    try {
+      await createComment(payload);
+      setReplyingToId(null);
+      setReplyContent('');
+      await loadComments();
+    } catch {
+      // 失败提示由请求层统一弹 ⇒ 保留回复内容
+    } finally {
+      setSubmitting(false);
+    }
+  }, [loadComments, replyContent, replyingToId, targetId, targetTypeCode]);
 
   /** @ 选择器的值（被 @ 的用户 id） */
   const mentionValues = useMemo(
@@ -448,130 +516,38 @@ function CommentsPanelBody({
 
   return (
     <>
-      {/* 列表 */}
+      {/* 列表（**卡片式** ⇒ 一条评论一张卡片 ⇒ 子回复缩进） */}
       <div data-testid={`${tp}comments-list`}>
         {loading && comments.length === 0 ? (
           <div style={{ padding: 24, textAlign: 'center' }}>
             <Spin />
           </div>
-        ) : comments.length === 0 ? (
+        ) : tree.length === 0 ? (
           <div style={{ padding: 24 }}>
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有评论" />
           </div>
         ) : (
-          comments.map((comment) => {
-            const commentId = comment.id ?? null;
-            const isOwn =
-              commentId != null &&
-              currentUserId != null &&
-              comment.created_id === currentUserId;
-            const mentionNames = extractMentionedUserNames(comment.mentions);
-            const mentionIds = extractMentionedUserIds(comment.mentions);
-            const editing = editingId != null && editingId === commentId;
-
-            return (
-              <div
-                key={commentId ?? `${comment.created_time ?? ''}-${comment.content}`}
-                data-testid={`${tp}comment-item`}
-                data-comment-id={commentId ?? undefined}
-                style={{
-                  padding: '12px 0',
-                  borderBottom: '1px solid rgba(5, 5, 5, 0.06)',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    marginBottom: 4,
-                  }}
-                >
-                  <strong data-testid={`${tp}comment-author`}>
-                    {comment.created_by?.name ??
-                      comment.created_by?.username ??
-                      '未知用户'}
-                  </strong>
-                  <span
-                    data-testid={`${tp}comment-time`}
-                    style={{ fontSize: 12, color: 'rgba(0, 0, 0, 0.45)' }}
-                  >
-                    {formatTime(comment.created_time)}
-                  </span>
-                  {/* 编辑 / 删除：只在自己的评论上出现（别人的评论只读） */}
-                  {isOwn && canUpdate && !editing ? (
-                    <Button
-                      type="link"
-                      size="small"
-                      data-testid={`${tp}comment-edit`}
-                      onClick={() => handleStartEdit(comment)}
-                    >
-                      编辑
-                    </Button>
-                  ) : null}
-                  {isOwn && canDelete && !editing ? (
-                    <Popconfirm
-                      title="删除这条评论？"
-                      okText="删除"
-                      cancelText="取消"
-                      onConfirm={() => handleDelete(comment)}
-                    >
-                      <Button
-                        type="link"
-                        size="small"
-                        danger
-                        data-testid={`${tp}comment-delete`}
-                      >
-                        删除
-                      </Button>
-                    </Popconfirm>
-                  ) : null}
-                </div>
-
-                {/* 内容：Markdown 渲染（⛔ 不用 dangerouslySetInnerHTML） */}
-                <div data-testid={`${tp}comment-content`}>
-                  {editing ? null : (
-                    <CommentMarkdown content={comment.content ?? ''} />
-                  )}
-                </div>
-
-                {/* @ 了谁 */}
-                {mentionNames.length > 0 ? (
-                  <div
-                    data-testid={`${tp}comment-mentions`}
-                    style={{ marginTop: 4, display: 'flex', gap: 4 }}
-                  >
-                    {mentionNames.map((name) => (
-                      <Tag key={name} data-testid={`${tp}comment-mention`} bordered={false}>
-                        @{name}
-                      </Tag>
-                    ))}
-                  </div>
-                ) : mentionIds.length > 0 ? (
-                  <div
-                    data-testid={`${tp}comment-mentions`}
-                    style={{ marginTop: 4, display: 'flex', gap: 4 }}
-                  >
-                    {mentionIds.map((id) => (
-                      <Tag key={id} data-testid={`${tp}comment-mention`} bordered={false}>
-                        #{id}
-                      </Tag>
-                    ))}
-                  </div>
-                ) : null}
-
-                {/* 编辑态：内容与 @ 的人就在下面那块输入区里改 */}
-                {editing ? (
-                  <div
-                    data-testid={`${tp}comment-editing-hint`}
-                    style={{ fontSize: 12, color: 'rgba(0, 0, 0, 0.45)' }}
-                  >
-                    正在编辑这条评论 ⇒ 在下方改完点「保存」
-                  </div>
-                ) : null}
-              </div>
-            );
-          })
+          tree.map((node) => (
+            <CommentCard
+              key={node.comment.id ?? node.comment.created_time ?? ''}
+              node={node}
+              tp={tp}
+              currentUserId={currentUserId}
+              canCreate={canCreate}
+              canUpdate={canUpdate}
+              canDelete={canDelete}
+              editingId={editingComment?.id ?? null}
+              replyingToId={replyingToId}
+              replyContent={replyContent}
+              submitting={submitting}
+              onStartReply={handleStartReply}
+              onCancelReply={handleCancelReply}
+              onReplyContentChange={handleReplyContentChange}
+              onSendReply={handleSendReply}
+              onStartEdit={handleStartEdit}
+              onDelete={handleDelete}
+            />
+          ))
         )}
       </div>
 
@@ -600,7 +576,7 @@ function CommentsPanelBody({
                 style={{ width: '100%' }}
               />
             </div>
-            {editingId != null ? (
+            {editingComment != null ? (
               <>
                 <Button onClick={handleCancelEdit}>取消</Button>
                 <Button
@@ -627,44 +603,6 @@ function CommentsPanelBody({
       ) : null}
     </>
   );
-}
-
-/**
- * 评论内容的 **Markdown 渲染**。
- *
- * 用的是仓里**已有**的 `@ant-design/x-markdown`（`src/pages/Welcome.tsx` 同一套）
- * ⇒ ⇒ **不自己拼 HTML**（⛔ `dangerouslySetInnerHTML`）。
- *
- * ⚠️ `streaming={false}` ⇒ 一次性渲染完（默认的流式打字机效果会让内容慢慢出现
- *    ⇒ 面板里像在加载）。
- */
-function CommentMarkdown({ content }: { content: string }): React.ReactElement {
-  if (!content) return <span style={{ color: 'rgba(0,0,0,0.45)' }}>（空）</span>;
-  return <XMarkdown content={content} streaming={false} />;
-}
-
-/**
- * **按时间正序**排（验收标准：评论列表按时间正序）。
- *
- * ⚠️ 后端 `list` 的排序口径不在前端契约里 ⇒ 前端**自己排一遍**，
- *    保证「先发的在上面」（后端若已正序 ⇒ 这里不动它）。
- */
-function sortByTime(comments: CommentOut[]): CommentOut[] {
-  // ⚠️ 用 `toSorted`（不改原数组）—— react-doctor 的 `js-tosorted-immutable`
-  return comments.toSorted((a, b) => {
-    const left = a.created_time ? dayjs(a.created_time).valueOf() : 0;
-    const right = b.created_time ? dayjs(b.created_time).valueOf() : 0;
-    if (!Number.isFinite(left) || !Number.isFinite(right)) return 0;
-    return left - right;
-  });
-}
-
-/** 时间：能解析成日期就显示「x 分钟前」，否则原样显示 */
-function formatTime(time?: string | null): string {
-  if (!time) return '';
-  const parsed = dayjs(time);
-  if (!parsed.isValid()) return time;
-  return parsed.fromNow();
 }
 
 export default CommentsPanel;

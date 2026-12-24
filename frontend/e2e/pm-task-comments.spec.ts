@@ -103,6 +103,8 @@ type StoredComment = {
   created_id: number;
   created_by: { id: number; name: string; username: string } | null;
   created_time: string;
+  /** ⭐ 父评论 id（issue #564：回复 ⇒ 挂在父评论下面） */
+  parent_id: number | null;
 };
 
 /** 装好任务页需要的一切（任务列表 / 侧载 / 字典 / 用户 / 通知） */
@@ -272,6 +274,7 @@ async function setupTaskPage(page: Page): Promise<StoredComment[]> {
       target_id: number;
       content: string;
       mentions?: { user_ids: number[] };
+      parent_id?: number | null;
     };
     const comment: StoredComment = {
       id: nextCommentId++,
@@ -286,6 +289,8 @@ async function setupTaskPage(page: Page): Promise<StoredComment[]> {
         username: 'admin',
       },
       created_time: '2026-12-20T08:00:00',
+      // ⭐ 回复 ⇒ 带上父评论 id（issue #564）
+      parent_id: payload.parent_id ?? null,
     };
     comments.push(comment);
     return route.fulfill({
@@ -407,5 +412,52 @@ test.describe('任务评论（issue #470）', () => {
 
     // 没有分页控件（antd 的 Pagination）
     await expect(panel.locator('.ant-pagination')).toHaveCount(0);
+  });
+
+  /**
+   * ⭐ **issue #564：回复 ⇒ 出现嵌套回复且缩进**。
+   *
+   * 链路：发一条根评论 ⇒ 点它的「回复」⇒ 就地展开输入框 ⇒ 发送
+   * ⇒ ⇒ 列表里多一条**挂在下面**的回复 ⇒ ⇒ 而且**比父评论更靠右**（缩进）。
+   */
+  test('回复 ⇒ 出现嵌套回复且缩进（issue #564）', async ({ page }) => {
+    await setupTaskPage(page);
+
+    await gotoModulePage(page, TASK_PAGE_PATH, tableRows(page));
+
+    await page.getByTestId('task-comment-action').first().click();
+    const panel = page.getByTestId('task-comments-panel');
+    await expect(panel).toBeVisible();
+
+    // 先发一条根评论
+    await panel.locator('textarea').fill('这是父评论');
+    await panel.getByTestId('task-comment-send').click();
+    await expect(panel.getByTestId('task-comment-item')).toHaveCount(1);
+
+    // 点它的「回复」⇒ 就地展开输入框
+    await panel.getByTestId('task-comment-reply').first().click();
+    const replyEditor = panel.locator(
+      '[data-testid="task-comment-reply-editor"] textarea',
+    );
+    await expect(replyEditor).toBeVisible();
+    await replyEditor.fill('这是一条回复');
+    await panel.getByTestId('task-comment-reply-send').click();
+
+    // 列表里多了一条（父评论 + 回复）
+    await expect(panel.getByTestId('task-comment-item')).toHaveCount(2);
+    await expect(panel.getByText('这是一条回复')).toBeVisible();
+
+    // 回复挂在父评论下面（data-parent-id）且**缩进**（更靠右）
+    const root = panel.getByTestId('task-comment-item').first();
+    const reply = panel.getByTestId('task-comment-item').nth(1);
+    const rootId = await root.getAttribute('data-comment-id');
+    expect(await reply.getAttribute('data-parent-id')).toBe(rootId);
+    expect(await reply.getAttribute('data-depth')).toBe('1');
+
+    const rootBox = await root.boundingBox();
+    const replyBox = await reply.boundingBox();
+    expect(rootBox).not.toBeNull();
+    expect(replyBox).not.toBeNull();
+    expect(replyBox?.x ?? 0).toBeGreaterThan(rootBox?.x ?? 0);
   });
 });

@@ -33,7 +33,7 @@ export interface CommentOut {
   target_type_code?: string | null;
   /** 目标 id（多态，无 FK）—— 任务 / 里程碑 / 项目 / 风险 / 会议的 id */
   target_id?: number | null;
-  /** 父评论 id —— 本单**不支持回复**（不做） */
+  /** 父评论 id —— ⛔ **回复**用它（issue #564：后端已支持） */
   parent_id?: number | null;
   /** 评论内容（Markdown / HTML） */
   content?: string | null;
@@ -82,6 +82,16 @@ export type CommentCreateParams = {
   content: string;
   /** @ 了谁 —— ⛔ 必须是**对象**（`{"user_ids": [...]}`），见 `./mentionShape` */
   mentions?: MentionsPayload;
+  /**
+   * **父评论 id**（issue #564 · 嵌套回复）。
+   *
+   * - 根评论 ⇒ `null`（不传也行）；
+   * - 回复 ⇒ 父评论的 id。
+   *
+   * ⚠️ 后端 `ModulePmCommentCreateSchema` **已有**这个字段（`int | None`）
+   *    ⇒ ⇒ **前端直接传**（⛔ 不改后端仓）。
+   */
+  parent_id?: number | null;
 };
 
 /**

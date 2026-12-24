@@ -1,0 +1,46 @@
+/**
+ * **评论面板的样式**（issue #564 · 评论区改版）。
+ *
+ * ## 为什么单独一个 CSS 文件
+ *
+ * - **卡片本身**用**行内样式**（跟本仓其它 PM 组件一致 ⇒ 主题变量跟着 antd 走）；
+ * - ⭐ **代码块的深色背景**只能靠 CSS（`x-markdown` 渲染出来的 `<pre>` 不归我们管）
+ *   ⇒ ⇒ 用 `XMarkdown` 的 `rootClassName="pm-comment-markdown"` 挂上钩子
+ *   ⇒ ⇒ **只影响评论面板里的 Markdown**（⛔ 不污染别处的 `x-markdown`）。
+ *
+ * ⚠️ 截图里的代码块是**深底浅字** ⇒ 这里配 `#1f1f1f` 底 + `#e6edf3` 字。
+ *
+ * ⚠️ **规则顺序**：按**选择器权重递增**排（`pre` ⇒ `code` ⇒ `pre code`）
+ *    ⇒ ⇒ 后面的规则不会被前面的盖掉（biome 的 `noDescendingSpecificity`）。
+ */
+
+/* 代码块：深色背景 */
+.pm-comment-markdown pre {
+  background: #1f1f1f;
+  color: #e6edf3;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  padding: 12px 16px;
+  overflow-x: auto;
+}
+
+/* 行内代码：浅灰底（与代码块区分） */
+.pm-comment-markdown code {
+  background: rgba(0, 0, 0, 0.06);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+
+/* 代码块里的文字（⛔ 别让 highlight.js 的浅色主题把字变成浅色） */
+.pm-comment-markdown pre code {
+  background: transparent;
+  color: #e6edf3;
+  padding: 0;
+  margin: 0;
+}
+
+/* @ 的人：蓝色行内（⛔ 不是灰色 Tag） */
+.pm-comment-mention {
+  color: #1677ff;
+  font-weight: 500;
+}
