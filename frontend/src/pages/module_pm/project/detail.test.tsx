@@ -17,6 +17,8 @@ vi.mock('@umijs/max', () => ({
   /*
     ⚠️ issue #490：详情页标题栏里多了一个「← 工作台」回链（`Link`）
        ⇒ mock 里也得有它，否则渲染那一格时元素类型是 undefined ⇒ 整页炸掉。
+    ⚠️ **issue #560 把那个回链删了** ⇒ mock 留着（无害的兜底），
+       但**页面里已经不再渲染**它 ⇒ 用例改为断言「标题栏没有回工作台的链接」。
   */
   Link: (props: { children?: unknown }) => props.children,
 }));
@@ -165,6 +167,46 @@ describe('项目详情页 · 「推进状态」入口（issue #436）', () => {
     expect(
       transitionButtons(container).length,
       '没 transition 权限却出现了「推进状态」按钮',
+    ).toBe(0);
+  });
+});
+
+/**
+ * 项目详情页标题栏的**「← 工作台」回链**（issue #560）。
+ *
+ * ⚠️ **人 2026-12-24 的需求**「把项目详情页里面的 工作台的链接删除」
+ *   ⇒ 详情页标题栏里**不再有**那个回链（`pm-project-back-to-dashboard`）。
+ *
+ * ⚠️ 钉死的是「**不存在**」⇒ 防止以后又被加回来
+ *   （⚠️ 改动是**改断言**，不是删断言）。
+ *
+ * ⚠️ `Link` 的 mock 只渲染 children（不摊 `data-testid`）⇒
+ *   这里断的是**文字**「工作台」不再出现在标题栏里。
+ */
+describe('项目详情页 · 标题栏没有「← 工作台」回链（issue #560）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+    mocks.getProjectDetail.mockResolvedValue({
+      data: { id: 1, name: '项目一', code: 'P-001', status_code: 'planning' },
+    });
+  });
+
+  it('标题栏里没有「工作台」回链', async () => {
+    const { container } = await render(<ProjectDetail />);
+
+    const head = container.querySelector<HTMLElement>('.ant-card-head');
+    expect(head).toBeTruthy();
+
+    expect(
+      head?.textContent ?? '',
+      '详情页标题栏里又出现了「工作台」回链',
+    ).not.toContain('工作台');
+
+    expect(
+      container.querySelectorAll('[data-testid="pm-project-back-to-dashboard"]')
+        .length,
+      '详情页里又出现了 pm-project-back-to-dashboard',
     ).toBe(0);
   });
 });
