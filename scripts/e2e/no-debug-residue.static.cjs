@@ -50,16 +50,20 @@
  * - ⛔ 不扫**文件内容**；
  * - ⛔ 不改前端业务代码。
  *
- * ## 唯一的豁免（**写死 · 只有一条**）
+ * ## ⭐ **零豁免**（守卫自己也不例外）
  *
- * 本脚本**自己的文件名**里带 `probe`（`no-probe-files.static.cjs`）⇒
- * ⇒ 它会被规则 ③ 命中 ⇒ ⇒ **豁免它自己**。
+ * 本脚本的**文件名刻意不含 `probe`**（叫 `no-debug-residue.static.cjs`）⇒
+ * ⇒ 它**不会把自己抓出来** ⇒ ⇒ **不需要任何豁免名单**
+ * ⇒ ⇒ 「守卫自己也能被自己抓出来」这条性质**成立**
+ * （⇒ 哪天有人把它改名成 `probe-xxx.static.cjs` ⇒ 它立刻会把自己点出来 ⇒ 提醒改名）。
  *
- * ⚠️ 这是**唯一**的豁免（写死成一条绝对路径）⇒ ⇒ 别的 `probe*` 文件
- * 一律照拦 ⇒ ⇒ 守卫**对绝大多数情况都有牙**。
+ * ⚠️ 这也是**为什么它不叫 `no-probe-files.static.cjs`**：
+ * 那样叫的话 ⇒ 它自己会被自己的规则 ③ 命中 ⇒ ⇒ 要么永远红、要么加豁免
+ * ⇒ ⇒ 而 issue #531 的验收标准是 **`git ls-files | grep -i probe` 为空**
+ * ⇒ ⇒ 守卫与 note 的文件名都**不含 `probe`** ⇒ ⇒ 那条验收标准才成立。
  *
  * 用法：
- *   node scripts/e2e/no-probe-files.static.cjs
+ *   node scripts/e2e/no-debug-residue.static.cjs
  *
  * ⚠️ 纯文件系统扫描 ⇒ CI 的 `agent-scripts` job（**不装依赖**）也能跑。
  */
@@ -103,13 +107,6 @@ const SCREENSHOT_SEGMENT = '__screenshots__';
 
 /** 规则 ③：文件名含它（不区分大小写）。 */
 const PROBE_NAME = 'probe';
-
-/**
- * 唯一的豁免 —— **守卫自己**（文件名里带 `probe`）。
- *
- * ⚠️ 写死成绝对路径 ⇒ 换机器 / 换目录也不受影响。
- */
-const SELF_PATH = path.join(ROOT, 'scripts', 'e2e', 'no-probe-files.static.cjs');
 
 /**
  * 判定一个（相对仓根 · 正斜杠）路径**该不该存在**。
@@ -171,8 +168,6 @@ function scan() {
         continue;
       }
       if (!entry.isFile()) continue;
-
-      if (path.resolve(full) === SELF_PATH) continue; // 唯一的豁免：守卫自己
 
       const rel = path.relative(ROOT, full).split(path.sep).join('/');
       const verdict = classify(rel);
