@@ -3,8 +3,8 @@ import XMarkdown from '@ant-design/x-markdown';
 import { Button, Input, Popconfirm } from 'antd';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
-import { useMemo } from 'react';
 import * as React from 'react';
+import { useMemo } from 'react';
 import type { CommentOut } from '@/services/api/pm/comment';
 import {
   extractMentionedUserIds,
@@ -76,6 +76,18 @@ const AVATAR_STYLE: React.CSSProperties = {
   flex: 'none',
 };
 
+/**
+ * **子回复的头像**（**24px** ⇒ 比主评论的 28px 小一号 · issue #574）。
+ *
+ * ⚠️ 只覆盖尺寸 ⇒ 圆形 / 颜色 / 字重沿用 `AVATAR_STYLE`。
+ */
+const SUB_AVATAR_STYLE: React.CSSProperties = {
+  ...AVATAR_STYLE,
+  width: 24,
+  height: 24,
+  fontSize: 11,
+};
+
 /** 操作行（卡片底部） */
 const ACTIONS_STYLE: React.CSSProperties = {
   display: 'flex',
@@ -84,10 +96,82 @@ const ACTIONS_STYLE: React.CSSProperties = {
   marginTop: 8,
 };
 
+/** 子回复的操作行：更紧凑（issue #574） */
+const SUB_ACTIONS_STYLE: React.CSSProperties = {
+  ...ACTIONS_STYLE,
+  marginTop: 4,
+};
+
 /** 缩进步长（每层 24px） */
 const INDENT_STEP = 24;
 /** 缩进**封顶**（层数太深时不至于挤成一条） */
 const INDENT_MAX_LEVEL = 3;
+
+/** 线程线颜色（**2px 浅灰竖线** ⇒ 颜色约 `rgba(5,5,5,0.08)` · issue #574） */
+const THREAD_LINE_COLOR = 'rgba(5, 5, 5, 0.08)';
+/** 线程线宽度（**2px** · issue #574） */
+const THREAD_LINE_WIDTH = 2;
+/** 缩进区左内边距（留给线程线 + 与子回复之间的间距） */
+const THREAD_PADDING_LEFT = 16;
+
+/**
+ * **线程线**（左侧那条 2px 浅灰竖线 · issue #574）。
+ *
+ * ⚠️ 是**内层的 flex 项**而不是父容器的 `borderLeft` ⇒ 这样它能**从头贯穿到脚**
+ *    （卡片顶部到头像 / 姓名那一行也是从这条线右边开始的）⇒ 视觉上就是「一条线串起子回复」。
+ */
+const THREAD_RAIL_STYLE: React.CSSProperties = {
+  flex: 'none',
+  width: THREAD_LINE_WIDTH,
+  alignSelf: 'stretch',
+  background: THREAD_LINE_COLOR,
+  borderRadius: THREAD_LINE_WIDTH / 2,
+};
+
+/**
+ * **子回复的横向缩进容器**（`marginLeft` = 24px 一层 ⇒ 跟线程线对齐每层 24px）。
+ *
+ * 内部是 `flex`：`[线程线][间距][回复区]` ⇒ 子回复正好落在姓名那一列（缩进对齐）。
+ */
+const THREAD_ROW_STYLE: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'stretch',
+  marginLeft: INDENT_STEP - THREAD_PADDING_LEFT,
+  marginTop: 8,
+};
+
+/** 线程线与回复区之间的间距 */
+const THREAD_BODY_STYLE: React.CSSProperties = {
+  flex: '1 1 auto',
+  minWidth: 0,
+  paddingLeft: THREAD_PADDING_LEFT - THREAD_LINE_WIDTH,
+};
+
+/** 更深层（子回复的子回复）再缩进一层 */
+const THREAD_RECURSE_STYLE: React.CSSProperties = {
+  marginLeft: INDENT_STEP,
+};
+
+/**
+ * **回复输入框**在回复区里的位置（issue #574）。
+ *
+ * 缩进跟子回复对齐（`INDENT_STEP` 那层 = 更深一层的子回复）⇒
+ * 「点这条评论的回复 ⇒ 输入框就在它的子回复位置上」。
+ */
+const REPLY_EDITOR_STYLE: React.CSSProperties = {
+  marginLeft: INDENT_STEP,
+  marginBottom: 12,
+};
+
+/**
+ * **子回复**的样式（issue #574）—— ⛔ **不带边框 / 圆角 / 背景**。
+ *
+ * ⚠️ 老口径是子回复也套 `CARD_STYLE` ⇒ ⇒ 看起来像一张张独立卡片 ⇒ 本单改掉：
+ *    层次只靠**父卡片的边框 + 左侧竖线 + 缩进**表达。
+ */
+const REPLY_STYLE: React.CSSProperties = {
+  padding: '4px 0',
+};
 
 /**
  * **要接管文本的标签**（@ 的人在这几个标签的文本里 ⇒ 就地染蓝）。
@@ -283,6 +367,11 @@ export function formatTime(time?: string | null): string {
 export interface CommentCardActions {
   /** 测试 id 前缀（带连字符；不传 ⇒ 空串） */
   tp: string;
+  /**
+   * 这条评论**是不是子回复**（issue #574）—— 子回复**不套卡片框**
+   * （只靠父卡片那圈边框 + 左侧竖线区分层级）。
+   */
+  isReply?: boolean;
   /** 有没有「发评论」权限（没 ⇒ 连「回复」都不给） */
   canCreate: boolean;
   /** 有没有「改评论」权限 */
@@ -314,16 +403,18 @@ export interface CommentCardActions {
 /**
  * **卡片顶部**：圆头像 · 姓名 · 时间。
  *
- * @param props `authorName` 作者名 · `createdTime` 时间 · `tp` 测试 id 前缀
+ * @param props `authorName` 作者名 · `createdTime` 时间 · `tp` 测试 id 前缀 · `isReply` 是否子回复（子回复头像 24px）
  */
 function CommentCardHeader({
   authorName,
   createdTime,
   tp,
+  isReply,
 }: {
   authorName: string;
   createdTime?: string | null;
   tp: string;
+  isReply?: boolean;
 }): React.ReactElement {
   return (
     <div
@@ -331,7 +422,10 @@ function CommentCardHeader({
     >
       <span
         data-testid={`${tp}comment-avatar`}
-        style={{ ...AVATAR_STYLE, background: avatarColor(authorName) }}
+        style={{
+          ...(isReply ? SUB_AVATAR_STYLE : AVATAR_STYLE),
+          background: avatarColor(authorName),
+        }}
       >
         {avatarInitial(authorName)}
       </span>
@@ -447,11 +541,7 @@ function CommentCardContent({
       </div>
 
       {!hasInlineMention ? (
-        <CommentMentionList
-          names={mentionNames}
-          ids={mentionIds}
-          tp={tp}
-        />
+        <CommentMentionList names={mentionNames} ids={mentionIds} tp={tp} />
       ) : null}
 
       {/* 编辑态：内容与 @ 的人就在下面那块输入区里改 */}
@@ -485,7 +575,7 @@ function CommentCardActions({
 }): React.ReactElement {
   const tp = actions.tp;
   return (
-    <div style={ACTIONS_STYLE}>
+    <div style={actions.isReply ? SUB_ACTIONS_STYLE : ACTIONS_STYLE}>
       {actions.canCreate ? (
         <Button
           type="link"
@@ -572,10 +662,27 @@ export interface CommentCardProps {
   currentUserId?: number | null;
   /** 行为（编辑 / 删除 / 回复） */
   actions: CommentCardActions;
+  /** 是不是**子回复**（issue #574：子回复不套独立卡片框） */
+  isReply?: boolean;
 }
 
 /**
- * **一条评论 = 一张卡片**（+ 它的子回复）。
+ * **一条评论**（+ 它的子回复）—— **线程式嵌套**（issue #574）。
+ *
+ * ## 结构（issue #574 口径）
+ *
+ * ```
+ * ┌─ 父评论卡片（边框 / 圆角 / 内边距）───────────────────┐
+ * │ (头像) 姓名  时间                                    │
+ * │ 内容                                                 │
+ * │ 回复 · 编辑 · 删除                                    │
+ * │ ┌ 回复输入框（点「回复」⇒ 出现在这里）              │  ← 竖线 + 缩进
+ * │ └ 子回复①（无边框 · 小头像 · 竖线串起来）            │
+ * └──────────────────────────────────────────────────────┘
+ * ```
+ *
+ * ⛔ **子回复不再另起一张带边框的卡片**（老口径：每层都是完整卡片 ⇒ 像一排独立卡片）；
+ * ⛔ **不做「回复 @某人」前缀**（人已确认按推荐方案）。
  *
  * @param props 见 `CommentCardProps`
  */
@@ -584,6 +691,7 @@ export function CommentCard({
   tp,
   currentUserId,
   actions,
+  isReply = false,
 }: CommentCardProps): React.ReactElement {
   const { comment, children, orphan, depth } = node;
   const commentId = comment.id ?? null;
@@ -600,7 +708,10 @@ export function CommentCard({
   const mentionIds = extractMentionedUserIds(comment.mentions);
 
   /** 带着前缀的行为（各小组件自己用 `tp`） */
-  const scopedActions: CommentCardActions = { ...actions, tp };
+  const scopedActions: CommentCardActions = { ...actions, tp, isReply };
+
+  /** 回复区：子回复 + 回复框都在**同一条竖线**里 ⇒ ⇒ 两者都要有才渲染 */
+  const hasThread = children.length > 0 || replying;
 
   return (
     <div
@@ -609,12 +720,17 @@ export function CommentCard({
       data-parent-id={comment.parent_id ?? undefined}
       data-depth={depth}
       data-orphan={orphan ? 'true' : undefined}
+      data-reply={isReply ? 'true' : undefined}
     >
-      <div data-testid={`${tp}comment-card`} style={CARD_STYLE}>
+      <div
+        data-testid={`${tp}comment-card`}
+        style={isReply ? REPLY_STYLE : CARD_STYLE}
+      >
         <CommentCardHeader
           authorName={authorName}
           createdTime={comment.created_time}
           tp={tp}
+          isReply={isReply}
         />
 
         <CommentCardContent
@@ -633,28 +749,39 @@ export function CommentCard({
           actions={scopedActions}
         />
 
-        {replying ? <CommentReplyEditor actions={scopedActions} /> : null}
-      </div>
+        {/* ⭐ 回复区：[2px 竖线][缩进] 子回复 + 回复框都在同一片区域 */}
+        {hasThread ? (
+          <div style={THREAD_ROW_STYLE}>
+            <span aria-hidden="true" style={THREAD_RAIL_STYLE} />
+            <div data-testid={`${tp}comment-replies`} style={THREAD_BODY_STYLE}>
+              {replying ? (
+                <div style={REPLY_EDITOR_STYLE}>
+                  <CommentReplyEditor actions={scopedActions} />
+                </div>
+              ) : null}
 
-      {/* 子回复：缩进显示（每层再缩进 24px） */}
-      {children.length > 0 ? (
-        <div
-          data-testid={`${tp}comment-replies`}
-          style={{
-            marginLeft: INDENT_STEP * Math.min(depth + 1, INDENT_MAX_LEVEL),
-          }}
-        >
-          {children.map((child) => (
-            <CommentCard
-              key={child.comment.id ?? child.comment.created_time ?? ''}
-              node={child}
-              tp={tp}
-              currentUserId={currentUserId}
-              actions={scopedActions}
-            />
-          ))}
-        </div>
-      ) : null}
+              {children.map((child) => (
+                <div
+                  key={child.comment.id ?? child.comment.created_time ?? ''}
+                  style={
+                    depth >= INDENT_MAX_LEVEL - 1
+                      ? THREAD_RECURSE_STYLE
+                      : undefined
+                  }
+                >
+                  <CommentCard
+                    node={child}
+                    tp={tp}
+                    currentUserId={currentUserId}
+                    actions={scopedActions}
+                    isReply
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

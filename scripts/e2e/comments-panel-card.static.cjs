@@ -266,6 +266,66 @@ check(
   '深色代码块的 CSS 选择器没有作用域 ⇒ 会污染别处的 x-markdown',
 );
 
+// ───────────────── ⑤ 线程式嵌套（issue #574） ─────────────────
+console.log('\n⑤ 线程式嵌套：子回复嵌进父卡片 + 左侧竖线（issue #574）');
+
+/** 剥掉注释后的卡片代码（扫结构用）。 */
+const cardCode = stripComments(card);
+
+check(
+  '子回复走**另一套样式**（`isReply` ⇒ 不再用卡片边框样式 `CARD_STYLE`）',
+  /isReply/.test(cardCode) && /REPLY_STYLE/.test(cardCode),
+  '子回复还是套 `CARD_STYLE`（带边框）⇒ 又变成一张张独立卡片了',
+);
+
+/** 子回复那套样式（`REPLY_STYLE` 的定义体） */
+const replyStyleBody = cardCode.match(/const REPLY_STYLE[\s\S]*?\};/)?.[0] ?? '';
+
+check(
+  '子回复的样式里**没有**边框 / 圆角 / 背景块',
+  replyStyleBody.length > 0 &&
+    !/border|borderRadius|background/.test(replyStyleBody),
+  '子回复样式里还有 border / borderRadius / background ⇒ 还是带框卡片',
+);
+
+check(
+  '子回复渲染在**父卡片内部**（`comment-replies` 在 `comment-card` 的 JSX 里）',
+  /comment-card[\s\S]*comment-replies[\s\S]*<\/div>/.test(cardCode),
+  '`comment-replies` 又挂到卡片外面了 ⇒ 看起来还是「另起一行」',
+);
+
+check(
+  '有 **2px 浅灰竖线**（线程线）',
+  /THREAD_LINE_WIDTH\s*=\s*2/.test(cardCode) &&
+    /rgba\(5,\s*5,\s*5,\s*0\.08\)/.test(cardCode),
+  '找不到 2px / rgba(5,5,5,0.08) 的线程线 ⇒ 子回复没有左侧竖线',
+);
+
+check(
+  '缩进步长仍是 24px（`INDENT_STEP`）',
+  /INDENT_STEP\s*=\s*24/.test(cardCode),
+  '缩进步长不是 24px ⇒ 与 #564 的排版不一致',
+);
+
+check(
+  '子回复头像 **24px**（主评论 28px）',
+  /SUB_AVATAR_STYLE[\s\S]*?width:\s*24/.test(cardCode) &&
+    /(?<!SUB_)AVATAR_STYLE[\s\S]*?width:\s*28/.test(cardCode),
+  '子回复头像不是 24px（或主评论不是 28px）',
+);
+
+check(
+  '⛔ 没有「回复 @某人」前缀（人已确认按推荐方案）',
+  !/回复\s*@/.test(cardCode) && !/repl(?:y|ying)[- ]?prefix/i.test(cardCode),
+  '出现了「回复 @某人」的前缀 ⇒ 超出人在 #574 里拍板的口径',
+);
+
+check(
+  '填深的层数**不写死一层**（递归渲染 `children`）',
+  /children\.map\(/.test(cardCode) && /RECURSE/.test(cardCode),
+  '子回复没有再往下递归 ⇒ 只会显示一层',
+);
+
 // ───────────────────────────── 汇总 ─────────────────────────────
 console.log('');
 if (failures.length > 0) {
