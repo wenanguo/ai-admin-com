@@ -152,7 +152,12 @@ beforeEach(() => {
   mocks.updateComment.mockResolvedValue({ data: OWN_COMMENT });
   mocks.deleteComments.mockResolvedValue({ data: null });
   mocks.listUsers.mockResolvedValue({
-    data: { items: [{ id: 7, name: '张三' }, { id: 8, name: '李四' }] },
+    data: {
+      items: [
+        { id: 7, name: '张三' },
+        { id: 8, name: '李四' },
+      ],
+    },
   });
 });
 
@@ -202,10 +207,7 @@ describe('CommentsPanel（issue #470 的任务侧口径 · 泛化后不变）', 
     const textarea = panel().querySelector('textarea');
     expect(textarea, '没有输入框').toBeTruthy();
 
-    await userEvent.fill(
-      textarea as HTMLTextAreaElement,
-      '新的评论',
-    );
+    await userEvent.fill(textarea as HTMLTextAreaElement, '新的评论');
     await userEvent.click(
       panel().querySelector('[data-testid="comment-send"]') as HTMLElement,
     );
@@ -351,7 +353,8 @@ describe('CommentsPanel 的 @ 选择器（issue #470）', () => {
       );
       expect(dropdown, '下拉没打开').toBeTruthy();
       const option = Array.from(
-        dropdown?.querySelectorAll<HTMLElement>('.ant-select-item-option') ?? [],
+        dropdown?.querySelectorAll<HTMLElement>('.ant-select-item-option') ??
+          [],
       ).find((node) => node.textContent?.includes('张三'));
       expect(option, '下拉里没有「张三」这个候选').toBeTruthy();
     });
@@ -399,7 +402,7 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
 
   for (const item of CASES) {
     it(`${item.code} ⇒ 请求里带 target_type_code=${item.code} + target_id=${item.id}`, async () => {
-            await render(
+      await render(
         <CommentsPanel
           open
           targetTypeCode={item.code}
@@ -421,7 +424,7 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
   }
 
   it('⛔ 不在白名单里的目标类型（document）⇒ **一个请求都不发**', async () => {
-        await render(
+    await render(
       <CommentsPanel
         open
         targetTypeCode="document"
@@ -441,8 +444,8 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
     expect(document.querySelector('[data-testid="comments-panel"]')).toBeNull();
   });
 
-  it('⭐ 测试 id 前缀：传 \'task\' ⇒ id 变成 task-comments-panel（**既有 e2e 脚本靠它定位**）', async () => {
-        await render(
+  it("⭐ 测试 id 前缀：传 'task' ⇒ id 变成 task-comments-panel（**既有 e2e 脚本靠它定位**）", async () => {
+    await render(
       <CommentsPanel
         open
         targetTypeCode="task"
@@ -465,7 +468,9 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
   });
 
   it('内嵌形态（页签里用）：不套抽屉，内容照样在，请求参数照样对', async () => {
-    await render(<CommentsPanel embedded targetTypeCode="project" targetId={3} />);
+    await render(
+      <CommentsPanel embedded targetTypeCode="project" targetId={3} />,
+    );
 
     await vi.waitFor(() => {
       expect(items().length).toBe(2);
@@ -508,7 +513,9 @@ describe('CommentsPanel 的卡片式 + 嵌套回复（issue #564）', () => {
       expect(card.querySelector('[data-testid="comment-avatar"]')).toBeTruthy();
       expect(card.querySelector('[data-testid="comment-author"]')).toBeTruthy();
       expect(card.querySelector('[data-testid="comment-time"]')).toBeTruthy();
-      expect(card.querySelector('[data-testid="comment-content"]')).toBeTruthy();
+      expect(
+        card.querySelector('[data-testid="comment-content"]'),
+      ).toBeTruthy();
     }
   });
 
@@ -612,7 +619,9 @@ describe('CommentsPanel 的卡片式 + 嵌套回复（issue #564）', () => {
     await userEvent.fill(textarea, '这是一条回复');
 
     await userEvent.click(
-      panel().querySelector('[data-testid="comment-reply-send"]') as HTMLElement,
+      panel().querySelector(
+        '[data-testid="comment-reply-send"]',
+      ) as HTMLElement,
     );
 
     await vi.waitFor(() => {
@@ -627,7 +636,7 @@ describe('CommentsPanel 的卡片式 + 嵌套回复（issue #564）', () => {
     expect(payload.target_id).toBe(12);
   });
 
-  it('⑤ 父评论下缩进显示回复（每层 24px）', async () => {
+  it('⑤ 父评论下缩进显示回复（每层 24px · 线程线 + 子回复在父卡片里）', async () => {
     mocks.listComments.mockResolvedValue({
       data: { items: [OWN_COMMENT, REPLY_COMMENT] },
     });
@@ -646,9 +655,142 @@ describe('CommentsPanel 的卡片式 + 嵌套回复（issue #564）', () => {
       '[data-testid="comment-replies"]',
     );
     expect(container, '没有回复的容器').toBeTruthy();
-    expect(container?.style.marginLeft).toBe('24px');
     // 回复**在**父评论的容器里
     expect(container?.contains(reply)).toBe(true);
+
+    // ⭐ issue #574：子回复**在父卡片内部**（不再挂在卡片外面）
+    const parentCard = items()[0].querySelector<HTMLElement>(
+      '[data-testid="comment-card"]',
+    );
+    expect(parentCard?.contains(reply)).toBe(true);
+
+    // 缩进：线程线那层的 marginLeft + 2px 竖线 + 回复区 paddingLeft = 24px
+    const row = container?.parentElement as HTMLElement;
+    const rail = row.firstElementChild as HTMLElement;
+    expect(row.style.marginLeft).toBe('8px');
+    expect(rail.style.width).toBe('2px');
+    expect(container?.style.paddingLeft).toBe('14px');
+    const indent =
+      Number.parseFloat(row.style.marginLeft) +
+      Number.parseFloat(rail.style.width) +
+      Number.parseFloat(container?.style.paddingLeft ?? '0');
+    expect(indent, '每层缩进 24px').toBe(24);
+  });
+
+  /**
+   * **issue #574：线程式嵌套** —— 子回复**不再是一张带边框的独立卡片**。
+   */
+  it('⭐ #574 子回复嵌进父卡片：无边框 / 无圆角 / 无背景块 + 左侧 2px 竖线', async () => {
+    mocks.listComments.mockResolvedValue({
+      data: { items: [OWN_COMMENT, REPLY_COMMENT] },
+    });
+
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(2);
+    });
+
+    const [rootItem, replyItem] = items();
+
+    // 父卡片：边框 / 圆角 / 内边距照旧
+    const rootCard = rootItem.querySelector<HTMLElement>(
+      '[data-testid="comment-card"]',
+    );
+    expect(rootCard?.style.border).toContain('1px solid');
+    expect(rootCard?.style.borderRadius).toBe('8px');
+
+    // 子回复：⛔ 没有它自己的边框 / 圆角 / 背景块
+    const replyCard = replyItem.querySelector<HTMLElement>(
+      '[data-testid="comment-card"]',
+    );
+    expect(replyCard).toBeTruthy();
+    expect(replyCard?.style.border).toBe('');
+    expect(replyCard?.style.borderRadius).toBe('');
+    expect(replyCard?.style.background).toBe('');
+    expect(replyItem.getAttribute('data-reply')).toBe('true');
+
+    // 左侧 2px 浅灰竖线（线程线）
+    const replies = replyItem.closest<HTMLElement>(
+      '[data-testid="comment-replies"]',
+    );
+    const row = replies?.parentElement as HTMLElement;
+    const rail = row.firstElementChild as HTMLElement;
+    expect(rail.getAttribute('aria-hidden')).toBe('true');
+    expect(rail.style.width).toBe('2px');
+    // rgba(5,5,5,0.08) ⇒ 浏览器规整成 rgb(5, 5, 5) / rgba(...)
+    expect(rail.style.background).toContain('5, 5, 5');
+
+    // 子回复头像 **24px**（主评论 28px）
+    const rootAvatar = rootCard?.querySelector<HTMLElement>(
+      '[data-testid="comment-avatar"]',
+    );
+    const replyAvatar = replyCard?.querySelector<HTMLElement>(
+      '[data-testid="comment-avatar"]',
+    );
+    expect(rootAvatar?.style.width).toBe('28px');
+    expect(replyAvatar?.style.width).toBe('24px');
+  });
+
+  it('⭐ #574 点「回复」⇒ 输入框出现在同一片竖线区域里（缩进对齐子回复）', async () => {
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(2);
+    });
+
+    await userEvent.click(
+      panel().querySelector('[data-testid="comment-reply"]') as HTMLElement,
+    );
+
+    const editor = panel().querySelector<HTMLElement>(
+      '[data-testid="comment-reply-editor"]',
+    );
+    expect(editor, '回复输入框没展开').toBeTruthy();
+
+    // 输入框在**回复区**里（同一片竖线区域）⇒ 不是父卡片底部一块无关的输入区
+    const replies = editor?.closest<HTMLElement>(
+      '[data-testid="comment-replies"]',
+    );
+    expect(replies, '回复输入框没放进竖线区域').toBeTruthy();
+
+    // 竖线还在（回复区旁边就是线程线）
+    const row = replies?.parentElement as HTMLElement;
+    expect(row.style.display).toBe('flex');
+    expect((row.firstElementChild as HTMLElement).style.width).toBe('2px');
+  });
+
+  it('⭐ #574 回复的回复继续按层缩进（3 层，不写死只支持一层）', async () => {
+    /** 二层回复（回复 `REPLY_COMMENT`） */
+    const DEEP_REPLY: CommentOut = {
+      ...REPLY_COMMENT,
+      id: 105,
+      parent_id: 103,
+      content: '再回一层',
+      created_time: '2026-12-20T12:00:00',
+    };
+    mocks.listComments.mockResolvedValue({
+      data: { items: [OWN_COMMENT, REPLY_COMMENT, DEEP_REPLY] },
+    });
+
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(3);
+    });
+
+    const deep = items()[2];
+    expect(deep.getAttribute('data-depth')).toBe('2');
+    expect(deep.getAttribute('data-parent-id')).toBe('103');
+    // 深层回复**仍然**在根卡片的 DOM 里（一路嵌进去的）
+    expect(
+      items()[0]
+        .querySelector<HTMLElement>('[data-testid="comment-card"]')
+        ?.contains(deep),
+    ).toBe(true);
+    // 每一层都有缩进（不是写死一层）
+    const nested = deep.closest<HTMLElement>('[data-testid="comment-replies"]');
+    expect(nested?.parentElement?.style.marginLeft).toBe('8px');
   });
 
   it('⭐ ⑥ 删掉有子回复的父评论（后端软删 ⇒ 子回复仍返回）⇒ 不崩 + 孤儿回复仍显示', async () => {
@@ -656,9 +798,7 @@ describe('CommentsPanel 的卡片式 + 嵌套回复（issue #564）', () => {
     let parentDeleted = false;
     mocks.listComments.mockImplementation(async () => ({
       data: {
-        items: parentDeleted
-          ? [REPLY_COMMENT]
-          : [OWN_COMMENT, REPLY_COMMENT],
+        items: parentDeleted ? [REPLY_COMMENT] : [OWN_COMMENT, REPLY_COMMENT],
       },
     }));
     mocks.deleteComments.mockImplementation(async () => {
@@ -722,12 +862,16 @@ describe('CommentsPanel 的卡片式 + 嵌套回复（issue #564）', () => {
     const ownReply = items()[1];
     expect(ownReply.getAttribute('data-comment-id')).toBe('103');
     expect(ownReply.querySelector('[data-testid="comment-edit"]')).toBeTruthy();
-    expect(ownReply.querySelector('[data-testid="comment-delete"]')).toBeTruthy();
+    expect(
+      ownReply.querySelector('[data-testid="comment-delete"]'),
+    ).toBeTruthy();
 
     const otherReply = items()[2];
     expect(otherReply.getAttribute('data-comment-id')).toBe('104');
     expect(otherReply.querySelector('[data-testid="comment-edit"]')).toBeNull();
-    expect(otherReply.querySelector('[data-testid="comment-delete"]')).toBeNull();
+    expect(
+      otherReply.querySelector('[data-testid="comment-delete"]'),
+    ).toBeNull();
   });
 
   it('⛔ 没有 create 权限 ⇒ 连「回复」按钮都没有', async () => {
@@ -740,6 +884,8 @@ describe('CommentsPanel 的卡片式 + 嵌套回复（issue #564）', () => {
     });
 
     expect(panel().querySelector('[data-testid="comment-reply"]')).toBeNull();
-    expect(panel().querySelector('[data-testid="comment-reply-editor"]')).toBeNull();
+    expect(
+      panel().querySelector('[data-testid="comment-reply-editor"]'),
+    ).toBeNull();
   });
 });

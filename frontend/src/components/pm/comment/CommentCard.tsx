@@ -114,12 +114,53 @@ const THREAD_LINE_WIDTH = 2;
 /** 缩进区左内边距（留给线程线 + 与子回复之间的间距） */
 const THREAD_PADDING_LEFT = 16;
 
-/** **回复区**的容器样式（左侧竖线 + 缩进 ⇒ 线程式嵌套） */
-const REPLY_THREAD_STYLE: React.CSSProperties = {
+/**
+ * **线程线**（左侧那条 2px 浅灰竖线 · issue #574）。
+ *
+ * ⚠️ 是**内层的 flex 项**而不是父容器的 `borderLeft` ⇒ 这样它能**从头贯穿到脚**
+ *    （卡片顶部到头像 / 姓名那一行也是从这条线右边开始的）⇒ 视觉上就是「一条线串起子回复」。
+ */
+const THREAD_RAIL_STYLE: React.CSSProperties = {
+  flex: 'none',
+  width: THREAD_LINE_WIDTH,
+  alignSelf: 'stretch',
+  background: THREAD_LINE_COLOR,
+  borderRadius: THREAD_LINE_WIDTH / 2,
+};
+
+/**
+ * **子回复的横向缩进容器**（`marginLeft` = 24px 一层 ⇒ 跟线程线对齐每层 24px）。
+ *
+ * 内部是 `flex`：`[线程线][间距][回复区]` ⇒ 子回复正好落在姓名那一列（缩进对齐）。
+ */
+const THREAD_ROW_STYLE: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'stretch',
   marginLeft: INDENT_STEP - THREAD_PADDING_LEFT,
-  paddingLeft: THREAD_PADDING_LEFT,
-  borderLeft: `${THREAD_LINE_WIDTH}px solid ${THREAD_LINE_COLOR}`,
   marginTop: 8,
+};
+
+/** 线程线与回复区之间的间距 */
+const THREAD_BODY_STYLE: React.CSSProperties = {
+  flex: '1 1 auto',
+  minWidth: 0,
+  paddingLeft: THREAD_PADDING_LEFT - THREAD_LINE_WIDTH,
+};
+
+/** 更深层（子回复的子回复）再缩进一层 */
+const THREAD_RECURSE_STYLE: React.CSSProperties = {
+  marginLeft: INDENT_STEP,
+};
+
+/**
+ * **回复输入框**在回复区里的位置（issue #574）。
+ *
+ * 缩进跟子回复对齐（`INDENT_STEP` 那层 = 更深一层的子回复）⇒
+ * 「点这条评论的回复 ⇒ 输入框就在它的子回复位置上」。
+ */
+const REPLY_EDITOR_STYLE: React.CSSProperties = {
+  marginLeft: INDENT_STEP,
+  marginBottom: 12,
 };
 
 /**
@@ -130,11 +171,6 @@ const REPLY_THREAD_STYLE: React.CSSProperties = {
  */
 const REPLY_STYLE: React.CSSProperties = {
   padding: '4px 0',
-};
-
-/** 子回复之间的间距（子回复自己不画框 ⇒ 用下外边距隔开） */
-const REPLY_GAP_STYLE: React.CSSProperties = {
-  marginBottom: 8,
 };
 
 /**
@@ -674,9 +710,6 @@ export function CommentCard({
   /** 带着前缀的行为（各小组件自己用 `tp`） */
   const scopedActions: CommentCardActions = { ...actions, tp, isReply };
 
-  /** 这条评论自己的那层缩进（封顶 3 层） */
-  const indentLevel = Math.min(depth, INDENT_MAX_LEVEL);
-
   /** 回复区：子回复 + 回复框都在**同一条竖线**里 ⇒ ⇒ 两者都要有才渲染 */
   const hasThread = children.length > 0 || replying;
 
@@ -688,7 +721,6 @@ export function CommentCard({
       data-depth={depth}
       data-orphan={orphan ? 'true' : undefined}
       data-reply={isReply ? 'true' : undefined}
-      style={isReply ? REPLY_GAP_STYLE : undefined}
     >
       <div
         data-testid={`${tp}comment-card`}
@@ -717,25 +749,36 @@ export function CommentCard({
           actions={scopedActions}
         />
 
-        {/* ⭐ 回复区：左侧竖线 + 缩进 ⇒ **子回复与回复框在同一片区域** */}
+        {/* ⭐ 回复区：[2px 竖线][缩进] 子回复 + 回复框都在同一片区域 */}
         {hasThread ? (
-          <div data-testid={`${tp}comment-replies`} style={REPLY_THREAD_STYLE}>
-            {replying ? (
-              <div style={{ marginBottom: children.length > 0 ? 12 : 0 }}>
-                <CommentReplyEditor actions={scopedActions} />
-              </div>
-            ) : null}
+          <div style={THREAD_ROW_STYLE}>
+            <span aria-hidden="true" style={THREAD_RAIL_STYLE} />
+            <div data-testid={`${tp}comment-replies`} style={THREAD_BODY_STYLE}>
+              {replying ? (
+                <div style={REPLY_EDITOR_STYLE}>
+                  <CommentReplyEditor actions={scopedActions} />
+                </div>
+              ) : null}
 
-            {children.map((child) => (
-              <CommentCard
-                key={child.comment.id ?? child.comment.created_time ?? ''}
-                node={child}
-                tp={tp}
-                currentUserId={currentUserId}
-                actions={scopedActions}
-                isReply
-              />
-            ))}
+              {children.map((child) => (
+                <div
+                  key={child.comment.id ?? child.comment.created_time ?? ''}
+                  style={
+                    depth >= INDENT_MAX_LEVEL - 1
+                      ? THREAD_RECURSE_STYLE
+                      : undefined
+                  }
+                >
+                  <CommentCard
+                    node={child}
+                    tp={tp}
+                    currentUserId={currentUserId}
+                    actions={scopedActions}
+                    isReply
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         ) : null}
       </div>

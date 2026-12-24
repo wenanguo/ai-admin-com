@@ -311,7 +311,9 @@ async function setupTaskPage(page: Page): Promise<StoredComment[]> {
     const items = comments
       .filter((comment) => {
         const ids = comment.mentions?.user_ids ?? [];
-        return comment.target_type_code === 'task' && ids.includes(CURRENT_USER_ID);
+        return (
+          comment.target_type_code === 'task' && ids.includes(CURRENT_USER_ID)
+        );
       })
       .map((comment) => ({
         id: `comment-${comment.id}`,
@@ -383,7 +385,9 @@ test.describe('任务评论（issue #470）', () => {
     await expect(panel.getByTestId('task-comment-item')).toHaveCount(1);
     await expect(panel.getByText('这条评论提到了自己')).toBeVisible();
     // @ 了谁显示出来了
-    await expect(panel.getByTestId('task-comment-mention')).toHaveText('@管理员');
+    await expect(panel.getByTestId('task-comment-mention')).toHaveText(
+      '@管理员',
+    );
 
     // 关掉评论面板（它的遮罩会挡住顶栏的铃铛）
     await page.locator('.ant-drawer-close').first().click();
@@ -398,7 +402,9 @@ test.describe('任务评论（issue #470）', () => {
 
     // 点它 ⇒ 跳回那条任务
     await mentionItem.click();
-    await expect(page).toHaveURL(new RegExp(`${TASK_PAGE_PATH}\\?task_id=${TASK_ID}$`));
+    await expect(page).toHaveURL(
+      new RegExp(`${TASK_PAGE_PATH}\\?task_id=${TASK_ID}$`),
+    );
   });
 
   test('评论列表**不分页**（一次全取；没有翻页控件）', async ({ page }) => {
@@ -419,8 +425,10 @@ test.describe('任务评论（issue #470）', () => {
    *
    * 链路：发一条根评论 ⇒ 点它的「回复」⇒ 就地展开输入框 ⇒ 发送
    * ⇒ ⇒ 列表里多一条**挂在下面**的回复 ⇒ ⇒ 而且**比父评论更靠右**（缩进）。
+   *
+   * ⭐ issue #574：**回复输入框也在同一片竖线区域里**（点开时就已经对齐子回复）。
    */
-  test('回复 ⇒ 出现嵌套回复且缩进（issue #564）', async ({ page }) => {
+  test('回复 ⇒ 出现嵌套回复且缩进（issue #564 / #574）', async ({ page }) => {
     await setupTaskPage(page);
 
     await gotoModulePage(page, TASK_PAGE_PATH, tableRows(page));
@@ -434,12 +442,24 @@ test.describe('任务评论（issue #470）', () => {
     await panel.getByTestId('task-comment-send').click();
     await expect(panel.getByTestId('task-comment-item')).toHaveCount(1);
 
+    const root = panel.getByTestId('task-comment-item').first();
+    const rootBox = await root.boundingBox();
+
     // 点它的「回复」⇒ 就地展开输入框
     await panel.getByTestId('task-comment-reply').first().click();
     const replyEditor = panel.locator(
       '[data-testid="task-comment-reply-editor"] textarea',
     );
     await expect(replyEditor).toBeVisible();
+
+    // ⭐ #574：输入框在**回复区**里（同一片竖线区域），且缩进对齐子回复
+    const editorHost = panel.locator(
+      '[data-testid="task-comment-replies"]:has([data-testid="task-comment-reply-editor"])',
+    );
+    await expect(editorHost).toHaveCount(1);
+    const editorBox = await replyEditor.boundingBox();
+    expect(editorBox?.x ?? 0).toBeGreaterThan(rootBox?.x ?? 0);
+
     await replyEditor.fill('这是一条回复');
     await panel.getByTestId('task-comment-reply-send').click();
 
@@ -448,16 +468,58 @@ test.describe('任务评论（issue #470）', () => {
     await expect(panel.getByText('这是一条回复')).toBeVisible();
 
     // 回复挂在父评论下面（data-parent-id）且**缩进**（更靠右）
-    const root = panel.getByTestId('task-comment-item').first();
     const reply = panel.getByTestId('task-comment-item').nth(1);
     const rootId = await root.getAttribute('data-comment-id');
     expect(await reply.getAttribute('data-parent-id')).toBe(rootId);
     expect(await reply.getAttribute('data-depth')).toBe('1');
 
-    const rootBox = await root.boundingBox();
     const replyBox = await reply.boundingBox();
     expect(rootBox).not.toBeNull();
     expect(replyBox).not.toBeNull();
     expect(replyBox?.x ?? 0).toBeGreaterThan(rootBox?.x ?? 0);
+
+    // ⭐ #574：子回复**嵌在父卡片里**（不是另起一张带边框的独立卡片）
+    expect(await reply.getAttribute('data-reply')).toBe('true');
+    const insideRootCard = await panel.evaluate(
+      (element, { rootId: id }) => {
+        const items = Array.from(
+          element.querySelectorAll<HTMLElement>(
+            '[data-testid="task-comment-item"]',
+          ),
+        );
+        const rootItem = items.find(
+          (el) => el.getAttribute('data-comment-id') === id,
+        );
+        // ⚠️ 子回复的 `[data-testid="task-comment-card"]` **在**父卡片的子树里 ⇒
+        //    从父 item 里按「`data-reply="true"` 的那个 item」再往下找，别用 `querySelector` 直接抓
+        const replyItem = Array.from(
+          rootItem?.querySelectorAll<HTMLElement>(
+            '[data-testid="task-comment-item"][data-reply="true"]',
+          ) ?? [],
+        )[0];
+        const replyCard = replyItem?.querySelector<HTMLElement>(
+          '[data-testid="task-comment-card"]',
+        );
+        const rootCard = rootItem?.querySelector<HTMLElement>(
+          '[data-testid="task-comment-card"]',
+        );
+        if (!rootCard || !replyCard || !replyItem) return null;
+        const cs = getComputedStyle(replyCard);
+        const rootCs = getComputedStyle(rootCard);
+        return {
+          inRootCard: rootCard.contains(replyItem),
+          // ⚠️ `border-top-style` 的**初始值就是 `solid`** ⇒ 没写边框时它也是 `solid`
+          //    （宽度是 0 ⇒ 看不见）⇒ ⇒ **要看宽度**（0px = 没有边框）
+          replyBorderWidth: cs.borderTopWidth,
+          replyRadius: cs.borderTopLeftRadius,
+          rootBorderWidth: rootCs.borderTopWidth,
+        };
+      },
+      { rootId },
+    );
+    expect(insideRootCard?.inRootCard, '子回复不在父卡片里').toBe(true);
+    expect(insideRootCard?.rootBorderWidth, '父卡片没有边框了').toBe('1px');
+    expect(insideRootCard?.replyBorderWidth, '子回复还带边框').toBe('0px');
+    expect(insideRootCard?.replyRadius, '子回复还带圆角').toBe('0px');
   });
 });
