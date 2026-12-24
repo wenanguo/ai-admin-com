@@ -4476,3 +4476,24 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 - 守卫 `task-view-switcher.static.cjs` 的 4 选项 / `parseTaskView` 认 `tree` 等断言**改成钉住新口径**（不许简单删断言）。
 
 **⭐ PM 查完的事实**：切换器 `TaskViewSwitcher.tsx` 有 4 项（`'tree'`）；`TaskWorkspace.parseTaskView` 认 `'tree'`；`TaskTreeView.tsx` 480 行独立手写组件（#492 · PR #496）；列表是 `TaskListView.tsx` 的 `ProTable`（`pagination={CRUD_PAGINATION}` · 共享筛选 · 批量删除 · 工具栏）；组树已有 `buildTaskTree.ts`。
+
+### 2026-12-24 · **v3.4 追加 #564**（评论区改版：卡片式 + 嵌套回复）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #564 | 按任务评论参考图重做通用评论面板：卡片式（圆头像/姓名/时间/内容/底部操作行）+ 回复嵌套线程（后端现成的 `parent_id`） | 🟢 ready |
+
+**⭐ 人 2026-12-24 的原话**：「优化评论部分，给你的截图是任务评论的参考截图，上面部分是任务信息，现在任务详情里面已经有了，下面是评论，请参考这个图修改评论部分」⇒ brainstorming 给 A/B/C 三个选项 ⇒ 人选 **B**（A 视觉重排 + B 回复嵌套线程）。
+
+**⭐ PM 查完的事实**：
+
+| # | 事实 |
+| -- | ---- |
+| 1 | 评论区是通用 `CommentsPanel.tsx`（670 行 · task/milestone/project/risk/meeting 5 类目标共用 · 抽屉/内嵌两形态） |
+| 2 | 现在列表 = 分隔线 + 粗体姓名 + 相对时间 + 编辑/删除文字链接 + @ 显示为灰色 Tag；无头像、无卡片、无回复 |
+| 3 | 后端 schema（只读核对）有 `parent_id` / `attachments` / `ai_summary` / `ai_action_items`，`created_by` 只有 id/name/username（**没有头像 URL、没有角色字段**）⇒ 前端 `CommentCreateParams` 还没有 `parent_id`，需加 |
+| 4 | 截图里做不了的：**点赞**（无表/无接口）· **角色标签**（无字段）· **附件卡片**（本仓无上传下载接口）· **AI 总结卡**（`/pm/comment/ai-summarize` 没有 ⇒ 已在 #499 B20）⇒ **明确不画假占位** |
+
+**📌 口径**：改通用面板（5 类目标一起生效）· 既有 `data-testid` 全部保留（既有 e2e/单测不改定位就能跑）· `TaskDetailDrawer` 只读口径不动 · 一次全取不分页不动。
