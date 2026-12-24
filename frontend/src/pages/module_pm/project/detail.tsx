@@ -5,12 +5,14 @@ import {
   Descriptions,
   type DescriptionsProps,
   Empty,
+  Modal,
   Space,
   Spin,
   Tabs,
 } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
+import AssistantChat from '@/components/pm/assistant/AssistantChat';
 import { DictTag } from '@/components/pm/DictTag';
 import { MyStatsCards } from '@/components/pm/MyStatsCards';
 import ProjectTransitionModal, {
@@ -201,6 +203,14 @@ const ProjectDetail: React.FC = () => {
   */
   const canQueryComments = access.hasPermission(PM_COMMENT_PERMS.query);
   const [transitionOpen, setTransitionOpen] = useState(false);
+  /*
+    **「问本项目」弹窗**（issue #524）——
+
+    ⭐ **入口不依赖侧边栏**（侧边栏没有 AI 入口 ⇒ 菜单由后端下发）
+      ⇒ ⇒ 项目详情页自带一个按钮 ⇒ 直接带上 `project_id`。
+    ⚠️ 弹窗里的对话**只在内存里** ⇒ 关掉就没了（⛔ 本版不做会话持久化）。
+  */
+  const [assistantOpen, setAssistantOpen] = useState(false);
 
   /** 重新拉一次详情（推进成功后刷新页面自己的 state） */
   const reloadDetail = useCallback(() => {
@@ -306,6 +316,20 @@ const ProjectDetail: React.FC = () => {
               推进状态
             </Button>
           ) : null}
+          {/*
+            **「问本项目」入口**（issue #524）——
+
+            ⭐ **不依赖侧边栏**（侧边栏没有 AI 菜单 ⇒ 那是后端仓的事）
+              ⇒ ⇒ 项目详情页自带一个入口 ⇒ 带上 `project_id` 打开项目助理。
+            ⚠️ 与「推进状态」同一个区域（Card 的 extra 区）。
+          */}
+          <Button
+            size="small"
+            data-testid="pm-project-ask-assistant"
+            onClick={() => setAssistantOpen(true)}
+          >
+            问本项目
+          </Button>
         </Space>
       }
     >
@@ -424,6 +448,24 @@ const ProjectDetail: React.FC = () => {
           reloadDetail();
         }}
       />
+      {/*
+        **「问本项目」弹窗**（issue #524）——
+
+        ⭐ **直接带 `project_id`** ⇒ 项目助理自己去取数（只用现有 list 端点）。
+        ⚠️ 对话**不落盘** ⇒ 关闭即清空（⛔ 本版不做会话持久化 ⇒ 界面上有写明）。
+      */}
+      <Modal
+        open={assistantOpen}
+        title="问本项目"
+        footer={null}
+        width={720}
+        onCancel={() => setAssistantOpen(false)}
+      >
+        <AssistantChat
+          projectId={projectId}
+          projectName={project?.name ?? null}
+        />
+      </Modal>
     </>
   );
 };

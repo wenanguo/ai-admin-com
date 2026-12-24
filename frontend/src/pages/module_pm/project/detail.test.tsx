@@ -85,6 +85,25 @@ vi.mock('./MembersTab', () => ({
   MembersTab: () => <div>成员</div>,
 }));
 
+/*
+  **「问本项目」弹窗**（issue #524）—— 同款打桩。
+
+  ⚠️ 打桩是为了**不把项目助理整条 import 链拖进 browser 模式**
+    （它会去 import 取数用的 service ⇒ service 会 import `@umijs/max` ⇒ 浏览器里 `process` 未定义）。
+  ⇒ 桩把 `projectId` 摊在 DOM 上 ⇒ 用例能断言「**直接带上了当前项目**」。
+*/
+vi.mock('@/components/pm/assistant/AssistantChat', () => ({
+  default: (props: { projectId?: number; projectName?: string | null }) => (
+    <div
+      data-testid="assistant-chat"
+      data-project-id={String(props.projectId)}
+      data-project-name={String(props.projectName ?? '')}
+    >
+      项目助理
+    </div>
+  ),
+}));
+
 // 「进度」页签（issue #491）—— 同款打桩：桩把 projectId 摊在 DOM 上
 // ⇒ 用例能断言「这个页签**只**算当前项目的指标」。
 vi.mock('@/components/pm/progress/ProgressTab', () => ({
@@ -493,5 +512,52 @@ describe('项目详情页 · 「评论」页签（issue #493）', () => {
     expect(labels).not.toContain('评论');
     expect(labels).toContain('概览');
     expect(labels).toContain('成员');
+  });
+});
+
+/**
+ * **「问本项目」入口**（issue #524）。
+ *
+ * 钉死两件事：
+ * 1. 详情页顶部（状态/优先级标签**同一区域**）有「问本项目」按钮
+ *    ⇒ ⇒ **入口不依赖侧边栏**（侧边栏没有 AI 菜单）；
+ * 2. 点开 ⇒ 弹窗里就是项目助理 ⇒ 且**直接带上了当前项目 id**。
+ */
+describe('项目详情页 · 「问本项目」入口（issue #524）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockImplementation(() => true);
+    mocks.getProjectDetail.mockResolvedValue({
+      data: { id: 1, name: '星河项目', code: 'PRJ-001' },
+    });
+  });
+
+  it('顶部有「问本项目」按钮', async () => {
+    const { container } = await render(<ProjectDetail />);
+
+    const button = container.querySelector(
+      '[data-testid="pm-project-ask-assistant"]',
+    );
+    expect(button).toBeTruthy();
+    expect(button?.textContent).toContain('问本项目');
+  });
+
+  it('点开 ⇒ 弹窗里是项目助理（并直接带上 project_id）', async () => {
+    const { container } = await render(<ProjectDetail />);
+
+    const button = container.querySelector(
+      '[data-testid="pm-project-ask-assistant"]',
+    ) as HTMLElement;
+    await userEvent.click(button);
+
+    await vi.waitFor(() => {
+      // ⚠️ Modal 渲染在 portal 里 ⇒ 从 document 上找
+      expect(
+        document.querySelector('[data-testid="assistant-chat"]'),
+      ).toBeTruthy();
+    });
+    const assistant = document.querySelector('[data-testid="assistant-chat"]');
+    expect(assistant?.getAttribute('data-project-id')).toBe('1');
+    expect(assistant?.getAttribute('data-project-name')).toBe('星河项目');
   });
 });

@@ -30,24 +30,31 @@
 
 ---
 
-## 2. ⭐ 口径裁定：7 类意图（不是 8 类）
+## 2. ⭐ 口径裁定：**10 类枚举 + 7 类可用**
 
-PRD §7.4 列 10 类意图；issue 正文写「第一版 8 类」但同时把**依赖 / 历史 / 文档**三类划进「不做」
-⇒ ⇒ **可做的只有 7 类**：
+> 需求人员 2026-12-23 拍板（口径原文）：
+> 「枚举**不要砍成 7 个**：按 PRD 的 10 类一次建全，缺的 3 类标 `supported: false`
+> ⇒ 后端补上时只翻 `supported` 开关，**不改枚举、不改文案**。」
 
-| id | 中文标签 | 数据源（全部是**现有的 list 端点**） |
-| -- | -------- | ---------------------------------------- |
-| `progress` | 进度查询 | `module_pm_task` + `module_pm_milestone` |
-| `owner` | Owner 查询（负责人查询） | `module_pm_task.assignee_id` |
-| `risk` | 风险查询 | `module_pm_risk` |
-| `workload` | 负载查询 | `module_pm_task`（按 assignee 分组） |
-| `summary` | 总结查询 | 跨表聚合（task + milestone + risk） |
-| `sla` | SLA 查询（逾期查询） | `module_pm_task.due_date` vs now |
-| `suggestion` | 建议查询 | 综合多个数据源 |
+| 枚举 id（PRD 原名） | 界面文案 | `supported` | 数据源（全部是**现有的 list 端点**） |
+| -------------------- | -------- | ----------- | ---------------------------------------- |
+| `progress_query` | 进度查询 | ✅ | `module_pm_task` + `module_pm_milestone` |
+| `owner_query` | **负责人查询** | ✅ | `module_pm_task.assignee_id` |
+| `risk_query` | 风险查询 | ✅ | `module_pm_risk` |
+| `workload_query` | 负载查询 | ✅ | `module_pm_task`（按 assignee 分组） |
+| `dependency_query` | 依赖查询 | ❌ | `module_pm_task_dependency`（**端点没有**） |
+| `history_query` | 历史查询 | ❌ | `ai_action_log`（**没有**） |
+| `summary_query` | 总结查询 | ✅ | 跨表聚合（task + milestone + risk） |
+| `sla_query` | SLA 查询 | ✅ | `module_pm_task.due_date` vs now |
+| `document_query` | 文档查询 | ❌ | PRD 标 v2 |
+| `suggestion_query` | 建议查询 | ✅ | 综合多个数据源 |
 
-**为什么按 7 类做**：issue 正文自身矛盾（「8 类」与「三类不做」不能同时成立）⇒
-本单按**可实现的那 7 类**落地，并把**意图枚举与映射表设计成可扩展**（§4.2）
-⇒ ⇒ 若需求人员后来裁定补第 8 类 ⇒ **加一条映射 + 一个取数函数**即可，别处不动。
+**三条派生规则**：
+
+1. **降级下拉只列 7 个可用的**（不许出现依赖 / 历史 / 文档）；
+2. **用户问到那 3 类 ⇒ 如实说「这个我现在查不到」**（⛔ 不许瞎编）⇒
+   ⇒ 分类器仍**能**返回这 3 类 ⇒ 前端识别出 `supported: false` ⇒ 直接如实回话（**不走降级下拉**）；
+3. **枚举按 PRD 顺序**（表格行序）⇒ `ai/` 与前端两份清单**顺序也一致** ⇒ 静态守卫逐字比对。
 
 ---
 
@@ -78,7 +85,7 @@ PRD §7.4 列 10 类意图；issue 正文写「第一版 8 类」但同时把**�
 
 | 字段 | 类型 | 含义 |
 | ---- | ---- | ---- |
-| `intent` | 枚举（7 个，见 §2） | 识别出的意图 |
+| `intent` | 枚举（**10 个**，见 §2） | 识别出的意图（**含 3 个第一版不可用的**） |
 | `need` | 字符串数组（词表 = `project` / `tasks` / `milestones` / `risks`） | **需要的上下文清单**（要哪几类数据） |
 | `query` | 字符串 | **归一化后的问题**（去掉口语、保留实体词）⇒ 喂给回答模型时用 |
 
@@ -96,19 +103,19 @@ PRD §7.4 列 10 类意图；issue 正文写「第一版 8 类」但同时把**�
 1. **映射表**（`frontend/src/components/pm/assistant/intents.ts`）
 
    ```ts
-   export const INTENT_RECIPES: Record<AssistantIntent, ContextNeed[]> = {
-     progress: ['project', 'tasks', 'milestones'],
-     owner:    ['project', 'tasks'],
-     risk:     ['project', 'risks'],
-     workload: ['project', 'tasks'],
-     summary:  ['project', 'tasks', 'milestones', 'risks'],
-     sla:      ['project', 'tasks'],
-     suggestion: ['project', 'tasks', 'milestones', 'risks'],
+   export const INTENT_RECIPES: Record<SupportedIntent, ContextNeed[]> = {
+     progress_query: ['project', 'tasks', 'milestones'],
+     owner_query:    ['project', 'tasks'],
+     risk_query:     ['project', 'risks'],
+     workload_query: ['project', 'tasks'],
+     summary_query:  ['project', 'tasks', 'milestones', 'risks'],
+     sla_query:      ['project', 'tasks'],
+     suggestion_query: ['project', 'tasks', 'milestones', 'risks'],
    };
    ```
 
    ⇒ **每个意图有自己的一份取数配方**（`need` 词表的组合不同 ⇒ 取到的数据不同）。
-   ⇒ ⭐ **加第 8 类 = 加一条映射 +（必要时）一个取数函数** ⇒ 别处不动。
+   ⇒ ⭐ **加一类 = 加一条映射 +（必要时）一个取数函数** ⇒ 别处不动。
 
 2. **取数函数**（`frontend/src/components/pm/assistant/context.ts`）—— 一个 `need` 词 ⇒ 一个函数：
 
@@ -124,6 +131,9 @@ PRD §7.4 列 10 类意图；issue 正文写「第一版 8 类」但同时把**�
 
 **实际取哪几类数据** = `INTENT_RECIPES[intent]` **∪** 模型给的 `need`（词表内的）
 ⇒ ⇒ 模型只能**加**不能减 ⇒ 配方永远是下界 ⇒ 行为确定、可测。
+
+> ⚠️ `INTENT_RECIPES` **只给 7 个可用的意图**⇒ `supported: false` 的 3 类**没有配方**
+> ⇒ ⇒ 前端遇到它们 ⇒ **直接如实说「这个我现在查不到」** ⇒ **不取数、不调模型**。
 
 **上下文对象**（`AssistantContext`）：项目 + 三张列表 + 每一类的「取到了吗 / 共几条 / 报错信息」。
 ⇒ **取数失败**（接口报错）⇒ 记 `*Error`；**取到但为空** ⇒ 记 `total = 0`
@@ -163,6 +173,7 @@ PRD §7.4 列 10 类意图；issue 正文写「第一版 8 类」但同时把**�
 ```
 
 ⇒ 意图下拉**始终可见**（允许人工覆盖模型的判断）⇒ 分类失败时额外给一条红色提示。
+⇒ ⛔ 下拉**只列 7 个可用的**（依赖 / 历史 / 文档**不许出现**）。
 
 ### 4.5 入口（不依赖侧边栏）
 
@@ -186,7 +197,7 @@ PRD §7.4 列 10 类意图；issue 正文写「第一版 8 类」但同时把**�
 
 | 文件 | 做什么 |
 | ---- | ------ |
-| `ai/src/schemas/intent.mjs` | **新**：`intent` schema（7 个意图的 enum + 4 个 need 的 enum + `query`）+ 导出的词表常量 |
+| `ai/src/schemas/intent.mjs` | **新**：`intent` schema（**10 个**意图的 enum + 4 个 need 的 enum + `query`）+ 导出的清单常量（含 `supported` 开关） |
 | `ai/src/schemas/registry.mjs` | **改**：登记 `intent`（带 `capability` 与 `issue: '#524'`） |
 | `ai/test/schemas-intent.test.mjs` | **新**：单测（词表 / schema 形状 / 登记表） |
 
@@ -194,7 +205,7 @@ PRD §7.4 列 10 类意图；issue 正文写「第一版 8 类」但同时把**�
 
 | 文件 | 做什么 |
 | ---- | ------ |
-| `src/components/pm/assistant/intents.ts` | **新**：意图枚举 + 标签 + `need` 词表 + `INTENT_RECIPES` 映射表（纯函数） |
+| `src/components/pm/assistant/intents.ts` | **新**：意图清单（10 个 · 含 `supported`）+ `need` 词表 + `INTENT_RECIPES` 映射表（7 个可用的）（纯函数） |
 | `src/components/pm/assistant/intents.test.ts` | **新** |
 | `src/components/pm/assistant/context.ts` | **新**：取数（4 个 `need` 各一个函数）+ 上下文格式化 + 提示词组装 + 引用清单（纯函数为主） |
 | `src/components/pm/assistant/context.test.ts` | **新**：含「mock 空列表 ⇒ 回答里不许出现编造的项目名」 |
@@ -209,7 +220,7 @@ PRD §7.4 列 10 类意图；issue 正文写「第一版 8 类」但同时把**�
 
 | 文件 | 做什么 |
 | ---- | ------ |
-| `scripts/e2e/project-assistant.static.cjs` | **新**：`ai/` 的意图 enum **必须**与前端的 `ASSISTANT_INTENTS` **逐字一致**（防两边漂移）+ 前端不许新增 API 路径 |
+| `scripts/e2e/project-assistant.static.cjs` | **新**：`ai/` 的意图清单（id + 文案 + `supported`）**必须**与前端的那份**逐字一致**（防两边漂移）+ 前端不许新增 API 路径 |
 
 ---
 
@@ -246,6 +257,12 @@ PRD §7.4 列 10 类意图；issue 正文写「第一版 8 类」但同时把**�
 ---
 
 ## 8. 已知不足 / 后续
+
+- ⭐ **枚举按 PRD 建全 10 类，但第一版只有 7 类可用** ⇒
+  缺的 3 类（依赖 / 历史 / 文档）标 `supported: false` ⇒
+  ⇒ 前端遇到它们 ⇒ **如实说「这个我现在查不到」** ⇒
+  ⇒ **后端补上端点时**：翻 `supported` 开关（`ai/` 与前端各一份 ⇒ 静态守卫盯着两份一致）+ 加一条取数配方
+  ⇒ ⇒ **枚举不变 · 文案不变**。
 
 - **不做会话持久化** ⇒ 刷新即清空（issue 明确要求 ⇒ 排 v3.4）；
 - **任务/里程碑/风险一次最多取 200 条**（`page_size=200`）⇒ 超出的项目只按前 200 条作答
