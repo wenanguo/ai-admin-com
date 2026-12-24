@@ -1921,6 +1921,7 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | #550 | **顶部导航栏改矮**：ProLayout header 高度 **56px → 44px**（人 2026-12-23 反馈「顶部导航栏太高」⇒ 拍板「降到 44px」） | 小 | 低 | 🟢 **ready** |
 | #560 | **删除项目详情页标题栏的「← 工作台」回链**（人 2026-12-24 新需求 ⇒ 同步把 `pm-dashboard.static.cjs` 断言反转成「详情页不再有回链」） | 小 | 低 | 🟢 **ready** |
 | #562 | **去掉任务「树」视图，把树结构并进「列表」视图**：切换器回到 列表/看板/甘特（`?view=tree` 兜底落列表）· 列表改按 `buildTaskTree` 树形渲染（缩进 + 展开/收起 · **默认展开**）· 保留三条「不静默」提示 · 筛选先过滤再组树 · 树形表格不分页 · 删 `TaskTreeView.tsx` · 守卫/e2e/单测同步改（人 2026-12-24 拍板） | 中 | 低 | 🟢 **ready** |
+| #564 | **评论区改版（卡片式 + 嵌套回复）**：按任务评论参考图重做通用评论面板 —— 卡片 + 圆头像（姓名首字）+ 姓名/时间/内容 + 底部操作行（编辑/删除）· @ 蓝色行内 · 代码块深色 · 用后端现成的 `parent_id` 做回复嵌套线程 · ⛔ 不做点赞/角色标签/附件/AI 总结（后端没有）· 改的是通用 `CommentsPanel`（5 类目标一起生效）· 既有 `data-testid` 全保留（人 2026-12-24 选 B） | 中 | 低 | 🟢 **ready** |
 
 #### ⭐ 本单的关键判断
 
@@ -2054,3 +2055,4 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2026-12-23 | **v3.4 追加 #550**（顶部导航栏改矮：ProLayout header 高度 **56px → 44px** · 人 2026-12-23 反馈「界面顶部的导航栏太高了」⇒ 拍板「**降到 44px**」⇒ ⇒ PM 查实：`frontend/config/defaultSettings.ts` 的 `token` 为空 ⇒ 高度走 pro-components 默认 56px（`Header/index.js:97-98` 读 `token.layout?.header?.heightLayoutHeader` 缺省 56）⇒ ⇒ 只改一处 token · 不改侧边栏 200 / 默认收缩） |
 | 2026-12-24 | **v3.4 追加 #560**（删除项目详情页标题栏的「← 工作台」回链 ⇒ 人 2026-12-24 新需求 ⇒ 只删详情页那一处 ⇒ 项目列表页工具栏的「工作台」入口与 `/dashboard/analysis` 路由不动 ⇒ 守卫断言改成钉住「不再有回链」） |
 | 2026-12-24 | **v3.4 追加 #562**（去掉任务「树」视图 + 列表视图树形化 ⇒ 人 2026-12-24：「树结构直接在现有的列表视图上展现」⇒ brainstorming 确认：默认展开 · 三条提示保留 · 筛选先过滤再组树 · 树形表格不分页 · 删 `TaskTreeView.tsx`） |
+| 2026-12-24 | **v3.4 追加 #564**（评论区改版：卡片式 + 嵌套回复 ⇒ 人 2026-12-24 发任务评论参考图「下面评论部分照这个改」⇒ brainstorming 选 **B**（视觉重排 + 回复嵌套线程）⇒ 做不了的（点赞/角色标签/附件/AI 总结）不画占位 · AI 总结已在 #499 B20） |
