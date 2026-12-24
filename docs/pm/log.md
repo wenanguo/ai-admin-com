@@ -4456,3 +4456,23 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 3 | `frontend/src/pages/module_pm/project/detail.test.tsx` 顶部注释提到该回链 ⇒ 同步更新 |
 
 **📌 范围口径**：只删详情页标题栏那个链接 + 同步守卫/单测 ⇒ 不动 `ProjectListView` 工具栏的「工作台」入口 · 不动 `/dashboard/analysis` 路由 · 不动页签 ⇒ 规模**小**。
+
+### 2026-12-24 · **v3.4 追加 #562**（去掉任务「树」视图，把树结构并进「列表」视图）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #562 | 去掉任务列表第 4 个视图「树」；列表视图改为按父子层级缩进、可展开/收起的树形表格；切换器回到 列表/看板/甘特 | 🟢 ready |
+
+**⭐ 人 2026-12-24 的原话**：「现在任务列表里面多个一个树视图，我不想要这个视图，我理解的树结构，直接在现有的列表视图上面展现就可以，现在的列表改成可以展现树结构的列表」。
+
+**⭐ brainstorming 确认的口径**（人 2026-12-24 拍板「可以，按你的建议开始」）：
+- 列表里的树**默认展开**（一进来就看到完整层级，可点箭头收起）；
+- 保留 #492 的三条「不静默」提示（超 3 层 / 孤儿当根 / 环当根）；
+- 筛选先过滤再组树；树里看到的行 = 过滤后的任务集合；
+- **树形表格不分页**（参照部门管理 `frontend/e2e/dept.spec.ts` 既有做法：分页器只数根节点却把整棵树都渲染出来，会数错）；
+- 删 `TaskTreeView.tsx`，组树复用 `buildTaskTree.ts`；`?view=tree` 深链接兜底落列表；
+- 守卫 `task-view-switcher.static.cjs` 的 4 选项 / `parseTaskView` 认 `tree` 等断言**改成钉住新口径**（不许简单删断言）。
+
+**⭐ PM 查完的事实**：切换器 `TaskViewSwitcher.tsx` 有 4 项（`'tree'`）；`TaskWorkspace.parseTaskView` 认 `'tree'`；`TaskTreeView.tsx` 480 行独立手写组件（#492 · PR #496）；列表是 `TaskListView.tsx` 的 `ProTable`（`pagination={CRUD_PAGINATION}` · 共享筛选 · 批量删除 · 工具栏）；组树已有 `buildTaskTree.ts`。
