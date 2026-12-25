@@ -10,7 +10,7 @@
 | [`v0/`](v0/) | 23 | v0.9 |
 | [`v1/`](v1/) | 26 | v1.0 / v1.1 / v1.2 / v1.3 / v1.4 |
 | [`v2/`](v2/) | 56 | v2.0 – v2.34（34 个） |
-| [`v3/`](v3/) | 25 | v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v3.5 |
+| [`v3/`](v3/) | 26 | v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v3.5 |
 | [`v6/`](v6/) | 3 | v6.1 |
 | [`_未归档/`](_未归档/) | 3 | 取不到 milestone 的（见下） |
 
@@ -353,6 +353,8 @@
 - **2026-12-24** · [任务详情与评论合并到一个抽屉 + 评论改「单输入框内 @」（issue #584）](v3/2026-12-24-task-detail-comments-merged.md) · issue #584 · PR （本单） —— 人 2026-12-24 原话：「任务的评论和详情应该在一个页面，你现在是分开的，上半部分展示任务详情，下半部分展示评论，评论多的话可以滚动条，最下面是评论的输入框，输入框只有一个，现在你的那个输入框下面的 @某人 那个不需要，我直接在一个输入框里面就可以@」⇒ ⇒ ⭐ **① 任务详情抽屉内嵌通用评论面板**（`embedded` + `fill` + `testIdPrefix="task"` ⇒ testid 仍 `task-comments-panel` / `task-comment-item` …）⇒ 结构 = **详情区（自己可滚 · `maxHeight: 40%`）· 评论列表（自己滚）· 输入框（固定底部）** ⇒ 抽屉 body `overflow: hidden`（**不许两条滚动条**）⇒ ⇒ ⭐ **② 任务列表操作列的「评论」入口删掉**（`commentRecord` 状态 · 独立面板全删）⇒ **「详情」按钮保留** ⇒ ⇒ ⭐ **③ 评论输入区只剩「一个」输入框**（antd `Mentions` · 输入 `@` ⇒ 远程搜人 ⇒ 插入 `@姓名`）⇒ **那个独立的「@ 某人」多选下拉删掉**（`…comment-mention-select` 这个 testid 也没了）⇒ **回复框复用同一个组件**（`…comment-reply-editor` / `…comment-reply-send` 保留）⇒ ⇒ ⭐ **删掉文字里的 `@某人` ⇒ 发送时 `user_ids` 里不再有他**（按「文字里还有没有 `@名字`」过滤）⇒ 后端形状不变（`{"user_ids": [...]}`）⇒ ⇒ ⛔ **其他三个抽屉一个字不动**（里程碑 / 风险 / 项目 · 只有共用的编辑器换了 ⇒ 5 类目标一起换）⇒ ⇒ ⭐ **「只读」口径收窄到「详情区」**（#359 那条「输入框数为 0」**反转成新口径**，**没删断言**）⇒ ⇒ 断言同步：`TaskDetailDrawer` / `TaskListView` / `CommentsPanel`（@ 选人改成 `Mentions` + 「删掉 @名字 不再算」）/ `TaskBoard` / `TaskGantt`（补 `useModel` mock）⇒ 守卫同步：`task-detail-drawer.static.cjs`（新增「评论并进抽屉」「详情区自己可滚」）· `comments-panel-card.static.cjs`（新增一节「单输入框」5 条）⇒ e2e 改成**从「详情」进** ⇒ 单测 1270 条 + `e2e:static` 39 条 + e2e 106 条全绿。
 
 - **2026-12-24** · [顶栏去掉「版本切换」与「中英文切换」两个按钮（issue #586）](v3/2026-12-24-remove-header-switches.md) · issue #586 · PR #595 —— 人 2026-12-24 原话：「顶部的 版本切换 和 中英文切换 两个按钮不要」⇒ ⇒ ⭐ 只从 ProLayout 的 `actionsRender` 里**拿掉这两个按钮** ⇒ 顶栏只剩**通知铃铛** + **头像下拉** ⇒ ⇒ ⛔ **组件文件保留**（`VersionDropdown.tsx` / `LangDropdown.tsx` 不删 · `@/components` 的导出也不动 ⇒ 想放回来 import 回来就行）⇒ ⇒ 顺带清掉**只为那个语言下拉算的** `localeEnabled` 变量（死代码）⇒ `app.test.tsx` 的 mock 顺手清理 ⇒ app 单测 16 条 + `e2e:static` 39 条全绿。
+
+- **2026-12-24** · [子路径部署：`PUBLIC_PATH` 环境变量化（issue #589）](v3/2026-12-24-public-path-env.md) · issue #589 · PR （本单） —— 人 2026-12-24 报的错：产物部署到 nginx **子路径**（当时是 `/web2/`）下时 JS/CSS 加载失败（**MIME `text/html` 不可执行**）⇒ 根因两条（PM 已查）⇒ ⇒ ⭐ **① `PUBLIC_PATH` 从环境变量读**（`normalizePublicPath(process.env.PUBLIC_PATH)` ⇒ **不传就是 `'/'`** ⇒ **根路径 / Docker 部署一个字不用改**）⇒ 规范化：`'web2'` / `'/web2'` / `'/web2/'` **都等价**于 `'/web2/'`（输出**首尾都带 `/`**）⇒ ⇒ ⭐ **② umi 的 `base` 与 `publicPath` 用同一个变量**（子路径下路由 basename 要匹配 ⇒ 不许各写各的）⇒ ⇒ ⭐ **③ 修 `headScripts` 的 Windows 反斜杠**（以前 `path.join` 拼出 `\scripts\loading.js` ⇒ 浏览器按 URL 解析就是错的 ⇒ 现在手动拼 `${PUBLIC_PATH}scripts/loading.js`）⇒ ⇒ ⭐ **新增** `frontend/src/utils/publicPath.ts`（**纯函数** · 放在 `src/` 才能被 vitest 测）+ 单测 5 条 + **新增**静态守卫 `scripts/e2e/public-path-env.static.cjs`（13 项 · **做过反向验证**：改回写死 `'/'` ⇒ 红 3 项）⇒ ⇒ 📌 **Windows Git Bash 的坑**：`PUBLIC_PATH=/web2/` 会被 MSYS 转成 `C:/Program Files/Git/web2/` ⇒ 要 `MSYS_NO_PATHCONV=1` 或用 cmd（README 已写）⇒ 真构建实测：`/web2/scripts/loading.js` + `/web2/xxx.css` + `/web2/xxx.js`；不传变量 ⇒ 仍是根路径 `/scripts/loading.js` ⇒ 单测 1275 条 + `e2e:static` 40 条 + e2e 21 条全绿。
 
 ### v2.34 · 列表批量操作与仓库清理
 
