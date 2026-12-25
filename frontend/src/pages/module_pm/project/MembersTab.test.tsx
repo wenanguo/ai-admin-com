@@ -603,3 +603,79 @@ describe('成员页签：移除成员（issue #383）', () => {
     60_000,
   );
 });
+
+/**
+ * ⭐ **项目负责人不可移除**（issue #593）。
+ *
+ * 人 2026-12-24 原话：「我可以增加成员，但是在该项目里面，不能删除我」
+ * ⇒ 澄清：「**项目负责人是不能删除的，谁都删除不了**」
+ *
+ * 钉死三件事：
+ * 1. **负责人那一行不渲染「移除」按钮**（不是 disabled）；
+ * 2. **其他成员照常**有「移除」；
+ * 3. ⛔ **没有 `member:write` 权限 ⇒ 仍不渲染操作列**（老口径不变）。
+ */
+describe('成员页签：⭐ 项目负责人不可移除（issue #593）', () => {
+  /** 负责人（user_id = 1 · 张三） */
+  const OWNER = member({ id: 41, user_id: 1, role_code: 'manager' });
+  /** 普通成员（user_id = 2 · 李四） */
+  const OTHER = member({
+    id: 42,
+    user_id: 2,
+    role_code: 'member',
+    user_info: { id: 2, username: 'lisi', name: '李四' },
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearDictOptionsCache();
+    mocks.hasPermission.mockImplementation(
+      (code: string) => code === 'module_pm_project:pm_project:member:write',
+    );
+    mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
+      data: dictType === 'module_pm_project_role' ? ROLE_DICT : [],
+    }));
+    mocks.listUsers.mockResolvedValue({ data: { items: [] } });
+    mocks.getProjectMembers.mockResolvedValue({ data: [OWNER, OTHER] });
+  });
+
+  it('负责人那一行**没有**「移除」按钮（谁都删不了）', async () => {
+    const { container } = await render(<MembersTab projectId={7} ownerId={1} />);
+
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('张三');
+    });
+
+    const ownerRow = memberRow('张三');
+    expect(ownerRow, '负责人那一行没渲染出来').toBeTruthy();
+    expect(
+      ownerRow?.textContent,
+      '负责人那一行还有「移除」按钮 ⇒ 谁都能删负责人',
+    ).not.toContain('移除');
+    // 那一行照样显示（角色按后端返回的 role_code 显示）
+    expect(ownerRow?.textContent).toContain('管理者');
+  });
+
+  it('其他成员**照常**有「移除」按钮', async () => {
+    const { container } = await render(<MembersTab projectId={7} ownerId={1} />);
+
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('李四');
+    });
+
+    const otherRow = memberRow('李四');
+    expect(otherRow?.textContent).toContain('移除');
+  });
+
+  it('⛔ 没有 member:write 权限 ⇒ 仍不渲染操作列（老口径不变）', async () => {
+    mocks.hasPermission.mockReturnValue(false);
+
+    const { container } = await render(<MembersTab projectId={7} ownerId={1} />);
+
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('张三');
+    });
+    expect(container.textContent).not.toContain('移除');
+    expect(container.textContent).not.toContain('添加成员');
+  });
+});

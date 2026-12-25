@@ -28,7 +28,7 @@
  */
 import { DashboardOutlined, PlusOutlined } from '@ant-design/icons';
 import { type ProColumns, ProTable } from '@ant-design/pro-components';
-import { Link, useAccess } from '@umijs/max';
+import { Link, useAccess, useModel } from '@umijs/max';
 import { Button } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo, useState } from 'react';
@@ -52,7 +52,6 @@ import type {
   ProjectOut,
 } from '@/services/api/pm/project';
 import {
-  createProject,
   deleteProjects,
   downloadProjectTemplate,
   exportProjects,
@@ -64,6 +63,7 @@ import { listUsers } from '@/services/api/system/user';
 import { narrowByKeyword } from './narrowByKeyword';
 import { toProjectExportParams } from './projectExportParams';
 import ProjectModalForm from './ProjectModalForm';
+import { createProjectWithOwnerAsMember } from './createProjectWithOwner';
 import ProjectTransitionEntry from './ProjectTransitionEntry';
 import {
   PROJECT_TRANSITION_PERMISSION,
@@ -98,6 +98,23 @@ export { narrowByKeyword };
 export function ProjectListView(): React.ReactElement {
   const access = useAccess();
 
+  /**
+   * ⭐ **当前登录用户**（issue #593）——「创建项目后自动把创建人加进成员」。
+   */
+  const { initialState } = useModel('@@initialState');
+  const currentUserId = initialState?.currentUser?.id;
+
+  /**
+   * ⭐ **创建项目 ⇒ 自动把创建人加进成员**（issue #593）。
+   *
+   * 逻辑在 `./createProjectWithOwner.ts`（**两次请求 + 失败兜底** ⇒ 抽出去才好测）。
+   */
+  const createWithOwnerAsMember = useCallback(
+    (values: ProjectCreateParams) =>
+      createProjectWithOwnerAsMember(values, currentUserId),
+    [currentUserId],
+  );
+
   /*
     **搜索与筛选的状态**（工具栏上的搜索框 + 筛选面板）。
     ⚠️ 关键词与筛选条件各有「草稿 / 已生效」两段：
@@ -114,7 +131,8 @@ export function ProjectListView(): React.ReactElement {
   const dataset = useProjectDataset();
 
   const crud = useCrudTable<ProjectOut, ProjectCreateParams>({
-    create: createProject,
+    // ⭐ issue #593：创建成功后**自动把创建人加进成员**（管理者）
+    create: createWithOwnerAsMember,
     update: updateProject,
     remove: deleteProjects,
     // ⚠️ 写操作后要**重新取全量**（本地筛选的数据源变了），

@@ -54,8 +54,29 @@ export const MEMBER_WRITE_PERMISSION = 'module_pm_project:pm_project:member:writ
  * ⚠️ **要有载入指示**（issue #66）：以前请求期间表格一片空白
  * ⇒ 用户看着像「这个项目没有成员」⇒ 用 antd Table 原生的 `loading`。
  * （`loading` 与「确实没有成员」天然区分得开：前者转圈，后者显示空状态。）
+ *
+ * ## ⭐ **项目负责人不可移除**（issue #593）
+ *
+ * 人 2026-12-24 原话：「我可以增加成员，但是在该项目里面，不能删除我」
+ * ⇒ 澄清：「**项目负责人是不能删除的，谁都删除不了**」
+ * ⇒ ⇒ 所以判据是 **`record.user_id === ownerId`**（**项目负责人**）
+ * ⇒ ⇒ **不是**「是不是当前登录用户」⇒ ⇒ 就算你是有 `member:write` 权限的别人，
+ * ⇒ ⇒ **也**删不掉负责人。
+ * ⇒ ⇒ 实现上：**那一行不渲染「移除」按钮**（不是 disabled）。
  */
-export function MembersTab({ projectId }: { projectId: number }) {
+export function MembersTab({
+  projectId,
+  ownerId,
+}: {
+  projectId: number;
+  /**
+   * ⭐ **项目负责人的用户 id**（issue #593）——
+   * 由详情页从项目详情里取（`project.owner_id`）传进来。
+   *
+   * ⚠️ **不传 ⇒ 不启用「负责人不可移除」这条**（保持旧行为）。
+   */
+  ownerId?: number | null;
+}) {
   const access = useAccess();
   /** 有没有成员增删的权限码（没有 ⇒ 两个入口都不渲染） */
   const canWrite = access.hasPermission(MEMBER_WRITE_PERMISSION);
@@ -165,18 +186,27 @@ export function MembersTab({ projectId }: { projectId: number }) {
             title: '操作',
             key: 'actions',
             width: 100,
-            render: (_: unknown, record: ProjectMemberOut) => (
-              <Popconfirm
-                title="确认移除该成员?"
-                okText="移除"
-                cancelText="取消"
-                onConfirm={() => handleRemove(record)}
-              >
-                <Button type="link" size="small" danger>
-                  移除
-                </Button>
-              </Popconfirm>
-            ),
+            render: (_: unknown, record: ProjectMemberOut) =>
+              // ⭐ issue #593：**项目负责人那一行不渲染「移除」**（谁都删不了）
+              ownerId != null && record.user_id === ownerId ? (
+                <span
+                  data-testid="member-owner-hint"
+                  style={{ color: 'rgba(0, 0, 0, 0.45)', fontSize: 12 }}
+                >
+                  负责人
+                </span>
+              ) : (
+                <Popconfirm
+                  title="确认移除该成员?"
+                  okText="移除"
+                  cancelText="取消"
+                  onConfirm={() => handleRemove(record)}
+                >
+                  <Button type="link" size="small" danger>
+                    移除
+                  </Button>
+                </Popconfirm>
+              ),
           },
         ]
       : []),
