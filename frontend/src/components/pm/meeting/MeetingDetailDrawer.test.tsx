@@ -132,54 +132,23 @@ describe('MeetingDetailDrawer', () => {
 });
 
 /**
- * **会议记录详情抽屉 · 评论入口**（issue #493）。
+ * ⭐ **会议详情抽屉 · 没有评论入口**（issue #591）。
  *
- * 钉死两件事：
- * 1. 点「评论」⇒ 请求里带 `target_type_code='meeting'` + `target_id=会议 id`；
- * 2. ⛔ 没有评论查询权限 ⇒ **入口整个不渲染**（不是 disabled）。
+ * 人 2026-12-24 原话：「评论只做 任务，里程碑，风险 三个维度」
+ * ⇒ ⇒ **会议不在三维里** ⇒ ⇒ 抽屉里**没有**评论入口，也**不发**评论请求。
  */
-describe('会议记录详情抽屉 · 评论入口（issue #493）', () => {
-  it('点「评论」⇒ 按 target_type_code=meeting + target_id 取评论', async () => {
+describe('会议详情抽屉 · ⭐ 没有评论入口（issue #591）', () => {
+  it('⛔ 没有「评论」入口按钮，也不发评论请求', async () => {
     setup();
     await render(
       <MeetingDetailDrawer
         open
-        record={{ id: 3, project_id: 7, title: '需求评审会' }}
-        onClose={vi.fn()}
-      />,
-    );
-
-    await vi.waitFor(() => {
-      expect(
-        document.querySelector('[data-testid="meeting-detail-drawer"]'),
-      ).toBeTruthy();
-    });
-
-    const entry = document.querySelector<HTMLElement>(
-      '[data-testid="meeting-comment-entry"]',
-    );
-    expect(entry, '抽屉里没有「评论」入口').toBeTruthy();
-
-    await userEvent.click(entry as HTMLElement);
-
-    await vi.waitFor(() => {
-      expect(mocks.listComments).toHaveBeenCalled();
-    });
-    expect(mocks.listComments).toHaveBeenCalledWith({
-      target_type_code: 'meeting',
-      target_id: 3,
-      page_no: 1,
-      page_size: 100,
-    });
-  });
-
-  it('⛔ 没有评论查询权限 ⇒ 入口整个不渲染', async () => {
-    setup();
-    mocks.grantedPerms = new Set([]);
-    await render(
-      <MeetingDetailDrawer
-        open
-        record={{ id: 3, project_id: 7, title: '需求评审会' }}
+        record={{
+          id: 3,
+          project_id: 7,
+          title: '需求评审会',
+          status_code: 'planned',
+        }}
         onClose={vi.fn()}
       />,
     );
@@ -193,5 +162,7 @@ describe('会议记录详情抽屉 · 评论入口（issue #493）', () => {
     expect(
       document.querySelector('[data-testid="meeting-comment-entry"]'),
     ).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(mocks.listComments).not.toHaveBeenCalled();
   });
 });

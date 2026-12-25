@@ -80,17 +80,14 @@ import './CommentsPanel.css';
 export { PM_COMMENT_PERMS };
 
 /**
- * **允许的目标类型**（后端字典 `module_pm_comment_target_type` 的五类）。
+ * **允许的目标类型**（issue #591：只留 **3 类**）。
  *
- * ⛔ **白名单**：不在这里面的值 ⇒ **不发任何请求**。
+ * ⛔ **从 5 类收窄到 3 类**（人 2026-12-24 原话：「评论只做 任务，里程碑，风险 三个维度，
+ *    不用做项目的评论」）⇒ ⇒ `project` 与 `meeting` **不再支持**
+ *    ⇒ ⇒ 传它们 ⇒ **一个请求都不发**（组件不渲染内容）。
+ * ⛔ **后端已有数据不动**（本仓纯前端 ⇒ 只是不再展示入口）。
  */
-export const COMMENT_TARGET_TYPES = [
-  'task',
-  'milestone',
-  'project',
-  'risk',
-  'meeting',
-] as const;
+export const COMMENT_TARGET_TYPES = ['task', 'milestone', 'risk'] as const;
 
 /** 目标类型（白名单里的五个之一） */
 export type CommentTargetTypeCode = (typeof COMMENT_TARGET_TYPES)[number];

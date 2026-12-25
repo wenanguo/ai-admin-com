@@ -503,13 +503,17 @@ describe('RiskListView 的「详情」按钮（issue #433）', () => {
       ).toBeTruthy();
     });
 
-    // ⚠️ **只读** ⇒ 抽屉里一个可编辑控件都没有
+    // ⚠️ **只读** ⇒ **详情区**里一个可编辑控件都没有
+    //    （⭐ issue #591：评论并进抽屉 ⇒ 抽屉里多了一个评论输入框）
     const drawer = document.querySelector<HTMLElement>(
       '[data-testid="risk-detail-drawer"]',
     );
-    expect(drawer?.querySelectorAll('input').length).toBe(0);
-    expect(drawer?.querySelectorAll('textarea').length).toBe(0);
-    expect(drawer?.querySelectorAll('select').length).toBe(0);
+    const details = drawer?.querySelector<HTMLElement>(
+      '[data-testid="risk-detail-details"]',
+    );
+    expect(details?.querySelectorAll('input').length).toBe(0);
+    expect(details?.querySelectorAll('textarea').length).toBe(0);
+    expect(details?.querySelectorAll('select').length).toBe(0);
   });
 
   it('没有 `…:detail` 权限 ⇒ 整个按钮**不渲染**（不是 disabled）', async () => {

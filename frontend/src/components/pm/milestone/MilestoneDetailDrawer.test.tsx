@@ -157,12 +157,15 @@ describe('MilestoneDetailDrawer（issue #433）', () => {
     });
 
     const body = drawerBody();
+    const details = body.querySelector<HTMLElement>(
+      '[data-testid="milestone-detail-details"]',
+    );
     expect(
-      body.querySelectorAll('input').length,
-      '抽屉里不该有输入框（它不是第二个编辑弹窗）',
+      details?.querySelectorAll('input').length,
+      '详情区里不该有输入框（它不是第二个编辑弹窗）',
     ).toBe(0);
-    expect(body.querySelectorAll('textarea').length).toBe(0);
-    expect(body.querySelectorAll('select').length).toBe(0);
+    expect(details?.querySelectorAll('textarea').length).toBe(0);
+    expect(details?.querySelectorAll('select').length).toBe(0);
   });
 
   it('打开抽屉**不请求** detail 接口（数据来自列表行）', async () => {
@@ -252,26 +255,29 @@ describe('MilestoneDetailDrawer 的「刷新」按钮（issue #433）', () => {
 });
 
 /**
- * **里程碑详情抽屉 · 评论入口**（issue #493）。
+ * ⭐ **里程碑详情抽屉 · 评论并进抽屉**（issue #591）。
  *
- * 钉死两件事：
- * 1. 点「评论」⇒ 请求里带 `target_type_code='milestone'` + `target_id=里程碑 id`；
- * 2. ⛔ 没有评论查询权限 ⇒ **入口整个不渲染**（不是 disabled）。
+ * 人 2026-12-24 原话：「每个评论都按照 任务 的评论进行修改，整合到详情页」
+ * ⇒ ⇒ 评论**就在抽屉里**（不再有独立的「评论」入口按钮）。
+ *
+ * 钉死三件事：
+ * 1. 抽屉里有**内嵌的评论面板** ⇒ 按 `target_type_code='milestone'`
+ *    + `target_id=里程碑 id` 取评论；
+ * 2. ⛔ 抽屉里**没有**那个独立的「评论」入口按钮了；
+ * 3. ⛔ 没有评论查询权限 ⇒ **整段不渲染**（不是 disabled）。
  */
-describe('里程碑详情抽屉 · 评论入口（issue #493）', () => {
-  it('点「评论」⇒ 按 target_type_code=milestone + target_id 取评论', async () => {
+describe('里程碑详情抽屉 · ⭐ 评论并进抽屉（issue #591）', () => {
+  it('评论**就在抽屉里** ⇒ 按 target_type_code=milestone + target_id 取评论', async () => {
     await renderDrawer();
 
     await vi.waitFor(() => {
       expect(drawerBody()).toBeTruthy();
     });
 
-    const entry = document.querySelector<HTMLElement>(
-      '[data-testid="milestone-comment-entry"]',
-    );
-    expect(entry, '抽屉里没有「评论」入口').toBeTruthy();
-
-    await userEvent.click(entry as HTMLElement);
+    expect(
+      drawerBody().querySelector('[data-testid="milestone-comments-panel"]'),
+      '抽屉里没有评论面板 ⇒ 评论没并进来',
+    ).toBeTruthy();
 
     await vi.waitFor(() => {
       expect(mocks.listComments).toHaveBeenCalled();
@@ -284,7 +290,19 @@ describe('里程碑详情抽屉 · 评论入口（issue #493）', () => {
     });
   });
 
-  it('⛔ 没有评论查询权限 ⇒ 入口整个不渲染', async () => {
+  it('⛔ 不再有独立的「评论」入口按钮', async () => {
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    expect(
+      document.querySelector('[data-testid="milestone-comment-entry"]'),
+    ).toBeNull();
+  });
+
+  it('⛔ 没有评论查询权限 ⇒ 评论那一段整个不渲染', async () => {
     mocks.grantedPerms = new Set(['module_pm_project:pm_milestone:detail']);
 
     await renderDrawer();
@@ -294,7 +312,7 @@ describe('里程碑详情抽屉 · 评论入口（issue #493）', () => {
     });
 
     expect(
-      document.querySelector('[data-testid="milestone-comment-entry"]'),
+      drawerBody().querySelector('[data-testid="milestone-comments-panel"]'),
     ).toBeNull();
   });
 });

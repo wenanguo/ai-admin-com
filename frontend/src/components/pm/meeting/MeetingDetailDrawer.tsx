@@ -2,7 +2,6 @@ import { Descriptions, Drawer } from 'antd';
 import type { DescriptionsProps } from 'antd';
 import type React from 'react';
 import { DictTag } from '@/components/pm/DictTag';
-import { CommentEntry } from '@/components/pm/comment/CommentEntry';
 import type { MeetingOut } from '@/services/api/pm/meeting';
 import { attendeeText } from './meetingPayload';
 
@@ -103,20 +102,10 @@ export function MeetingDetailDrawer({
       size={560}
       destroyOnHidden
       /*
-        **「评论」入口**（issue #493）—— 评论扩到 5 类目标（会议是其中一类）。
-
-        ⚠️ 抽屉**依然是只读的**（这里只是一个入口按钮，不是可编辑控件）。
-        ⚠️ 权限门控在 `CommentEntry` 里（没有 `…:query` ⇒ 按钮整个不渲染）。
+        ⛔ **issue #591**：**会议评论入口去掉了**（评论只留 任务 / 里程碑 / 风险 三维）
+        ⇒ ⇒ 这里**不再有** `extra` 里的 `CommentEntry` 按钮。
+        ⚠️ 后端**已有的会议评论数据不动**（本仓纯前端 ⇒ 只是不再有入口）。
       */
-      extra={
-        <CommentEntry
-          targetTypeCode="meeting"
-          targetId={record?.id}
-          title={record?.title ? `评论 · ${record.title}` : '评论'}
-          testId="meeting-comment-entry"
-          panelTestIdPrefix="meeting"
-        />
-      }
     >
       <div data-testid="meeting-detail-drawer">
         <Descriptions size="small" column={1} items={items} />

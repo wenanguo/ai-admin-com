@@ -455,9 +455,7 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
   const CASES = [
     { code: 'task', id: 1 },
     { code: 'milestone', id: 2 },
-    { code: 'project', id: 3 },
     { code: 'risk', id: 4 },
-    { code: 'meeting', id: 5 },
   ] as const;
 
   for (const item of CASES) {
@@ -504,6 +502,36 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
     expect(document.querySelector('[data-testid="comments-panel"]')).toBeNull();
   });
 
+  /**
+   * ⭐ **issue #591**：评论只留 **任务 / 里程碑 / 风险** 三维。
+   *
+   * 人 2026-12-24 原话：「评论只做 任务，里程碑，风险 三个维度，不用做项目的评论」
+   * ⇒ ⇒ `project` 与 `meeting` **不再被支持** ⇒ ⇒ **一个请求都不发**。
+   */
+  it.each([
+    ['project', 3],
+    ['meeting', 5],
+  ])(
+    '⛔ %s ⇒ **不再被支持**（一个请求都不发 · issue #591）',
+    async (code, id) => {
+      await render(
+        <CommentsPanel
+          open
+          targetTypeCode={code}
+          targetId={id}
+          onClose={() => {}}
+        />,
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(mocks.listComments).not.toHaveBeenCalled();
+      expect(mocks.createComment).not.toHaveBeenCalled();
+      // 面板本身也不渲染（不假装有）
+      expect(document.querySelector('[data-testid="comments-panel"]')).toBeNull();
+    },
+  );
+
   it("⭐ 测试 id 前缀：传 'task' ⇒ id 变成 task-comments-panel（**既有 e2e 脚本靠它定位**）", async () => {
     await render(
       <CommentsPanel
@@ -529,7 +557,7 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
 
   it('内嵌形态（页签里用）：不套抽屉，内容照样在，请求参数照样对', async () => {
     await render(
-      <CommentsPanel embedded targetTypeCode="project" targetId={3} />,
+      <CommentsPanel embedded targetTypeCode="task" targetId={3} />,
     );
 
     await vi.waitFor(() => {
@@ -539,7 +567,7 @@ describe('CommentsPanel 的目标类型白名单（issue #493）', () => {
       document.querySelector('[data-testid="comments-panel-embedded"]'),
     ).toBeTruthy();
     expect(mocks.listComments).toHaveBeenCalledWith({
-      target_type_code: 'project',
+      target_type_code: 'task',
       target_id: 3,
       page_no: 1,
       page_size: 100,

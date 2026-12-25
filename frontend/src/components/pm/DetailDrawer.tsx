@@ -4,6 +4,9 @@ import { Alert, Button, Descriptions, Drawer } from 'antd';
 import type { DescriptionsProps } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
+import { CommentsPanel } from '@/components/pm/comment/CommentsPanel';
+import type { CommentTargetTypeCode } from '@/components/pm/comment/CommentsPanel';
+import { PM_COMMENT_PERMS } from '@/components/pm/comment/commentPerms';
 
 /**
  * **只读详情抽屉的公共骨架**（issue #433）。
@@ -70,6 +73,21 @@ export interface DetailDrawerProps<T> {
    * ⚠️ 抽屉**依然是只读的**（这里只是加一个**入口按钮**，不是可编辑控件）。
    */
   extra?: React.ReactNode;
+  /**
+   * ⭐ **抽屉内嵌的评论**（issue #591）—— 里程碑 / 风险照任务那样把评论**并进抽屉**。
+   *
+   * - 布局与 `TaskDetailDrawer` **完全一致**：上半详情（自己可滚）·
+   *   中评论列表（自己滚）· 下固定输入框；
+   * - ⛔ **不传 ⇒ 抽屉里没有评论**（项目抽屉就是这种）。
+   */
+  comments?: {
+    /** 评论的目标类型（白名单里的：task / milestone / risk） */
+    targetTypeCode: CommentTargetTypeCode;
+    /** 评论的目标 id（**跟抽屉里那一条**走 ⇒ 换一条就重新取数） */
+    targetId?: number | null;
+    /** 测试 id 前缀（里程碑 / 风险各自的） */
+    testIdPrefix?: string;
+  };
 }
 
 /**
@@ -88,6 +106,7 @@ export function DetailDrawer<T extends { id?: number | null }>({
   testIdPrefix,
   entityName,
   extra,
+  comments,
 }: DetailDrawerProps<T>): React.ReactElement {
   const access = useAccess();
 
@@ -98,6 +117,16 @@ export function DetailDrawer<T extends { id?: number | null }>({
    *    ⇒ 抽屉其余功能**完全不受影响** ⇒ **不会出现「点了就报错」**。
    */
   const canRefresh = access.hasPermission(detailPermission);
+
+  /**
+   * ⭐ **能不能看评论**（issue #591）——
+   *
+   * ⚠️ 以前「评论」是抽屉里的**独立入口按钮** ⇒ 按 `…:query` 门控
+   * ⇒ ⇒ 现在评论**并进抽屉** ⇒ ⇒ 那一层门控搬到这里
+   * ⇒ ⇒ **没有 `…:query` 权限 ⇒ 抽屉里根本不渲染评论那一段**
+   * （不是渲染一个空壳）。
+   */
+  const canQueryComments = access.hasPermission(PM_COMMENT_PERMS.query);
 
   /** 抽屉正在刷的那一条（没有就是没在刷） */
   const [refreshing, setRefreshing] = useState(false);
@@ -162,8 +191,32 @@ export function DetailDrawer<T extends { id?: number | null }>({
       width={560}
       destroyOnHidden
       extra={extra}
+      /*
+        ⚠️ **body 不许自己滚**（issue #591）——
+        里面有评论时（里程碑 / 风险）结构是「详情（上）· 评论（中，自己滚）· 输入框（下，固定）」
+        ⇒ ⇒ 滚动条**只在评论列表里** ⇒ ⇒ body 必须 `overflow: hidden`（否则两条滚动条）。
+        ⚠️ **没有评论时**（项目抽屉）⇒ 保持原来的普通布局（**不**多一条滚动条）。
+      */
+      styles={
+        comments
+          ? { body: { padding: 12, overflow: 'hidden', display: 'flex' } }
+          : undefined
+      }
     >
-      <div data-testid={`${testIdPrefix}-drawer`}>
+      <div
+        data-testid={`${testIdPrefix}-drawer`}
+        style={
+          comments
+            ? {
+                display: 'flex',
+                flexDirection: 'column',
+                height: '100%',
+                minHeight: 0,
+                flex: 1,
+              }
+            : undefined
+        }
+      >
         {/*
           ⚠️ **数据来自当前视图快照**（打开时不请求 detail 接口的代价）：
           ⇒ 可能不是最新 ⇒ **显式标注**，不静默给旧数据。
@@ -221,13 +274,57 @@ export function DetailDrawer<T extends { id?: number | null }>({
         ) : null}
         {/*
           ⚠️ **只读**：这里只有 `Descriptions`（纯展示）⇒ 没有任何可编辑控件。
+          ⭐ **issue #591**：有评论时 ⇒ 详情区**自己可滚**（`maxHeight: 40%`）
+          ⇒ ⇒ 详情很长也看得完 ⇒ ⇒ 不会把评论区挤没。
         */}
-        <Descriptions
-          size="small"
-          column={1}
-          items={buildItems(row)}
-          data-testid={`${testIdPrefix}-descriptions`}
-        />
+        <div
+          data-testid={`${testIdPrefix}-details`}
+          style={
+            comments
+              ? {
+                  flex: '0 1 auto',
+                  maxHeight: '40%',
+                  overflow: 'auto',
+                  minHeight: 0,
+                }
+              : undefined
+          }
+        >
+          <Descriptions
+            size="small"
+            column={1}
+            items={buildItems(row)}
+            data-testid={`${testIdPrefix}-descriptions`}
+          />
+        </div>
+        {/*
+          ⭐ **评论并进抽屉**（issue #591）——
+          里程碑 / 风险照任务那样：详情在上 · 评论列表自己滚 · **输入框固定底部**。
+          ⛔ **没有 `…:query` 权限 ⇒ 整段不渲染**（面板自己判）。
+        */}
+        {comments && canQueryComments ? (
+          <div
+            data-testid={`${testIdPrefix}-comments`}
+            style={{
+              flex: '1 1 auto',
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              marginTop: 16,
+            }}
+          >
+            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>
+              评论
+            </div>
+            <CommentsPanel
+              embedded
+              fill
+              targetTypeCode={comments.targetTypeCode}
+              targetId={comments.targetId ?? null}
+              testIdPrefix={comments.testIdPrefix}
+            />
+          </div>
+        ) : null}
       </div>
     </Drawer>
   );
