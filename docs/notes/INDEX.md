@@ -10,7 +10,7 @@
 | [`v0/`](v0/) | 23 | v0.9 |
 | [`v1/`](v1/) | 26 | v1.0 / v1.1 / v1.2 / v1.3 / v1.4 |
 | [`v2/`](v2/) | 56 | v2.0 – v2.34（34 个） |
-| [`v3/`](v3/) | 23 | v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v3.5 |
+| [`v3/`](v3/) | 24 | v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v3.5 |
 | [`v6/`](v6/) | 3 | v6.1 |
 | [`_未归档/`](_未归档/) | 3 | 取不到 milestone 的（见下） |
 
@@ -349,6 +349,8 @@
 - **2026-12-24** · [项目详情页：「概览」页签内容与页签栏留一点间隔（issue #578）](v3/2026-12-24-overview-tab-gap.md) · issue #578 · PR （本单） —— 人 2026-12-24 原话：「项目详情 的概览部分，页面内容跟上面标签页贴得太近了，文字都顶着最上面了，加一个间隔」⇒ ⇒ ⭐ **只给 `[data-testid="pm-overview-tab"]` 加 `paddingTop: 16`**（其余六个页签**一字不动**）⇒ ⇒ ⛔ **不改 `Tabs` 的 `styles={{ header: { marginBottom: 0 } }}`**（#346 收掉页签栏下方空白带的口径不变）⇒ ⇒ ⛔ **不写全局 CSS 覆盖 `.ant-tabs-nav`** · ⛔ **不把间隔加到其他页签** ⇒ ⇒ ⭐ 概览内部顺序与内容不变（基本信息 → 我的统计 → 进度）⇒ ⇒ 单测**新增**一个 `describe`（3 条：`getComputedStyle` 量到 `paddingTop` 真是 `16px` · 页签栏 `marginBottom` 仍是 `0px` · 概览内部顺序不变）⇒ **既有断言一条没删没改** ⇒ ⇒ `project-detail-tab-gap.static.cjs` **一个字没动**（它断言的东西本单没碰 ⇒ 天然仍绿）· e2e 那条「空白带 ≤ 2px」**阈值一行不动**（实测仍量到 `空白带 0px · 文字→内容 12px` ⇒ 间隔加在**面板内部** ⇒ 量不到）⇒ 📌 **坑**：工作区的 `frontend/node_modules` 是指向主 checkout 的 junction ⇒ **utoopack 解析不过**（`npm run build` 报 1063 个 `Module not found`）⇒ e2e 的产物在**主 checkout** 里 build 再拷进工作区跑。
 
 - **2026-12-24** · [任务详情抽屉：去掉顶部那条讲数据来源的提示框（issue #580）](v3/2026-12-24-task-drawer-snapshot-tip.md) · issue #580 · PR （本单） —— 人 2026-12-24 原话：任务详情弹窗里**不要**那条讲数据来源的文字说明框 ⇒ ⇒ ⭐ **删掉整块 `type="info"` 的 `Alert`**（含两句文案 ⇒ **文件里不再有那两个字面量**，注释里也清了）⇒ ⇒ ⭐ **「刷新」与「AI 拆任务」两个按钮保留**（位置不变 ⇒ 加 `justifyContent: 'flex-end'` 保持贴右）⇒ **刷新失败**的 `type="error"` `Alert` **保留**（`Alert` 的 import 也保留）⇒ ⇒ ⛔ **其他三个抽屉一个字不动**（`DetailDrawer.tsx` · 里程碑 / 风险 / 项目 ⇒ 它们的测试也不用改）⇒ ⇒ ⭐ **断言全部改成钉新口径「不存在」**（**没有删断言**）：`TaskDetailDrawer.test.tsx`（顶部那条 + 刷新那条 + 没权限那条）· `TaskListView.test.tsx`（列表点「详情」那条 · ⚠️ **这一处不在 issue 清单里**，不改就红）⇒ ⇒ ⭐ **静态守卫同步改钉「不许复活」**：`task-detail-drawer.static.cjs` ④ 段（两条「必须标注」⇒ **一条**「⛔ 不许有那条提示框」· **额外钉住不许有 `type="info"`**）· `gantt-actions.static.cjs` ⑤ 段（四条「文案视图无关」⇒ **两条**「⛔ 没有那条提示框」）⇒ ⇒ 📌 **取舍**：抽屉里**不再有任何**关于数据新鲜度的文字 ⇒ 用户想知道数据新不新只能自己点「刷新」（人明确要的）⇒ 单测 1266 条 + `e2e:static` 39 条 + e2e 49 条全绿。
+
+- **2026-12-24** · [任务详情与评论合并到一个抽屉 + 评论改「单输入框内 @」（issue #584）](v3/2026-12-24-task-detail-comments-merged.md) · issue #584 · PR （本单） —— 人 2026-12-24 原话：「任务的评论和详情应该在一个页面，你现在是分开的，上半部分展示任务详情，下半部分展示评论，评论多的话可以滚动条，最下面是评论的输入框，输入框只有一个，现在你的那个输入框下面的 @某人 那个不需要，我直接在一个输入框里面就可以@」⇒ ⇒ ⭐ **① 任务详情抽屉内嵌通用评论面板**（`embedded` + `fill` + `testIdPrefix="task"` ⇒ testid 仍 `task-comments-panel` / `task-comment-item` …）⇒ 结构 = **详情区（自己可滚 · `maxHeight: 40%`）· 评论列表（自己滚）· 输入框（固定底部）** ⇒ 抽屉 body `overflow: hidden`（**不许两条滚动条**）⇒ ⇒ ⭐ **② 任务列表操作列的「评论」入口删掉**（`commentRecord` 状态 · 独立面板全删）⇒ **「详情」按钮保留** ⇒ ⇒ ⭐ **③ 评论输入区只剩「一个」输入框**（antd `Mentions` · 输入 `@` ⇒ 远程搜人 ⇒ 插入 `@姓名`）⇒ **那个独立的「@ 某人」多选下拉删掉**（`…comment-mention-select` 这个 testid 也没了）⇒ **回复框复用同一个组件**（`…comment-reply-editor` / `…comment-reply-send` 保留）⇒ ⇒ ⭐ **删掉文字里的 `@某人` ⇒ 发送时 `user_ids` 里不再有他**（按「文字里还有没有 `@名字`」过滤）⇒ 后端形状不变（`{"user_ids": [...]}`）⇒ ⇒ ⛔ **其他三个抽屉一个字不动**（里程碑 / 风险 / 项目 · 只有共用的编辑器换了 ⇒ 5 类目标一起换）⇒ ⇒ ⭐ **「只读」口径收窄到「详情区」**（#359 那条「输入框数为 0」**反转成新口径**，**没删断言**）⇒ ⇒ 断言同步：`TaskDetailDrawer` / `TaskListView` / `CommentsPanel`（@ 选人改成 `Mentions` + 「删掉 @名字 不再算」）/ `TaskBoard` / `TaskGantt`（补 `useModel` mock）⇒ 守卫同步：`task-detail-drawer.static.cjs`（新增「评论并进抽屉」「详情区自己可滚」）· `comments-panel-card.static.cjs`（新增一节「单输入框」5 条）⇒ e2e 改成**从「详情」进** ⇒ 单测 1270 条 + `e2e:static` 39 条 + e2e 106 条全绿。
 
 ### v2.34 · 列表批量操作与仓库清理
 
