@@ -4684,3 +4684,16 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⭐ PM 查到的现状**：`detail.tsx` 的 Tabs 用 `styles={{ header: { marginBottom: 0 } }}`（#346 收掉页签栏下方 16px 空白带）⇒ ⇒ 概览内容顶部没有间距 ⇒ `Descriptions` 直接贴页签条。**修法**：只给概览内容容器加 `paddingTop: 16`（不动 Tabs 全局、不动其他六个页签）。
 
 **📌 milestone**：v3.4 #60 已收工归档 ⇒ 新建 **milestone #61「v3.5 · 界面细节打磨」** 挂本条。
+
+
+### 2026-12-24 · **v3.5 追加 #580**（任务详情抽屉去掉「数据来自当前视图快照」提示框）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #580 | 任务详情抽屉去掉顶部「数据来自当前视图快照」info 提示框（保留刷新/AI 拆任务/错误提示） | 🟢 ready |
+
+**⭐ 人 2026-12-24 原话**：「任务详情弹出窗口，不要 数据来自当前视图快照 这个文字说明框」⇒ 确认：只删任务详情抽屉这条 info 提示框；其他三个抽屉（`DetailDrawer.tsx`）不动。
+
+**📌 要同步改的三处断言**：`TaskDetailDrawer.test.tsx`（约 166/244/265 行）· `scripts/e2e/task-detail-drawer.static.cjs:218-225` · `scripts/e2e/gantt-actions.static.cjs:300-301` ⇒ 改成钉住「不再有该提示」，不是简单删断言。
