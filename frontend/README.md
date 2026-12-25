@@ -68,6 +68,35 @@ PROXY_INSECURE_TLS=true   # ← 只有证书真的出问题时才加这一行
 build / preview 这一对命令统一用 `UMI_OUTPUT_PATH=dist` 显式约定,
 `max preview` 的进程跑在 `NODE_ENV=development` 下,靠 NODE_ENV 判断会去找 `dist-dev`。
 
+## 部署到**子路径**（`PUBLIC_PATH`）
+
+产物默认部署在**根路径**（`/`）⇒ Docker / nginx 的 `location /` 不用改。
+要部署到**子路径**（例如 `https://example.com/web2/`）⇒ **构建时传环境变量**，**不用改代码**：
+
+```bash
+# Windows（PowerShell / CMD）
+set PUBLIC_PATH=/web2/ && npm run build
+
+# bash / zsh
+PUBLIC_PATH=/web2/ npm run build
+```
+
+- `PUBLIC_PATH` **只影响构建产物**（资源引用 + 路由 basename），**不改变默认行为**：
+  **不传就是 `/`** ⇒ 现有根路径部署**一个字不用改**；
+- 写法很宽松：`/web2` · `/web2/` · `web2` **都等价**于 `/web2/`（输出一定首尾带 `/`）；
+- nginx 侧要**与之对应**（**nginx 配置不在本仓**）：
+
+  ```nginx
+  location /web2/ {
+      root /var/www/pmdict;          # 里面是 dist/ 的内容
+      try_files $uri $uri/ /web2/index.html;
+  }
+  ```
+
+  ⇒ 资源请求（`/web2/xxx.css`）落到 `dist/xxx.css` ⇒ 路由请求回退到 `/web2/index.html`；
+- ⚠️ **反斜杠是错的**：以前 `headScripts` 用 Node 的 `path.join` 拼 ⇒ Windows 上产出
+  `\scripts\loading.js` ⇒ 现在改成**手动拼 URL**（`${PUBLIC_PATH}scripts/loading.js`）。
+
 ## 模块清单
 
 系统管理侧共 9 个页面,全部对接真实后端(不走 mock):

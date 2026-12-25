@@ -6,6 +6,7 @@ import defaultSettings from './defaultSettings';
 import proxy from './proxy';
 
 import routes from './routes';
+import { normalizePublicPath } from '../src/utils/publicPath';
 
 const { UMI_ENV = 'dev' } = process.env;
 
@@ -30,8 +31,17 @@ const commitHash =
  * @name 使用公共路径
  * @description 部署时的路径，如果部署在非根目录下，需要配置这个变量
  * @doc https://umijs.org/docs/api/config#publicpath
+ *
+ * ⚠️ **issue #589**：以前这里**写死 `'/'`** ⇒ 产物里所有 chunk 都引用**根路径**
+ *    ⇒ 部署到 nginx **子路径**（当时是 `/web2/`）下时，nginx 在根路径找不到文件
+ *    ⇒ ⇒ 回退到 SPA 的 `index.html`（`text/html`）⇒ 浏览器因 **MIME** 拒绝执行
+ *    ⇒ ⇒ 现在**从环境变量读**：`PUBLIC_PATH=/web2/ npm run build`
+ *    ⇒ ⇒ **不传就是 `'/'`** ⇒ **根路径 / Docker 现有部署行为不变**。
+ *
+ * ⭐ **规范化**（`normalizePublicPath`）：`'web2'` / `'/web2'` / `'/web2/'` **都等价**
+ *    ⇒ ⇒ 输出**一定以 `/` 开头、以 `/` 结尾** ⇒ 后面拼字符串不会漏斜杠。
  */
-const PUBLIC_PATH: string = '/';
+const PUBLIC_PATH: string = normalizePublicPath(process.env.PUBLIC_PATH);
 
 /**
  * ⚠️ **要写显式类型标注**（不要直接 `export default defineConfig({...})`）：
@@ -55,6 +65,17 @@ const config: ReturnType<typeof defineConfig> = {
   hash: true,
 
   publicPath: PUBLIC_PATH,
+
+  /**
+   * @name 路由 base（issue #589）
+   * @description 与 `publicPath` **同一个值** ⇒ 子路径部署时路由 basename 匹配
+   * @doc https://umijs.org/docs/api/config#base
+   *
+   * ⚠️ **为什么要跟 `publicPath` 一起**：站点在 `/web2/` 下时，
+   *    路由的 basename 也得是 `/web2/` ⇒ 否则刷新 / 跳转路由会挂。
+   * ⚠️ **两者必须来自同一处**（`PUBLIC_PATH`）⇒ **不许各写各的** ⇒ 免得漂移。
+   */
+  base: PUBLIC_PATH,
 
   /**
    * @name 构建产物目录
@@ -216,7 +237,14 @@ const config: ReturnType<typeof defineConfig> = {
    */
   headScripts: [
     // 解决首次加载时白屏的问题
-    { src: join(PUBLIC_PATH, 'scripts/loading.js'), async: true },
+    /*
+     * ⚠️ **issue #589**：以前这里用 Node 的 `path.join` 拼
+     *    ⇒ 在 **Windows** 上拼出 `\scripts\loading.js`
+     *    ⇒ 产物 `index.html` 里实测是 `<script async src="\scripts\loading.js">`
+     *    ⇒ ⇒ **反斜杠路径本身就是错的**（浏览器按 URL 解析）。
+     * ⇒ ⇒ 现在**手动拼 URL**（`PUBLIC_PATH` **一定以 `/` 结尾** ⇒ 不会漏斜杠）。
+     */
+    { src: `${PUBLIC_PATH}scripts/loading.js`, async: true },
   ],
 
   //================ pro 插件配置 =================
