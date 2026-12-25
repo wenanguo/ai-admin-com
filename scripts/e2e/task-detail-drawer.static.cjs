@@ -266,6 +266,27 @@ console.log('① 抽屉组件：用 antd 的 Drawer · **详情区**只读 · �
       /overflow:\s*'auto'/.test(source),
     '抽屉里没有「详情区自己可滚」的结构 ⇒ 详情长了会把评论区挤没',
   );
+  /*
+    ⚠️ **issue #599**：详情区从**一列**改成**响应式多列**——
+    小字段（类型 / 状态 / 优先级 …）一行三列 · 长字段（标题 / 描述 / 阻塞原因 / 标签）整行。
+  */
+  check(
+    'TaskDetailDrawer：⭐ 详情区是**响应式多列**（宽屏三列 · issue #599）',
+    /column=\{DETAIL_COLUMNS\}/.test(source) &&
+      /DETAIL_COLUMNS\s*=\s*\{[^}]*md:\s*3/.test(source),
+    '详情区还是一列（`column={1}`）⇒ 人 2026-12-24 要的「一行三列」没做',
+  );
+  check(
+    'TaskDetailDrawer：⭐ **长字段独占一行**（标题 / 描述 / 阻塞原因 / 标签 · issue #599）',
+    (source.match(/span:\s*FULL_ROW_SPAN/g) ?? []).length >= 4 &&
+      /FULL_ROW_SPAN\s*=\s*\{[^}]*md:\s*3/.test(source),
+    '长字段没有独占一行（`span`）⇒ 描述 / 阻塞原因 会被挤成三列里的一格',
+  );
+  check(
+    'TaskDetailDrawer：⭐ 抽屉**加宽**到 760（不然三列挤在一起 · issue #599）',
+    /width=\{760\}/.test(source),
+    '抽屉宽度不是 760 ⇒ 三列挤在一起',
+  );
 }
 
 // ───────────────────── ② 字段清单：照 TaskModalForm 的 15 个字段 ─────────────────────
