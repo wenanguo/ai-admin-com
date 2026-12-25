@@ -113,7 +113,17 @@ function OverviewTab({
   ];
 
   return (
-    <div data-testid="pm-overview-tab">
+    /*
+      ⚠️ **上间距 16px**（issue #578）——
+
+      人 2026-12-24 原话：「项目详情 的概览部分，页面内容跟上面标签页贴得太近了，
+      文字都顶着最上面了，加一个间隔」⇒ ⇒ **只给概览**加这一条上间距。
+
+      ⛔ **不动 `Tabs` 的 `styles={{ header: { marginBottom: 0 } }}`**
+        （issue #346 收掉页签栏下方空白带的口径不变）
+      ⛔ **不动其余六个页签**（间隔只加在概览这一处）。
+    */
+    <div data-testid="pm-overview-tab" style={{ paddingTop: 16 }}>
       {/* ① 项目基本信息 */}
       <Descriptions column={{ xs: 1, md: 2, xl: 3 }} items={items} />
 
