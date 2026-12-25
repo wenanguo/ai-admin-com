@@ -4751,3 +4751,16 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2 | `config.ts:219` `headScripts: [{ src: join(PUBLIC_PATH, scripts/loading.js) }]` 用 Node `path.join` ⇒ Windows 构建出 `\scripts\loading.js`（`dist/index.html` 实测就是反斜杠） |
 
 **📌 口径**：`PUBLIC_PATH` 环境变量化（`process.env.PUBLIC_PATH ?? /`，规范化首尾斜杠）· 路由 `base` 同一变量推导 · `headScripts` 手拼 URL 不再用 `join` · 默认根路径 / Docker 行为不变 · nginx 配置不在本仓只在文档说明。人确认「以后换其他路径也不要改代码，构建时传 `PUBLIC_PATH`」。
+
+
+### 2026-12-24 · **v3.5 追加 #591**（评论只留任务/里程碑/风险 三维 + 里程碑/风险详情合并评论）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #591 | 评论只做 任务/里程碑/风险 三维（不做项目评论）· 里程碑/风险详情抽屉照任务 #584 合并评论 | 🟢 ready |
+
+**⭐ 人 2026-12-24 原话**：「评论只做 任务，里程碑，风险 三个维度，不用做项目的评论，每个评论都按照 任务 的评论进行修改，整合到详情页」⇒ 确认：删项目详情「评论」页签 + `project` 从评论支持目标移除（后端已有数据不动）· 里程碑/风险详情抽屉照任务合并（上详情 / 中评论滚动 / 下固定单输入框）· 删 `CommentEntry` 入口。
+
+**📌 依赖**：#584（任务详情与评论合并 + 单输入框 `CommentInput`）**仍在 OPEN** ⇒ 本单要等 #584 合入 main 再动（issue 已写明）。**PM 查到的现状**：里程碑/风险抽屉用 `CommentEntry` 按钮开独立评论抽屉；项目详情约 396–415 行有「评论」页签（`<CommentsPanel targetTypeCode="project" embedded />`）；`CommentsPanel.tsx:103` `isSupportedTargetType` 现在允许 5 类。
