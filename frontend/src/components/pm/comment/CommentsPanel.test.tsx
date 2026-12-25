@@ -303,25 +303,45 @@ describe('CommentsPanel（issue #470 的任务侧口径 · 泛化后不变）', 
 });
 
 /**
- * **@ 选择器**（issue #470 的验收标准之一）。
+ * **@ 选人**（issue #470 的验收标准之一 · **issue #584 改成「输入框内 @」**）。
  *
- * - 按姓名**远程搜索**（复用 `listUsers`，与项目编辑弹窗「负责人」同一套）；
- * - 选中的人进 `mentions` ⇒ ⛔ **必须是对象** `{"user_ids": [...]}`（发数组后端 422）。
+ * - 输入 `@` ⇒ 按姓名**远程搜索**（复用 `listUsers`，与项目编辑弹窗「负责人」同一套）；
+ * - 选中的人进 `mentions` ⇒ ⛔ **必须是对象** `{"user_ids": [...]}`（发数组后端 422）；
+ * - ⭐ **issue #584：只有「一个」输入框**（antd `Mentions`）⇒
+ *   **那个独立的「@ 某人」多选下拉没有了**（`…comment-mention-select` 这个 testid 也没了）。
  */
-describe('CommentsPanel 的 @ 选择器（issue #470）', () => {
-  it('按姓名远程搜索候选（listUsers）', async () => {
+describe('CommentsPanel 的 @ 选人（issue #584：单输入框内 @）', () => {
+  /** 面板里的那个输入框（`Mentions` ⇒ 一个 `textarea`） */
+  function input(): HTMLTextAreaElement {
+    const node = panel().querySelector<HTMLTextAreaElement>(
+      '[data-testid="comment-input"] textarea',
+    );
+    expect(node, '没有评论输入框').toBeTruthy();
+    return node as HTMLTextAreaElement;
+  }
+
+  it('⛔ 输入框**只有一个**（那个独立的「@ 某人」下拉没有了）', async () => {
     await renderPanel();
 
     await vi.waitFor(() => {
       expect(items().length).toBe(2);
     });
 
-    const combobox = panel().querySelector(
-      '[data-testid="comment-mention-select"] input[role="combobox"]',
-    ) as HTMLInputElement;
-    expect(combobox, '没有 @ 选择器').toBeTruthy();
+    expect(
+      panel().querySelector('[data-testid="comment-mention-select"]'),
+      '那个独立的「@ 某人」下拉又回来了',
+    ).toBeNull();
+    expect(panel().querySelectorAll('textarea').length).toBe(1);
+  });
 
-    await userEvent.type(combobox, '张');
+  it('输入 `@` ⇒ 按姓名远程搜候选（listUsers）', async () => {
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(2);
+    });
+
+    await userEvent.type(input(), '@zh');
 
     await vi.waitFor(() => {
       expect(mocks.listUsers).toHaveBeenCalled();
@@ -329,45 +349,43 @@ describe('CommentsPanel 的 @ 选择器（issue #470）', () => {
     expect(mocks.listUsers).toHaveBeenCalledWith({
       page_no: 1,
       page_size: 100,
-      name: '张',
+      name: 'zh',
     });
   });
 
-  it('选中的人进 mentions ⇒ 发出去的是**对象** {"user_ids": [...]}', async () => {
+  it('选中候选 ⇒ 内容里出现 `@张三` ⇒ 发出去的是**对象** {"user_ids": [...]}', async () => {
     await renderPanel();
 
     await vi.waitFor(() => {
       expect(items().length).toBe(2);
     });
 
-    const combobox = panel().querySelector(
-      '[data-testid="comment-mention-select"] input[role="combobox"]',
-    ) as HTMLInputElement;
-    await userEvent.click(combobox);
-    await userEvent.type(combobox, '张');
+    await userEvent.type(input(), '@zh');
 
-    // 候选在 portal 里的下拉里（取**可见**的那个下拉 ⇒ 不能用 getByRole 的第一个）
+    // 候选在 portal 里的下拉里
     await vi.waitFor(() => {
       const dropdown = document.querySelector(
-        '.ant-select-dropdown:not(.ant-select-dropdown-hidden)',
+        '.ant-mentions-dropdown:not(.ant-mentions-dropdown-hidden)',
       );
       expect(dropdown, '下拉没打开').toBeTruthy();
       const option = Array.from(
-        dropdown?.querySelectorAll<HTMLElement>('.ant-select-item-option') ??
-          [],
+        dropdown?.querySelectorAll<HTMLElement>('.ant-mentions-dropdown-menu-item') ?? [],
       ).find((node) => node.textContent?.includes('张三'));
       expect(option, '下拉里没有「张三」这个候选').toBeTruthy();
     });
     const dropdown = document.querySelector(
-      '.ant-select-dropdown:not(.ant-select-dropdown-hidden)',
+      '.ant-mentions-dropdown:not(.ant-mentions-dropdown-hidden)',
     );
     const option = Array.from(
-      dropdown?.querySelectorAll<HTMLElement>('.ant-select-item-option') ?? [],
+      dropdown?.querySelectorAll<HTMLElement>('.ant-mentions-dropdown-menu-item') ?? [],
     ).find((node) => node.textContent?.includes('张三')) as HTMLElement;
     await userEvent.click(option);
 
-    const textarea = panel().querySelector('textarea');
-    await userEvent.fill(textarea as HTMLTextAreaElement, '@你看看');
+    // 选中后内容里就是「@张三」
+    await vi.waitFor(() => {
+      expect(input().value).toContain('@张三');
+    });
+
     await userEvent.click(
       panel().querySelector('[data-testid="comment-send"]') as HTMLElement,
     );
@@ -382,6 +400,48 @@ describe('CommentsPanel 的 @ 选择器（issue #470）', () => {
     // ⛔ 不是数组
     expect(Array.isArray(payload.mentions)).toBe(false);
     expect(payload.mentions.user_ids).toEqual([7]);
+  });
+
+  it('⭐ 把 `@张三` 三个字删掉 ⇒ 发送时**不再算**他被 @（issue #584）', async () => {
+    await renderPanel();
+
+    await vi.waitFor(() => {
+      expect(items().length).toBe(2);
+    });
+
+    await userEvent.type(input(), '@zh');
+    await vi.waitFor(() => {
+      const dropdown = document.querySelector(
+        '.ant-mentions-dropdown:not(.ant-mentions-dropdown-hidden)',
+      );
+      expect(dropdown, '下拉没打开').toBeTruthy();
+    });
+    const dropdown = document.querySelector(
+      '.ant-mentions-dropdown:not(.ant-mentions-dropdown-hidden)',
+    );
+    const option = Array.from(
+      dropdown?.querySelectorAll<HTMLElement>('.ant-mentions-dropdown-menu-item') ?? [],
+    ).find((node) => node.textContent?.includes('张三')) as HTMLElement;
+    await userEvent.click(option);
+
+    await vi.waitFor(() => {
+      expect(input().value).toContain('@张三');
+    });
+
+    // ⇒ 把 `@张三` 从文字里删掉（只留「你好」）
+    await userEvent.fill(input(), '你好');
+
+    await userEvent.click(
+      panel().querySelector('[data-testid="comment-send"]') as HTMLElement,
+    );
+
+    await vi.waitFor(() => {
+      expect(mocks.createComment).toHaveBeenCalled();
+    });
+    const [payload] = mocks.createComment.mock.calls[0] as unknown as [
+      { mentions: { user_ids: number[] } },
+    ];
+    expect(payload.mentions.user_ids).toEqual([]);
   });
 });
 

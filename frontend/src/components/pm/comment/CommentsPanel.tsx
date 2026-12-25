@@ -136,6 +136,14 @@ export interface CommentsPanelProps {
    */
   embedded?: boolean;
   /**
+   * ⭐ **填满高度**（issue #584）—— 面板自己是**纵向 flex**：
+   *   - **评论列表自己滚**（`flex: 1` + `overflow: auto`）；
+   *   - **输入框固定在底部**（不随列表滚走）。
+   *
+   * ⛔ 只在**内嵌形态**下有意义（抽屉形态外面本来就套着抽屉）。
+   */
+  fill?: boolean;
+  /**
    * **测试 id 的前缀**（默认空串）。
    *
    * ⭐ **为什么有它**：任务侧（issue #470）的**既有 e2e 脚本**
@@ -157,6 +165,18 @@ export interface CommentsPanelProps {
  *
  * @param props `targetTypeCode` 目标类型 · `targetId` 目标 id · `open` / `onClose` 抽屉形态 · `embedded` 内嵌形态
  */
+/**
+ * ⭐ `fill`（issue #584）时用的**样式** —— 提到模块作用域
+ * （react-doctor 的 `prefer-module-scope-static-value`：它不依赖任何 state
+ * ⇒ ⇒ 不该每次渲染都重建一份）。
+ */
+const FILL_STYLE = {
+  flex: '1 1 auto',
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+} as const;
+
 export function CommentsPanel({
   open,
   targetTypeCode,
@@ -164,6 +184,7 @@ export function CommentsPanel({
   onClose,
   title = '评论',
   embedded = false,
+  fill = false,
   testIdPrefix = '',
 }: CommentsPanelProps): React.ReactElement | null {
   // ⛔ **白名单**：不受支持的目标类型 ⇒ 一个请求都不发（连面板都不渲染）
@@ -186,13 +207,23 @@ export function CommentsPanel({
       targetTypeCode={targetTypeCode}
       targetId={targetId ?? null}
       testIdPrefix={testIdPrefix}
+      fill={fill}
     />
   );
 
   if (embedded) {
+    // ⭐ `fill`（issue #584）：把高度**一路传下去** ⇒ 列表能拿到可算的高度
     return (
-      <div data-testid={`${tp}comments-panel-embedded`}>
-        <div data-testid={`${tp}comments-panel`}>{body}</div>
+      <div
+        data-testid={`${tp}comments-panel-embedded`}
+        style={fill ? FILL_STYLE : undefined}
+      >
+        <div
+          data-testid={`${tp}comments-panel`}
+          style={fill ? FILL_STYLE : undefined}
+        >
+          {body}
+        </div>
       </div>
     );
   }
@@ -220,6 +251,8 @@ interface CommentsPanelBodyProps {
   targetId: number | null;
   /** 测试 id 的前缀（默认空串） */
   testIdPrefix: string;
+  /** ⭐ **填满高度**（issue #584）：列表自己滚 · 输入框固定底部 */
+  fill?: boolean;
 }
 
 /**
@@ -232,6 +265,7 @@ function CommentsPanelBody({
   targetTypeCode,
   targetId,
   testIdPrefix,
+  fill = false,
 }: CommentsPanelBodyProps): React.ReactElement {
   /** 测试 id 前缀（带连字符；不传 ⇒ 空串） */
   const tp = testIdPrefix ? `${testIdPrefix}-` : '';
@@ -245,16 +279,36 @@ function CommentsPanelBody({
   });
 
   return (
-    <>
+    <div
+      data-testid={`${tp}comments-panel-body`}
+      style={
+        fill
+          ? {
+              display: 'flex',
+              flexDirection: 'column',
+              flex: '1 1 auto',
+              minHeight: 0,
+            }
+          : undefined
+      }
+    >
       {/* 列表（**卡片式** ⇒ 一条评论一张卡片 ⇒ 子回复缩进） */}
-      <CommentList
-        tree={panel.tree}
-        loading={panel.loading}
-        total={panel.total}
-        tp={tp}
-        currentUserId={panel.currentUserId}
-        actions={panel.cardActions}
-      />
+      <div
+        style={
+          fill
+            ? { flex: '1 1 auto', minHeight: 0, overflow: 'auto' }
+            : undefined
+        }
+      >
+        <CommentList
+          tree={panel.tree}
+          loading={panel.loading}
+          total={panel.total}
+          tp={tp}
+          currentUserId={panel.currentUserId}
+          actions={panel.cardActions}
+        />
+      </div>
 
       {/* 输入区：没有 create 权限 ⇒ 整个不渲染（只读列表） */}
       {panel.canCreate ? (
@@ -262,10 +316,9 @@ function CommentsPanelBody({
           tp={tp}
           content={panel.content}
           onContentChange={panel.setContent}
-          mentionValues={panel.mentionValues}
           userOptions={panel.userOptions}
-          onMentionChange={panel.handleMentionChange}
           onMentionSearch={panel.handleMentionSearch}
+          onMentionSelect={panel.handleMentionSelect}
           editing={panel.editing}
           submitting={panel.submitting}
           onCancelEdit={panel.handleCancelEdit}
@@ -273,7 +326,7 @@ function CommentsPanelBody({
           onSend={panel.handleSend}
         />
       ) : null}
-    </>
+    </div>
   );
 }
 

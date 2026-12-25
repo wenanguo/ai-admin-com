@@ -1,13 +1,22 @@
-import { Button, Input, Select } from 'antd';
+import { Button } from 'antd';
+import { CommentInput } from './CommentInput';
+import type {
+  CommentMentionOption,
+  CommentMentionedUser,
+} from './CommentInput';
 
 /**
- * **评论输入区**（issue #564 · 评论区改版）—— 底部那块（发评论 / 改评论）。
+ * **评论输入区**（issue #564 · 评论区改版；issue #584 改成**单输入框**）——
+ * 底部那块（发评论 / 改评论）。
  *
  * ⛔ **为什么单独抽出来**：`CommentsPanelBody` 已经够长了 ⇒ ⇒ 这块拆出去
  *    ⇒ ⇒ react-doctor 的 `no-giant-component` 才不报警。
  *
  * ⛔ **权限门控**：没有 `create` 权限 ⇒ **整个不渲染**（只读列表）——
  *    门控在 `CommentsPanel` 那一层做（这里只管长什么样）。
+ *
+ * ⭐ **issue #584：输入框只有「一个」**——输入框内 `@` 选人
+ *    ⇒ ⇒ 以前那个独立的「@ 某人」多选下拉**删掉了**。
  */
 
 /** 评论输入区的 props */
@@ -18,14 +27,12 @@ export interface CommentEditorProps {
   content: string;
   /** 内容变了 */
   onContentChange: (value: string) => void;
-  /** 被 @ 的用户 id（选择器的值） */
-  mentionValues: number[];
-  /** @ 选择器的候选（远程搜索的结果） */
-  userOptions: { label: string; value: number }[];
-  /** 选中 / 取消选中 @ 的人 */
-  onMentionChange: (ids: number[]) => void;
-  /** @ 选择器的远程搜索 */
+  /** @ 的候选人（远程搜索的结果） */
+  userOptions: CommentMentionOption[];
+  /** @ 的远程搜索 */
   onMentionSearch: (keyword: string) => void;
+  /** 选中了一个 @ 的人 */
+  onMentionSelect: (user: CommentMentionedUser) => void;
   /** 是不是在**编辑**某条评论（⇒ 按钮变成「取消 / 保存」） */
   editing: boolean;
   /** 写操作进行中 */
@@ -39,7 +46,7 @@ export interface CommentEditorProps {
 }
 
 /**
- * **评论输入区**（文本框 + @ 选择器 + 按钮）。
+ * **评论输入区**（**一个**输入框 + 按钮）。
  *
  * @param props 见 `CommentEditorProps`
  */
@@ -47,10 +54,9 @@ export function CommentEditor({
   tp,
   content,
   onContentChange,
-  mentionValues,
   userOptions,
-  onMentionChange,
   onMentionSearch,
+  onMentionSelect,
   editing,
   submitting,
   onCancelEdit,
@@ -59,28 +65,21 @@ export function CommentEditor({
 }: CommentEditorProps): React.ReactElement {
   return (
     <div data-testid={`${tp}comment-editor`} style={{ marginTop: 16 }}>
-      <Input.TextArea
+      <CommentInput
+        testId={`${tp}comment-input`}
         value={content}
-        onChange={(event) => onContentChange(event.target.value)}
-        rows={3}
-        placeholder="说点什么…（支持 Markdown）"
+        onChange={onContentChange}
+        userOptions={userOptions}
+        onSearch={onMentionSearch}
+        onSelectUser={onMentionSelect}
+        placeholder={
+          editing
+            ? '改一改…（支持 Markdown，输入 @ 可选人）'
+            : '说点什么…（支持 Markdown，输入 @ 可选人）'
+        }
         aria-label="评论内容"
       />
-      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <div data-testid={`${tp}comment-mention-select`} style={{ flex: 1 }}>
-          <Select
-            mode="multiple"
-            showSearch
-            filterOption={false}
-            allowClear
-            value={mentionValues}
-            onChange={onMentionChange}
-            onSearch={onMentionSearch}
-            options={userOptions}
-            placeholder="@ 某人（按姓名搜索）"
-            style={{ width: '100%' }}
-          />
-        </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' }}>
         {editing ? (
           <>
             <Button onClick={onCancelEdit}>取消</Button>

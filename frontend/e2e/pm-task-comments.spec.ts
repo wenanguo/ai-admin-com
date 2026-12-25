@@ -348,6 +348,18 @@ async function setupTaskPage(page: Page): Promise<StoredComment[]> {
   return comments;
 }
 
+/**
+ * ⭐ **issue #584**：打开任务**详情抽屉**（评论就在里面）。
+ *
+ * ⚠️ 以前是「操作列的『评论』按钮」⇒ ⇒ 现在那个按钮**没了**
+ *    ⇒ ⇒ 评论**并进详情抽屉**了（人 2026-12-24 原话：「任务的评论和详情应该在一个页面」）。
+ */
+async function openTaskDetailDrawer(page: Page): Promise<void> {
+  const row = tableRows(page).first();
+  await row.getByRole('button', { name: '详情' }).click();
+  await expect(page.getByTestId('task-detail-drawer')).toBeVisible();
+}
+
 test.describe('任务评论（issue #470）', () => {
   test('⭐ 发一条 @ 了自己的评论 ⇒ 通知中心出现 mention 通知 ⇒ 点它跳回那条任务', async ({
     page,
@@ -362,20 +374,22 @@ test.describe('任务评论（issue #470）', () => {
     await expect(page.getByText('暂无通知')).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // 操作列的「评论」入口 ⇒ 打开**独立面板**
-    await page.getByTestId('task-comment-action').first().click();
+    // ⭐ issue #584：评论**并进详情抽屉**了 ⇒ 从「详情」进
+    await openTaskDetailDrawer(page);
     const panel = page.getByTestId('task-comments-panel');
     await expect(panel).toBeVisible();
 
-    // 写内容
-    await panel.locator('textarea').fill('这条评论提到了自己');
+    // 写内容（**一个**输入框 · issue #584）
+    const input = panel.locator('[data-testid="task-comment-input"] textarea');
+    await input.fill('这条评论提到了自己');
 
-    // @ 自己（按姓名远程搜索）
-    await panel.locator('input[role="combobox"]').fill('管理');
+    // @ 自己（**输入框内 @** ⇒ 弹出候选下拉 · issue #584）
+    await input.pressSequentially(' @');
     const option = page
-      .locator('.ant-select-dropdown:visible .ant-select-item-option')
+      .locator('.ant-mentions-dropdown-menu-item')
       .filter({ hasText: '管理员' })
       .first();
+    await expect(option).toBeVisible();
     await option.click();
 
     // 发送
@@ -389,7 +403,7 @@ test.describe('任务评论（issue #470）', () => {
       '@管理员',
     );
 
-    // 关掉评论面板（它的遮罩会挡住顶栏的铃铛）
+    // 关掉**抽屉**（它的遮罩会挡住顶栏的铃铛）
     await page.locator('.ant-drawer-close').first().click();
     await expect(panel).toBeHidden();
 
@@ -412,7 +426,7 @@ test.describe('任务评论（issue #470）', () => {
 
     await gotoModulePage(page, TASK_PAGE_PATH, tableRows(page));
 
-    await page.getByTestId('task-comment-action').first().click();
+    await openTaskDetailDrawer(page);
     const panel = page.getByTestId('task-comments-panel');
     await expect(panel).toBeVisible();
 
@@ -433,12 +447,12 @@ test.describe('任务评论（issue #470）', () => {
 
     await gotoModulePage(page, TASK_PAGE_PATH, tableRows(page));
 
-    await page.getByTestId('task-comment-action').first().click();
+    await openTaskDetailDrawer(page);
     const panel = page.getByTestId('task-comments-panel');
     await expect(panel).toBeVisible();
 
     // 先发一条根评论
-    await panel.locator('textarea').fill('这是父评论');
+    await panel.locator('[data-testid="task-comment-input"] textarea').fill('这是父评论');
     await panel.getByTestId('task-comment-send').click();
     await expect(panel.getByTestId('task-comment-item')).toHaveCount(1);
 

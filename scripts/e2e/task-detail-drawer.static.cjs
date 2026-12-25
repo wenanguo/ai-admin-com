@@ -178,7 +178,7 @@ function listSourceFiles(dir) {
 }
 
 // ───────────────────── ① 抽屉组件：只读 · 打开时不请求 detail · 标注快照 ─────────────────────
-console.log('① 抽屉组件：用 antd 的 Drawer · 只读 · 打开时不请求 detail · 顶部**没有**快照提示框');
+console.log('① 抽屉组件：用 antd 的 Drawer · **详情区**只读 · 打开时不请求 detail · 评论**并进抽屉**（issue #584）');
 {
   const source = stripComments(read(FILES.drawer));
 
@@ -240,11 +240,32 @@ console.log('① 抽屉组件：用 antd 的 Drawer · 只读 · 打开时不请
   );
   for (const control of FORBIDDEN_CONTROLS) {
     check(
-      `TaskDetailDrawer：里面没有 \`${control}\`（只读 ⇒ 不是第二个编辑弹窗）`,
+      `TaskDetailDrawer：里面没有 \`${control}\`（**详情区**只读 ⇒ 不是第二个编辑弹窗）`,
       !new RegExp(`\\b${control}\\b`).test(source),
-      `抽屉里出现了 ${control} ⇒ 它变成了第二个编辑弹窗`,
+      `抽屉里出现了 ${control} ⇒ 详情区变成了第二个编辑弹窗`,
     );
   }
+  /*
+    ⚠️ **issue #584**：评论**并进抽屉**了 ⇒ 「只读」这条**收窄到详情区**
+    ⇒ ⇒ 抽屉里**必须**渲染通用评论面板（内嵌形态）
+    ⇒ ⇒ 而评论输入框在 **`CommentsPanel` 里**（不在这个文件的源码里）
+    ⇒ ⇒ 所以上面那条「不许出现表单控件」仍然成立。
+  */
+  check(
+    'TaskDetailDrawer：⭐ 评论**并进抽屉**了（内嵌的通用评论面板 · issue #584）',
+    /<CommentsPanel/.test(source) &&
+      /embedded/.test(source) &&
+      /targetTypeCode="task"/.test(source) &&
+      /testIdPrefix="task"/.test(source),
+    '抽屉里没有内嵌评论面板 ⇒ 评论还是分开的（人 2026-12-24 的要求没满足）',
+  );
+  check(
+    'TaskDetailDrawer：⭐ 详情区**自己可滚** + 评论列表自己滚 + 输入框固定底部（issue #584）',
+    source.includes('task-detail-details') &&
+      /maxHeight:\s*'40%'/.test(source) &&
+      /overflow:\s*'auto'/.test(source),
+    '抽屉里没有「详情区自己可滚」的结构 ⇒ 详情长了会把评论区挤没',
+  );
 }
 
 // ───────────────────── ② 字段清单：照 TaskModalForm 的 15 个字段 ─────────────────────

@@ -4,6 +4,8 @@ import { Alert, Button, Descriptions, Drawer, Tag } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { DictTag } from '@/components/pm/DictTag';
+import { CommentsPanel } from '@/components/pm/comment/CommentsPanel';
+import { PM_COMMENT_PERMS } from '@/components/pm/comment/commentPerms';
 import type { TaskOut } from '@/services/api/pm/task';
 import { getTaskDetail } from '@/services/api/pm/task';
 import { AiTaskSplitModal } from './AiTaskSplitModal';
@@ -209,6 +211,16 @@ export function TaskDetailDrawer({
   /** 「AI 拆任务」入口（issue #522）—— 按创建权限门控，没权限 ⇒ 不渲染。 */
   const canCreateTask = access.hasPermission(CREATE_PERMISSION);
 
+  /**
+   * ⭐ **能不能看评论**（issue #584）。
+   *
+   * ⚠️ 以前「评论」是任务列表操作列里的**独立入口** ⇒ 按 `…:query` 门控
+   *    ⇒ 现在评论**并进详情抽屉** ⇒ ⇒ 那一层门控搬到这里
+   *    ⇒ ⇒ **没有 `…:query` 权限 ⇒ 抽屉里根本不渲染评论那一段**
+   *    （不是渲染一个空壳）。
+   */
+  const canQueryComments = access.hasPermission(PM_COMMENT_PERMS.query);
+
   /** AI 拆任务弹窗是否打开。 */
   const [splitOpen, setSplitOpen] = useState(false);
 
@@ -375,8 +387,25 @@ export function TaskDetailDrawer({
       width={560}
       // antd v6 里 destroyOnClose 已废弃,用 destroyOnHidden
       destroyOnHidden
+      /*
+        ⚠️ **body 不许自己滚**（issue #584）——
+
+        里面的结构是「详情（上）· 评论（中，自己滚）· 输入框（下，固定）」
+        ⇒ ⇒ 滚动条**只在评论列表里** ⇒ ⇒ body 必须 `overflow: hidden`
+        ⇒ ⇒ 否则会出现**两条**滚动条（body 一条 + 评论列表一条）。
+      */
+      styles={{ body: { padding: 12, overflow: 'hidden', display: 'flex' } }}
     >
-      <div data-testid="task-detail-drawer">
+      <div
+        data-testid="task-detail-drawer"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          height: '100%',
+          minHeight: 0,
+          flex: 1,
+        }}
+      >
         {/*
           ⚠️ **顶部那条「快照来源」提示框已经删掉**（issue #580）——
 
@@ -443,15 +472,61 @@ export function TaskDetailDrawer({
           />
         ) : null}
         {/*
-          ⚠️ **只读**：这里只有 `Descriptions`（纯展示）⇒ 没有任何可编辑控件
-          ⇒ 断言「输入框数为 0」（见 TaskDetailDrawer.test.tsx）。
+          ⚠️ **详情区只读**（issue #584 覆盖了 #359 那条「整个抽屉输入框数为 0」）：
+          这里只有 `Descriptions`（纯展示）⇒ **详情区里没有任何可编辑控件**
+          ⇒ 断言见 `TaskDetailDrawer.test.tsx`（「详情区输入控件数为 0」）。
+
+          ⭐ **详情区自己可滚**（`maxHeight: 40%` + `overflow: auto`）
+          ⇒ ⇒ 详情很长时也能看到全部 ⇒ ⇒ 不会把评论区挤没。
         */}
-        <Descriptions
-          size="small"
-          column={1}
-          items={items}
-          data-testid="task-detail-descriptions"
-        />
+        <div
+          data-testid="task-detail-details"
+          style={{
+            flex: '0 1 auto',
+            maxHeight: '40%',
+            overflow: 'auto',
+            minHeight: 0,
+          }}
+        >
+          <Descriptions
+            size="small"
+            column={1}
+            items={items}
+            data-testid="task-detail-descriptions"
+          />
+        </div>
+        {/*
+          ⭐ **评论并进抽屉**（issue #584）——
+
+          人 2026-12-24 原话：「任务的评论和详情应该在一个页面」
+          ⇒ ⇒ 下面就是**任务评论**（**复用通用 `CommentsPanel` 的内嵌形态**
+          ⇒ ⇒ testid 仍是 `task-comments-panel` / `task-comment-item` …）
+          ⇒ ⇒ **评论列表自己滚**（`fill`）· **输入框固定在底部**。
+          ⛔ **没有 `…:query` 权限 ⇒ 整段不渲染**（不是渲染一个空壳）。
+        */}
+        {canQueryComments ? (
+          <div
+            data-testid="task-detail-comments"
+            style={{
+              flex: '1 1 auto',
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              marginTop: 16,
+            }}
+          >
+            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>
+              评论
+            </div>
+            <CommentsPanel
+              embedded
+              fill
+              targetTypeCode="task"
+              targetId={row?.id ?? null}
+              testIdPrefix="task"
+            />
+          </div>
+        ) : null}
         {/*
           ⚠️ 「AI 拆任务」弹窗（issue #522）—— `open=false` 时组件返回 null
           ⇒ 不挂任何 hook / 不发任何请求（抽屉的只读断言不受影响）。

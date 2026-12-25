@@ -43,6 +43,22 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@umijs/max', () => ({
   useAccess: () => ({ hasPermission: mocks.hasPermission }),
+  // ⚠️ issue #584：详情抽屉里**内嵌了评论面板** ⇒ 它要 `useModel` 与 service 层
+  useModel: () => ({ initialState: { currentUser: { id: 1 } } }),
+  request: vi.fn(),
+}));
+
+/* ⚠️ issue #584：抽屉里的评论列表（不打桩 ⇒ 会走真的 request 层）。 */
+vi.mock('@/services/api/pm/comment', () => ({
+  listComments: vi.fn().mockResolvedValue({ data: { items: [] } }),
+  createComment: vi.fn(),
+  updateComment: vi.fn(),
+  deleteComments: vi.fn(),
+}));
+
+/* ⚠️ 评论输入框的 @ 候选人（人员远程搜索）。 */
+vi.mock('@/services/api/system/user', () => ({
+  listUsers: vi.fn().mockResolvedValue({ data: { items: [] } }),
 }));
 
 /** 甘特的取数与映射：这里只关心「外壳」⇒ 换成固定数据 */

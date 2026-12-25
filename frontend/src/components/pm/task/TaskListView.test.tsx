@@ -429,11 +429,15 @@ describe('TaskListView 的「详情」入口（issue #359）', () => {
     const drawer = document.querySelector<HTMLElement>(
       '[data-testid="task-detail-drawer"]',
     );
-    // ⛔ issue #580：那条讲数据来源的提示框删掉了 ⇒ 钉住「不存在」
+    // ⛔ issue #584：那条讲数据来源的提示框删掉了 ⇒ 钉住「不存在」
     expect(drawer?.textContent ?? '').not.toContain('数据来自当前视图快照');
-    // 只读 ⇒ 抽屉里一个可编辑控件都没有
-    expect(drawer?.querySelectorAll('input').length ?? 1).toBe(0);
-    expect(drawer?.querySelectorAll('textarea').length ?? 1).toBe(0);
+    // 只读 ⇒ **详情区**里一个可编辑控件都没有
+    // （⭐ issue #584：抽屉里多了评论输入框 ⇒ 「只读」收窄到**详情区**）
+    const details = drawer?.querySelector<HTMLElement>(
+      '[data-testid="task-detail-details"]',
+    );
+    expect(details?.querySelectorAll('input').length ?? 1).toBe(0);
+    expect(details?.querySelectorAll('textarea').length ?? 1).toBe(0);
   });
 
   it('「详情」只要 `query` 权限（不需要 `update`）', async () => {
@@ -673,14 +677,13 @@ describe('TaskListView 的批量删除（issue #472）', () => {
 });
 
 /**
- * **任务列表的「评论」入口**（issue #470 建立 · issue #493 泛化后不变）。
+ * **任务列表的「评论」入口**（issue #470 建立 · issue #493 泛化 · **issue #584 取消**）。
  *
  * 钉死两件事：
- * 1. 点「评论」⇒ 请求里带 `target_type_code='task'` + `target_id=任务 id`
- *    （泛化后**任务侧行为一个字没变**）；
- * 2. ⛔ 没有评论查询权限 ⇒ **入口整个不渲染**（不是 disabled）。
+ * 1. ⛔ **操作列里不再有「评论」按钮**（issue #584：评论**并进详情抽屉**了）；
+ * 2. ⭐ 改从「详情」进 ⇒ 评论**在抽屉里**取数（请求参数一个字没变）。
  */
-describe('TaskListView 的「评论」入口（issue #493 · 任务侧行为不变）', () => {
+describe('TaskListView 的「评论」入口（issue #584：并进详情抽屉了）', () => {
   async function waitForRows() {
     await vi.waitFor(() => {
       expect(
@@ -689,7 +692,7 @@ describe('TaskListView 的「评论」入口（issue #493 · 任务侧行为不�
     });
   }
 
-  /** 第一行的「评论」按钮 */
+  /** 第一行的「评论」按钮（issue #584 之后**不该再有**） */
   function firstRowCommentButton(): HTMLButtonElement | undefined {
     return Array.from(
       document.querySelectorAll<HTMLButtonElement>(
@@ -698,14 +701,29 @@ describe('TaskListView 的「评论」入口（issue #493 · 任务侧行为不�
     ).find((button) => button.textContent?.trim() === '评论');
   }
 
-  it('点「评论」⇒ 按 target_type_code=task + target_id 取评论', async () => {
+  it('⛔ 操作列里**不再有**「评论」按钮（issue #584）', async () => {
     setup();
     await renderList();
     await waitForRows();
 
-    const button = firstRowCommentButton();
-    expect(button, '操作列里没有「评论」按钮').toBeTruthy();
-    button?.click();
+    expect(
+      firstRowCommentButton(),
+      '操作列里还有「评论」按钮 ⇒ 评论还是分开的',
+    ).toBeUndefined();
+  });
+
+  it('⭐ 改从「详情」进 ⇒ 评论在抽屉里按 target_type_code=task + target_id 取数', async () => {
+    setup();
+    await renderList();
+    await waitForRows();
+
+    const detailButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '.ant-table-tbody tr.ant-table-row button',
+      ),
+    ).find((button) => button.textContent?.trim() === '详情');
+    expect(detailButton, '操作列里没有「详情」按钮').toBeTruthy();
+    detailButton?.click();
 
     await vi.waitFor(() => {
       expect(mocks.listComments).toHaveBeenCalled();
@@ -716,17 +734,6 @@ describe('TaskListView 的「评论」入口（issue #493 · 任务侧行为不�
       page_no: 1,
       page_size: 100,
     });
-  });
-
-  it('⛔ 没有评论查询权限 ⇒ 「评论」按钮整个不出现', async () => {
-    setup();
-    mocks.grantedPerms = new Set(['module_pm_project:pm_task:query']);
-    await renderList();
-    await waitForRows();
-
-    expect(firstRowCommentButton(), '没权限时不该给一个点不开的「评论」').toBe(
-      undefined,
-    );
   });
 });
 
