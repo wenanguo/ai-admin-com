@@ -65,6 +65,14 @@ async function setupMilestonePage(page: Page): Promise<string[]> {
         title: '里程碑管理',
         routePath: 'milestone',
         permission: 'module_pm_project:pm_milestone:query',
+        // ⭐ 子表里的「详情」按钮按**任务的查询权限**门控
+        //   （与任务列表的详情入口同一个码）⇒ 得给它一个按钮节点
+        buttons: [
+          {
+            title: '任务详情',
+            permission: 'module_pm_project:pm_task:query',
+          },
+        ],
       },
     ],
     parent: { routePath: '/pm', title: '项目管理' },
