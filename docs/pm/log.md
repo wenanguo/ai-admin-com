@@ -4697,3 +4697,24 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⭐ 人 2026-12-24 原话**：「任务详情弹出窗口，不要 数据来自当前视图快照 这个文字说明框」⇒ 确认：只删任务详情抽屉这条 info 提示框；其他三个抽屉（`DetailDrawer.tsx`）不动。
 
 **📌 要同步改的三处断言**：`TaskDetailDrawer.test.tsx`（约 166/244/265 行）· `scripts/e2e/task-detail-drawer.static.cjs:218-225` · `scripts/e2e/gantt-actions.static.cjs:300-301` ⇒ 改成钉住「不再有该提示」，不是简单删断言。
+
+
+### 2026-12-24 · **v3.5 追加 #584**（任务详情与评论合并 + 评论输入改单输入框内 @）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #584 | 任务详情与评论合并到一个抽屉（上详情 / 中评论滚动 / 下固定单个输入框）+ 评论输入改单输入框 `@`（删独立 `@ 某人` 下拉 + 删任务「评论」入口） | 🟢 ready |
+
+**⭐ 人 2026-12-24 原话**：「任务的评论和详情应该在一个页面，你现在是分开的，上半部分展示任务详情，下半部分展示评论，评论多的话可以滚动条，最下面是评论的输入框，输入框只有一个，现在你的那个输入框下面的 @某人 那个不需要，我直接在一个输入框里面就可以@」⇒ 确认：任务操作列的「评论」按钮**删掉**；其他按 PM 建议（5 类目标一起换单输入框 `@`；合并只做任务详情抽屉）。
+
+**⭐ PM 查到的现状**：
+
+| # | 事实 |
+| -- | ---- |
+| 1 | 任务详情 `TaskDetailDrawer` 与评论是**两个抽屉**：任务列表操作列「评论」按钮 ⇒ `TaskListView.tsx` 的 `commentRecord` ⇒ 独立 `<CommentsPanel>` |
+| 2 | `TaskDetailDrawer` 按 #359 **严格只读（输入框数为 0）** ⇒ 单测 `TaskDetailDrawer.test.tsx:176/185/332` 与 `scripts/e2e/task-detail-drawer.static.cjs` 断言它 ⇒ 本单**覆盖**这条口径（改成「详情区只读 + 唯一可编辑控件是评论输入框」），**断言反转**不删 |
+| 3 | 评论输入框 = TextArea + 独立多选 Select（`comment-mention-select`）⇒ 换成 antd `Mentions`（单输入框，输入 `@` 弹 `loadAssigneeOptions` 远程搜索） |
+| 4 | `CommentsPanel` 已有 `embedded` 形态（项目详情评论页签在用）⇒ 任务抽屉直接复用（`testIdPrefix="task"`） |
+| 5 | 其他目标的 `CommentEntry`（里程碑/风险/会议 `DetailDrawer`）与项目评论页签**保留不动** |
