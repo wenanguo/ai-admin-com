@@ -4669,3 +4669,18 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
   | 同文件里的 `ppu.key` | ✅ 它的 `baseUrl` 是 **`acccode.store/v1`** 且 `type=openai-completions` ⇒ ⇒ **正是 dsh 要的类型** ⇒ ⇒ 实测 HTTP 200 |
   ⇒ ⇒ ⇒ **处置**：仓根 `.env` 改成 `DISPATCH_API_KEY=<ppu key>` + `DISPATCH_BASE_URL=https://acccode.store/v1` + `DISPATCH_MODEL=deepseek-v4-flash`（**本地文件 · 已 gitignore · 真值不进版本库**）⇒ ⇒ 派活随即通了 |
   ⇒ ⇒ ⇒ **教训**：`pi` 的 `minimax-cn` 走 **Anthropic 协议** ⇒ ⇒ **不能直接喂给 dsh**（OpenAI 兼容）⇒ ⇒ 派活要用 `ppu` 那条线 |
+
+
+### 2026-12-24 · **v3.5 开单 #578**（项目详情「概览」页签内容加一点上间距）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #578 | 项目详情「概览」页签内容与页签栏贴太近 ⇒ `pm-overview-tab` 容器加 `paddingTop: 16` | 🟢 ready |
+
+**⭐ 人 2026-12-24 的原话**：「项目详情 的概览部分，页面内容跟上面标签页贴得太近了，文字都顶着最上面了，加一个间隔」⇒ 确认「只给 `pm-overview-tab` 加 `paddingTop: 16`」。
+
+**⭐ PM 查到的现状**：`detail.tsx` 的 Tabs 用 `styles={{ header: { marginBottom: 0 } }}`（#346 收掉页签栏下方 16px 空白带）⇒ ⇒ 概览内容顶部没有间距 ⇒ `Descriptions` 直接贴页签条。**修法**：只给概览内容容器加 `paddingTop: 16`（不动 Tabs 全局、不动其他六个页签）。
+
+**📌 milestone**：v3.4 #60 已收工归档 ⇒ 新建 **milestone #61「v3.5 · 界面细节打磨」** 挂本条。
