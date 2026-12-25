@@ -603,3 +603,55 @@ describe('项目详情页 · 「问本项目」入口（issue #524）', () => {
     expect(assistant?.getAttribute('data-project-name')).toBe('星河项目');
   });
 });
+
+/**
+ * **「概览」内容与页签栏之间留一点间隔**（issue #578）。
+ *
+ * 人 2026-12-24 原话：「项目详情 的概览部分，页面内容跟上面标签页贴得太近了，
+ * 文字都顶着最上面了，加一个间隔」⇒ 只给 `pm-overview-tab` 加 `paddingTop: 16`。
+ *
+ * 钉死三件事：
+ * 1. 概览内容容器有 `paddingTop: 16`（**只有概览**）；
+ * 2. ⛔ 页签栏的 `marginBottom: 0`（issue #346 的口径）**不动**；
+ * 3. 概览内部顺序与内容不变（基本信息 → 我的统计 → 进度）。
+ */
+describe('项目详情页 · 「概览」与页签栏的间隔（issue #578）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+    mocks.getProjectDetail.mockResolvedValue({
+      data: { id: 1, name: '项目一', code: 'P-001', status_code: 'planning' },
+    });
+  });
+
+  it('概览内容容器有 paddingTop: 16（内容不再顶着页签栏）', async () => {
+    const { getByTestId } = await render(<ProjectDetail />);
+
+    const overview = getByTestId('pm-overview-tab').element();
+    expect(getComputedStyle(overview).paddingTop).toBe('16px');
+  });
+
+  it('⛔ 页签栏的 marginBottom 仍是 0（issue #346 的口径不动）', async () => {
+    const { container } = await render(<ProjectDetail />);
+
+    const nav = container.querySelector<HTMLElement>('.ant-tabs-nav');
+    expect(nav).toBeTruthy();
+    if (!nav) throw new Error('页签栏没渲染');
+    expect(getComputedStyle(nav).marginBottom).toBe('0px');
+  });
+
+  it('概览内部顺序与内容不变（基本信息 → 我的统计 → 进度）', async () => {
+    const { getByTestId } = await render(<ProjectDetail />);
+
+    const overview = getByTestId('pm-overview-tab').element();
+    const order = Array.from(overview.children);
+    const descriptions = overview.querySelector('.ant-descriptions');
+    const myStats = getByTestId('pm-overview-my-stats').element();
+    const progress = getByTestId('pm-overview-progress').element();
+
+    const descIndex = descriptions ? order.indexOf(descriptions) : -1;
+    expect(descIndex).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf(myStats)).toBeGreaterThan(descIndex);
+    expect(order.indexOf(progress)).toBeGreaterThan(order.indexOf(myStats));
+  });
+});
