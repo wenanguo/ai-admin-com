@@ -81,6 +81,15 @@ set PUBLIC_PATH=/web2/ && npm run build
 PUBLIC_PATH=/web2/ npm run build
 ```
 
+⚠️ **Windows 的 Git Bash / MSYS 坑**：`PUBLIC_PATH=/web2/ npm run build` 里
+MSYS 会把**以 `/` 开头的值当成路径转换**（变成 `C:/Program Files/Git/web2/`）⇒
+⇒ **Git Bash 里要用下面这种写法**（或先 `export MSYS_NO_PATHCONV=1`）：
+
+```bash
+MSYS_NO_PATHCONV=1 PUBLIC_PATH=/web2/ npm run build
+# 或者用 cmd：cmd //c "set PUBLIC_PATH=/web2/ && npm run build"
+```
+
 - `PUBLIC_PATH` **只影响构建产物**（资源引用 + 路由 basename），**不改变默认行为**：
   **不传就是 `/`** ⇒ 现有根路径部署**一个字不用改**；
 - 写法很宽松：`/web2` · `/web2/` · `web2` **都等价**于 `/web2/`（输出一定首尾带 `/`）；
