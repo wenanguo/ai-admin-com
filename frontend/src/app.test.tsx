@@ -53,9 +53,7 @@ vi.mock('@/components', () => ({
   },
   AvatarDropdown: () => null,
   ErrorBoundary: ({ children }: any) => children,
-  LangDropdown: () => null,
   OfflineBanner: () => null,
-  VersionDropdown: () => null,
 }));
 
 vi.mock('@ant-design/pro-components', () => ({
