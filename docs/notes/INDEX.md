@@ -10,7 +10,7 @@
 | [`v0/`](v0/) | 23 | v0.9 |
 | [`v1/`](v1/) | 26 | v1.0 / v1.1 / v1.2 / v1.3 / v1.4 |
 | [`v2/`](v2/) | 56 | v2.0 – v2.34（34 个） |
-| [`v3/`](v3/) | 26 | v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v3.5 |
+| [`v3/`](v3/) | 27 | v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v3.5 |
 | [`v6/`](v6/) | 3 | v6.1 |
 | [`_未归档/`](_未归档/) | 3 | 取不到 milestone 的（见下） |
 
@@ -355,6 +355,8 @@
 - **2026-12-24** · [顶栏去掉「版本切换」与「中英文切换」两个按钮（issue #586）](v3/2026-12-24-remove-header-switches.md) · issue #586 · PR #595 —— 人 2026-12-24 原话：「顶部的 版本切换 和 中英文切换 两个按钮不要」⇒ ⇒ ⭐ 只从 ProLayout 的 `actionsRender` 里**拿掉这两个按钮** ⇒ 顶栏只剩**通知铃铛** + **头像下拉** ⇒ ⇒ ⛔ **组件文件保留**（`VersionDropdown.tsx` / `LangDropdown.tsx` 不删 · `@/components` 的导出也不动 ⇒ 想放回来 import 回来就行）⇒ ⇒ 顺带清掉**只为那个语言下拉算的** `localeEnabled` 变量（死代码）⇒ `app.test.tsx` 的 mock 顺手清理 ⇒ app 单测 16 条 + `e2e:static` 39 条全绿。
 
 - **2026-12-24** · [子路径部署：`PUBLIC_PATH` 环境变量化（issue #589）](v3/2026-12-24-public-path-env.md) · issue #589 · PR （本单） —— 人 2026-12-24 报的错：产物部署到 nginx **子路径**（当时是 `/web2/`）下时 JS/CSS 加载失败（**MIME `text/html` 不可执行**）⇒ 根因两条（PM 已查）⇒ ⇒ ⭐ **① `PUBLIC_PATH` 从环境变量读**（`normalizePublicPath(process.env.PUBLIC_PATH)` ⇒ **不传就是 `'/'`** ⇒ **根路径 / Docker 部署一个字不用改**）⇒ 规范化：`'web2'` / `'/web2'` / `'/web2/'` **都等价**于 `'/web2/'`（输出**首尾都带 `/`**）⇒ ⇒ ⭐ **② umi 的 `base` 与 `publicPath` 用同一个变量**（子路径下路由 basename 要匹配 ⇒ 不许各写各的）⇒ ⇒ ⭐ **③ 修 `headScripts` 的 Windows 反斜杠**（以前 `path.join` 拼出 `\scripts\loading.js` ⇒ 浏览器按 URL 解析就是错的 ⇒ 现在手动拼 `${PUBLIC_PATH}scripts/loading.js`）⇒ ⇒ ⭐ **新增** `frontend/src/utils/publicPath.ts`（**纯函数** · 放在 `src/` 才能被 vitest 测）+ 单测 5 条 + **新增**静态守卫 `scripts/e2e/public-path-env.static.cjs`（13 项 · **做过反向验证**：改回写死 `'/'` ⇒ 红 3 项）⇒ ⇒ 📌 **Windows Git Bash 的坑**：`PUBLIC_PATH=/web2/` 会被 MSYS 转成 `C:/Program Files/Git/web2/` ⇒ 要 `MSYS_NO_PATHCONV=1` 或用 cmd（README 已写）⇒ 真构建实测：`/web2/scripts/loading.js` + `/web2/xxx.css` + `/web2/xxx.js`；不传变量 ⇒ 仍是根路径 `/scripts/loading.js` ⇒ 单测 1275 条 + `e2e:static` 40 条 + e2e 21 条全绿。
+
+- **2026-12-24** · [项目成员优化：创建人自动是管理者 + 负责人不可移除（issue #593）](v3/2026-12-24-project-member-owner.md) · issue #593 · PR （本单） —— 人 2026-12-24 原话：「我作为项目的负责人，创建项目的时候，默认我就是管理者，项目成员列表在创建完成后就应该把我加入进去作为管理者」「我可以增加成员，但是在该项目里面，不能删除我」⇒ 澄清：「**项目负责人是不能删除的，谁都删除不了**」⇒ ⇒ ⭐ **① 新增项目表单的「负责人」默认当前登录用户**（可改 · **编辑态不覆盖**）⇒ ⇒ ⭐ **② 创建成功 ⇒ 自动把创建人加进成员**（角色 = 字典 `module_pm_project_role` 的 `manager`）⇒ ⚠️ **不许弹两个成功提示** ⇒ ⇒ 请求层**新增 `skipSuccessMessage`**（按请求的开关 · 与已有的 `skipUnauthorized` 同款）⇒ ⚠️ **加成员失败 ≠ 项目没创建成功**（不抛 · 照常算创建成功）+ **给一条可读提示**（`skipErrorHandler` + 自己说）⇒ ⇒ ⭐ **③ 项目负责人那一行**（`record.user_id === ownerId` · **判据不是「是不是我」**）**不渲染「移除」**（不是 disabled）+ 一行「负责人」提示 ⇒ 别人（有 `member:write`）**也**删不掉 ⇒ `ownerId` 由详情页传入（成员页签不自己取详情）⇒ ⇒ ⛔ **不改后端**（用现有 `createProject` + `addProjectMember`）· 不改权限码 · 不做「负责人变更」⇒ 断言同步：新增 `createProjectWithOwner.test.ts`（4 条）+ `ProjectModalForm`（2 条）+ `MembersTab`（3 条）+ e2e 成员那组（移除改成移除**李四** + 新增「负责人行无移除」）⇒ 单测 1285 条 + `e2e:static` 40 条 + e2e 27 条全绿。
 
 ### v2.34 · 列表批量操作与仓库清理
 

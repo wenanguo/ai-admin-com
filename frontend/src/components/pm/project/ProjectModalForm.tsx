@@ -5,6 +5,7 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
+import { useModel } from '@umijs/max';
 import type React from 'react';
 import {
   MODAL_FORM_DATE_PICKER_STYLE,
@@ -66,6 +67,17 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
    */
   const editing = record?.id != null;
 
+  /**
+   * ⭐ **当前登录用户**（issue #593）——
+   * 「创建项目时，负责人默认是**我**」（人 2026-12-24 原话：「我作为项目的负责人，
+   * 创建项目的时候，默认我就是管理者」）⇒ ⇒ **新增态**的负责人默认当前用户。
+   *
+   * ⚠️ **编辑态不覆盖**：已有项目的负责人是**别人**时不能被我打开表单就改掉
+   * ⇒ ⇒ 只在**新增**时给默认值。
+   */
+  const { initialState } = useModel('@@initialState');
+  const currentUserId = initialState?.currentUser?.id;
+
   return (
     <ModalForm<ProjectCreateParams>
       title={record?.id ? '编辑项目' : '新增项目'}
@@ -74,7 +86,8 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         code: record?.code ?? undefined,
         name: record?.name ?? undefined,
         description: record?.description ?? undefined,
-        owner_id: record?.owner_id ?? undefined,
+        // ⭐ issue #593：新增时负责人**默认当前登录用户**（可改）
+        owner_id: record?.owner_id ?? (editing ? undefined : currentUserId),
         status_code: record?.status_code ?? undefined,
         priority_code: record?.priority_code ?? undefined,
         start_date: record?.start_date ?? undefined,

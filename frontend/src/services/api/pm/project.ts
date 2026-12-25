@@ -211,14 +211,29 @@ export type ProjectMemberRemoveParams = {
  * ⚠️ **路径是 `/member/add`（单数）**，与读列表的 `/members/{id}`（复数）**不是同一个**。
  * ⇒ 两个路径都由 `PM_PROJECT_PREFIX` 拼出，别手写字面量。
  */
+/**
+ * 添加项目成员。
+ *
+ * ⚠️ **issue #593**：`options` 里的 `skipSuccessMessage` / `skipErrorHandler`
+ *    ⇒ 「创建项目 ⇒ 自动加创建人」那个流程里，**加成员**这一步
+ *    ⇒ ⇒ **不弹自己的成功提示**（否则一次操作弹两条「成功」）
+ *    ⇒ ⇒ **失败也不弹全局提示**（由调用方给一条更可读的）。
+ */
 export async function addProjectMember(
   params: ProjectMemberAddParams,
+  options?: {
+    /** 不弹全局成功提示（issue #593） */
+    skipSuccessMessage?: boolean;
+    /** 不弹全局错误提示（调用方自己给） */
+    skipErrorHandler?: boolean;
+  },
 ): Promise<ApiResponse<ProjectMemberOut | null>> {
   return request<ApiResponse<ProjectMemberOut | null>>(
     `${PM_PROJECT_PREFIX}/member/add`,
     {
       method: 'POST',
       data: params,
+      ...options,
     },
   );
 }

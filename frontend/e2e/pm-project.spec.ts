@@ -250,6 +250,21 @@ const memberRow = {
 };
 
 /**
+ * ⭐ **普通成员**（issue #593）—— **不是**项目负责人 ⇒ ⇒ 他**照常可以被移除**。
+ *
+ * ⚠️ 项目详情那条 fixture 的 `owner_id` 是 **1** ⇒ 张三就是**负责人**
+ * ⇒ ⇒ 他的那一行**不渲染「移除」**（issue #593 的新口径）。
+ */
+const otherMemberRow = {
+  id: 42,
+  project_id: 1,
+  user_id: 2,
+  role_code: 'member',
+  joined_at: '2026-11-02T09:00:00',
+  user_info: { id: 2, username: 'lisi', name: '李四' },
+};
+
+/**
  * 详情页子列表的分页信封(详情页不翻页,一次拉满 page_size=100)。
  *
  * total 默认等于 items 的条数;单独传 total 用来造「后端一共 N 条、
@@ -1398,14 +1413,17 @@ test.describe('项目列表的搜索与筛选工具栏', () => {
  */
 test.describe('项目详情页 · 成员页签的添加/移除成员（issue #383）', () => {
   /** 装好成员页签：登录态 + 菜单树(含 member:write 权限码) + 详情 + 成员列表 + 两个写接口 */
-  async function setupMemberWritePage(page: Page) {
+  async function setupMemberWritePage(
+    page: Page,
+    initialMembers: unknown[] = [memberRow],
+  ) {
     const addRequests: { url: string; method: string; body: unknown }[] = [];
     const removeRequests: { url: string; method: string; body: unknown }[] = [];
 
-    // 成员列表（可变）：初始只有张三
-    let members: unknown[] = [memberRow];
+    // 成员列表（可变）
+    let members: unknown[] = [...initialMembers];
 
-    await setupProjectDetailPage(page, { members: [memberRow] });
+    await setupProjectDetailPage(page, { members: [...initialMembers] });
 
     /*
       覆盖 members 路由（Playwright：**后注册的先匹配**）
@@ -1516,7 +1534,11 @@ test.describe('项目详情页 · 成员页签的添加/移除成员（issue #38
   });
 
   test('移除成员：二次确认 → 该行消失并刷新', async ({ page }) => {
-    const { removeRequests } = await setupMemberWritePage(page);
+    // ⭐ issue #593：移除的是**普通成员**（李四）⇒ 负责人（张三）**不可移除**
+    const { removeRequests } = await setupMemberWritePage(page, [
+      memberRow,
+      otherMemberRow,
+    ]);
 
     await gotoModulePage(
       page,
@@ -1525,10 +1547,10 @@ test.describe('项目详情页 · 成员页签的添加/移除成员（issue #38
     );
     await page.getByRole('tab', { name: '成员' }).click();
 
-    await expect(tableRows(page)).toHaveCount(1);
-    await expect(tableRows(page).first()).toContainText('张三');
+    await expect(tableRows(page)).toHaveCount(2);
+    await expect(tableRows(page).nth(1)).toContainText('李四');
 
-    // 点「移除」⇒ 先弹二次确认
+    // 点「移除」⇒ 先弹二次确认（**只有李四那一行有**「移除」）
     await page.getByRole('button', { name: '移除' }).first().click();
     await expect(page.locator('.ant-popconfirm')).toBeVisible();
 
@@ -1541,14 +1563,49 @@ test.describe('项目详情页 · 成员页签的添加/移除成员（issue #38
     expect(removeRequests[0].url).toContain(
       `${PM_PROJECT_PREFIX}/member/remove`,
     );
-    expect(removeRequests[0].body).toEqual({ project_id: 1, user_id: 1 });
+    expect(removeRequests[0].body).toEqual({ project_id: 1, user_id: 2 });
 
-    // 该行消失（表格重新拉取 ⇒ 空了）
-    await expect(tableRows(page)).toHaveCount(0);
+    // 该行消失（表格重新拉取 ⇒ 只剩负责人那一行）
+    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page).first()).toContainText('张三');
+  });
+
+  /**
+   * ⭐ **issue #593**：**项目负责人不可移除**（谁都删不了）。
+   *
+   * - 负责人（`project.owner_id` = 张三）那一行**没有**「移除」按钮（不是 disabled）；
+   * - 普通成员（李四）那一行**照常**有；
+   * - ⛔ 就算当前登录的人**有** `member:write` 权限，**也**删不掉负责人。
+   */
+  test('⭐ 项目负责人那一行**没有**「移除」按钮（谁都删不了）', async ({
+    page,
+  }) => {
+    await setupMemberWritePage(page, [memberRow, otherMemberRow]);
+
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
+    await page.getByRole('tab', { name: '成员' }).click();
+
+    await expect(tableRows(page)).toHaveCount(2);
+
+    // 负责人那一行：没有「移除」按钮，只有「负责人」提示
+    const ownerRow = tableRows(page).nth(0);
+    await expect(ownerRow).toContainText('张三');
+    await expect(ownerRow).not.toContainText('移除');
+    await expect(ownerRow.getByTestId('member-owner-hint')).toBeVisible();
+
+    // 普通成员那一行：照常有「移除」
+    await expect(tableRows(page).nth(1).getByRole('button', { name: '移除' })).toBeVisible();
   });
 
   test('取消二次确认 ⇒ 不发请求、表格不动', async ({ page }) => {
-    const { removeRequests } = await setupMemberWritePage(page);
+    const { removeRequests } = await setupMemberWritePage(page, [
+      memberRow,
+      otherMemberRow,
+    ]);
 
     await gotoModulePage(
       page,
@@ -1567,7 +1624,7 @@ test.describe('项目详情页 · 成员页签的添加/移除成员（issue #38
 
     await page.waitForTimeout(500);
     expect(removeRequests).toHaveLength(0);
-    await expect(tableRows(page)).toHaveCount(1);
+    await expect(tableRows(page)).toHaveCount(2);
     await expect(tableRows(page).first()).toContainText('张三');
   });
 });

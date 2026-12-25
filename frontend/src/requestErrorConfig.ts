@@ -43,6 +43,30 @@ const RETRIED_FLAG = '__aiadminRetried';
  */
 const SKIP_UNAUTHORIZED = 'skipUnauthorized';
 
+/**
+ * **按请求**的开关：这个请求**成功时也不弹**全局 toast。
+ *
+ * ## 为什么需要它（issue #593）
+ *
+ * 「创建项目 ⇒ 自动把创建人加进成员」是**一次用户操作** ⇒ ⇒ 它发**两个** POST
+ * （建项目 + 加成员）⇒ ⇒ 请求层会弹**两个**成功提示 ⇒ ⇒ 用户看到两条「成功」很懵。
+ * ⇒ ⇒ 给「加成员」那个请求带上这个开关 ⇒ ⇒ **只弹一条**（建项目那条）。
+ *
+ * ⚠️ 只挡**成功**提示；**失败**提示要调用方自己给（要写得更可读）。
+ *
+ * 默认**不传** ⇒ 行为与以前完全一样。
+ */
+const SKIP_SUCCESS_MESSAGE = 'skipSuccessMessage';
+
+/** 这个请求是不是「不弹成功提示」的那一个 */
+function skipsSuccessMessage(config: unknown): boolean {
+  return Boolean(
+    (config as Record<string, unknown> | undefined | null)?.[
+      SKIP_SUCCESS_MESSAGE
+    ],
+  );
+}
+
 /** 这个请求是不是「不许影响登录态」的那一个 */
 function skipsUnauthorized(config: unknown): boolean {
   return Boolean(
@@ -199,9 +223,13 @@ export const errorConfig: RequestConfig = {
         }
 
         // 成功提示:非 GET 且不是登录/登出/刷新这类机制性接口
+        // ⚠️ **issue #593**：有些流程是「一次用户操作 ⇒ 两个 POST」
+        //    ⇒ ⇒ 调用方可以给第二个请求带上 `skipSuccessMessage`
+        //    ⇒ ⇒ 只弹**一条**成功提示（别让用户看到两条「成功」）。
         const method = String(response?.config?.method ?? 'GET').toUpperCase();
         const url = String(response?.config?.url ?? '');
         if (
+          !skipsSuccessMessage(response?.config) &&
           isApiResponse(body) &&
           body.msg &&
           method !== 'GET' &&

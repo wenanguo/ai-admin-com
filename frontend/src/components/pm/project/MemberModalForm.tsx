@@ -36,6 +36,15 @@ import { readableErrorMessage } from '@/services/response';
 /** 默认角色（字典 `module_pm_project_role` 的线上码） */
 export const DEFAULT_MEMBER_ROLE = 'member';
 
+/**
+ * ⭐ **「管理者」角色的线上码**（issue #593）——
+ * 字典 `module_pm_project_role` 的 **`manager`**。
+ *
+ * ⚠️ **创建项目时把创建人加进成员，用的就是这个角色**
+ *    （人 2026-12-24 原话：「默认我就是管理者」）。
+ */
+export const OWNER_ROLE_CODE = 'manager';
+
 /** 弹窗表单的值 */
 export type MemberFormValues = {
   /** 选中的用户 id（sys_user.id） */

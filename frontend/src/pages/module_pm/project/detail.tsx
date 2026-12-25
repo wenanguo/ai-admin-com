@@ -433,7 +433,14 @@ const ProjectDetail: React.FC = () => {
           {
             key: 'members',
             label: '成员',
-            children: <MembersTab projectId={projectId} />,
+            children: (
+              // ⭐ issue #593：把**项目负责人 id** 传进去
+              //    ⇒ 负责人那一行**不渲染「移除」**（谁都删不了）
+              <MembersTab
+                projectId={projectId}
+                ownerId={project?.owner_id ?? null}
+              />
+            ),
           },
         ]}
       />

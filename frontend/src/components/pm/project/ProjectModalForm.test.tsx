@@ -25,6 +25,9 @@ import type {
 } from '@/services/api/pm/project';
 import ProjectModalForm from './ProjectModalForm';
 
+/** ⭐ 当前登录用户 id（issue #593：新增时负责人默认是「我」） */
+const CURRENT_USER_ID = 99;
+
 const mocks = vi.hoisted(() => ({
   getProjectDetail: vi.fn(),
   updateProject: vi.fn(),
@@ -34,6 +37,14 @@ const mocks = vi.hoisted(() => ({
   warning: vi.fn(),
   error: vi.fn(),
   success: vi.fn(),
+}));
+
+/* ⚠️ **issue #593**：弹窗要用 `useModel('@@initialState')` 拿当前登录用户
+   ⇒ ⇒ 必须把 `@umijs/max` 掉（不然会把 umi 的整个 CLI 拖进浏览器测试环境）。 */
+vi.mock('@umijs/max', () => ({
+  useModel: () => ({
+    initialState: { currentUser: { id: CURRENT_USER_ID, name: '我自己' } },
+  }),
 }));
 
 vi.mock('@/services/api/pm/project', () => ({
@@ -240,5 +251,62 @@ describe('项目弹窗：状态不在编辑里改（issue #436）', () => {
 
     // 表单校验没过（必填没填）⇒ 不会走到提交
     expect(mocks.getProjectDetail).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * ⭐ **新增时负责人默认当前登录用户**（issue #593）。
+ *
+ * 人 2026-12-24 原话：「我作为项目的负责人，创建项目的时候，默认我就是管理者」
+ * ⇒ ⇒ 新增态的「负责人」默认**当前用户**（可改）。
+ *
+ * 钉死三件事：
+ * 1. **新增态** ⇒ 负责人默认 = 当前登录用户；
+ * 2. ⛔ **编辑态不覆盖**（已有项目的负责人是别人时不能被默认值改掉）；
+ * 3. 默认值只是**初值** ⇒ 仍然可以改（`rules` 里「负责人」仍是必填）。
+ */
+describe('项目弹窗：⭐ 负责人默认当前用户（issue #593）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearDictOptionsCache();
+    mocks.listUsers.mockResolvedValue({
+      data: {
+        items: [
+          { id: CURRENT_USER_ID, name: '我自己' },
+          { id: 3, name: '别人' },
+        ],
+      },
+    });
+    mocks.getDictDataByType.mockResolvedValue({ data: [] });
+  });
+
+  it('新增态 ⇒ 负责人默认是当前登录用户', async () => {
+    await renderModal();
+
+    await vi.waitFor(() => {
+      expect(formItem('负责人'), '找不到「负责人」表单项').toBeTruthy();
+    });
+    await vi.waitFor(() => {
+      expect(
+        formItem('负责人')?.textContent,
+        '负责人没有默认成当前用户',
+      ).toContain('我自己');
+    });
+  });
+
+  it('⛔ 编辑态 ⇒ 不覆盖已有的负责人（还是原来那个人）', async () => {
+    mocks.getProjectDetail.mockResolvedValue({ data: projectRow() });
+
+    await renderModal(projectRow());
+
+    await vi.waitFor(() => {
+      expect(formItem('负责人'), '找不到「负责人」表单项').toBeTruthy();
+    });
+    await vi.waitFor(() => {
+      expect(
+        formItem('负责人')?.textContent,
+        '编辑态把负责人改成了当前用户',
+      ).toContain('别人');
+    });
   });
 });

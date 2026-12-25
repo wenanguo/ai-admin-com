@@ -40,6 +40,8 @@ vi.mock('@/services/api/pm/project', () => ({
   // ⚠️ 详情抽屉的「刷新」按钮会调它（issue #433）—— 本用例不点那个按钮
   getProjectDetail: vi.fn(),
   createProject: vi.fn(),
+  // ⚠️ issue #593：创建成功后会自动把创建人加进成员
+  addProjectMember: vi.fn(),
   updateProject: vi.fn(),
   deleteProjects: mocks.deleteProjects,
   // 推进状态弹窗（issue #436）—— 这些用例不提交那个弹窗
