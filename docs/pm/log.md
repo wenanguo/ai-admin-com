@@ -4764,3 +4764,16 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⭐ 人 2026-12-24 原话**：「评论只做 任务，里程碑，风险 三个维度，不用做项目的评论，每个评论都按照 任务 的评论进行修改，整合到详情页」⇒ 确认：删项目详情「评论」页签 + `project` 从评论支持目标移除（后端已有数据不动）· 里程碑/风险详情抽屉照任务合并（上详情 / 中评论滚动 / 下固定单输入框）· 删 `CommentEntry` 入口。
 
 **📌 依赖**：#584（任务详情与评论合并 + 单输入框 `CommentInput`）**仍在 OPEN** ⇒ 本单要等 #584 合入 main 再动（issue 已写明）。**PM 查到的现状**：里程碑/风险抽屉用 `CommentEntry` 按钮开独立评论抽屉；项目详情约 396–415 行有「评论」页签（`<CommentsPanel targetTypeCode="project" embedded />`）；`CommentsPanel.tsx:103` `isSupportedTargetType` 现在允许 5 类。
+
+
+### 2026-12-24 · **v3.5 追加 #593**（项目成员优化：创建人自动成为管理者 + 项目负责人不可移除）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #593 | 创建人自动成为项目成员（管理者）· 项目负责人不能被任何人移除 | 🟢 ready |
+
+**⭐ 人 2026-12-24 原话**：「目前项目成员需要优化，首先我作为项目的负责人，创建项目的时候，默认我就是管理者，项目成员列表在创建完成后就应该把我加入进去作为管理者。第二，我可以增加成员，但是在该项目里面，不能删除我」⇒ 澄清：「项目负责人是不能删除的，谁都删除不了」；确认：新增表单「负责人」默认当前登录用户（可改）。
+
+**⭐ PM 查到的现状**：`ProjectModalForm` 的负责人无默认值；`ProjectListView` 创建只调 `createProject`（未加成员）；`MembersTab` 操作列对每行都渲染「移除」（`canWrite` 时）；字典 `module_pm_project_role` 的 `manager` = 管理者；当前用户 id 取 `initialState.currentUser.id`。

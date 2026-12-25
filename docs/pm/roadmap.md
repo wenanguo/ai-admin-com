@@ -1991,6 +1991,7 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | #586 | **去掉顶部导航栏的「版本切换」与「中英文切换」两个按钮**（人 2026-12-24 反馈「两个按钮不要」）⇒ `app.tsx` 的 `actionsRender` 不再渲染 `VersionDropdown` / `LangDropdown`（清未用 import 与 `localeEnabled`）· 组件文件保留不删 · 顶栏其余（通知铃铛/头像）保留 | 小 | 低 | 🟢 **ready** |
 | #589 | **子路径部署修复**：`PUBLIC_PATH` 改为环境变量（默认 `/` · 传 `/web2/` 才切子路径）· 路由 `base` 同步同一变量 · 修 Windows 下 `headScripts` 用 `path.join` 拼出 `\scripts\loading.js` 的反斜杠 bug · 文档补子路径部署一句（nginx 配置不在本仓）· 默认根路径 / Docker 行为不变 | 小 | 低 | 🟢 **ready** |
 | #591 | **评论只留 任务/里程碑/风险 三维**：删项目详情「评论」页签 + `isSupportedTargetType` 收窄为 3 类（去掉 `project`/`meeting`）· 里程碑与风险详情抽屉照任务 #584 合并评论（上详情 / 中评论滚动 / 下固定单输入框 · 删 `CommentEntry` 入口）· `DetailDrawer` 接评论统一槽位 · 断言改钉新口径 · ⚠️ 依赖 #584 先合 | 中 | 中 | 🟢 **ready** |
+| #593 | **项目成员优化**：新增项目「负责人」默认当前登录用户（可改）· 创建成功后自动把创建人加成成员（角色 `manager` 管理者 · 失败给可读提示）· 成员页签里**项目负责人那一行不渲染「移除」按钮**（按 `owner_id` 判断，谁都删不了）· 其他成员照常可增删 | 中 | 中 | 🟢 **ready** |
 
 ## 变更记录
 
@@ -2120,3 +2121,4 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2026-12-24 | **v3.5 追加 #586**（去掉顶栏「版本切换」与「中英文切换」两个按钮） |
 | 2026-12-24 | **v3.5 追加 #589**（子路径部署修复：`npm run build` 产物部署 `/web2/` 后 JS/CSS 报 MIME text/html ⇒ `PUBLIC_PATH` 写死 `/` 且 `headScripts` 用 `path.join` 生成反斜杠 ⇒ 环境变量化 + `base` 同步 + 修 join） |
 | 2026-12-24 | **v3.5 追加 #591**（评论只做任务/里程碑/风险三维 · 不做项目评论 · 里程碑/风险详情抽屉照任务合并评论 · 依赖 #584） |
+| 2026-12-24 | **v3.5 追加 #593**（项目成员优化：创建人自动成为管理者 + 项目负责人不可移除） |
