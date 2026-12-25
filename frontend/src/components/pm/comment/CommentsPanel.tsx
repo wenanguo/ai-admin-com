@@ -165,6 +165,18 @@ export interface CommentsPanelProps {
  *
  * @param props `targetTypeCode` 目标类型 · `targetId` 目标 id · `open` / `onClose` 抽屉形态 · `embedded` 内嵌形态
  */
+/**
+ * ⭐ `fill`（issue #584）时用的**样式** —— 提到模块作用域
+ * （react-doctor 的 `prefer-module-scope-static-value`：它不依赖任何 state
+ * ⇒ ⇒ 不该每次渲染都重建一份）。
+ */
+const FILL_STYLE = {
+  flex: '1 1 auto',
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+} as const;
+
 export function CommentsPanel({
   open,
   targetTypeCode,
@@ -201,20 +213,14 @@ export function CommentsPanel({
 
   if (embedded) {
     // ⭐ `fill`（issue #584）：把高度**一路传下去** ⇒ 列表能拿到可算的高度
-    const fillStyle = {
-      flex: '1 1 auto',
-      minHeight: 0,
-      display: 'flex',
-      flexDirection: 'column',
-    } as const;
     return (
       <div
         data-testid={`${tp}comments-panel-embedded`}
-        style={fill ? fillStyle : undefined}
+        style={fill ? FILL_STYLE : undefined}
       >
         <div
           data-testid={`${tp}comments-panel`}
-          style={fill ? fillStyle : undefined}
+          style={fill ? FILL_STYLE : undefined}
         >
           {body}
         </div>
