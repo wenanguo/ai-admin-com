@@ -291,30 +291,22 @@ console.log('④ 删除二次确认：标题 / 内容 / 危险按钮「删除」
   );
 }
 
-// ───────────── ⑤ 抽屉文案：视图无关 ─────────────
-console.log('⑤ 详情抽屉：顶部提示**视图无关**（三个视图里都读得通）');
+// ───────────── ⑤ 抽屉顶部：没有快照提示框（issue #580） ─────────────
+console.log('⑤ 详情抽屉：顶部**没有**那条讲数据来源的提示框（issue #580）');
 {
   const drawer = stripComments(read(FILES.drawer));
 
   check(
-    'TaskDetailDrawer：顶部标注「数据来自当前视图快照」',
-    drawer.includes('数据来自当前视图快照'),
-    '顶部还写死「列表快照」⇒ 在甘特里读着别扭',
+    'TaskDetailDrawer：⛔ 顶部**不再有**那条讲数据来源的提示框',
+    !drawer.includes('数据来自当前视图快照') &&
+      !drawer.includes('已按最新数据刷新') &&
+      !/type="info"/.test(drawer),
+    '那条提示框又回来了 ⇒ 人已经明确不要它（issue #580）',
   );
   check(
     'TaskDetailDrawer：顶部**不再**写「数据来自列表快照」',
     !drawer.includes('数据来自列表快照'),
-    '还留着「列表快照」⇒ 文案没改成视图无关',
-  );
-  check(
-    'TaskDetailDrawer：说明里写「所在视图（列表 / 看板 / 甘特）」',
-    drawer.includes('所在视图（列表 / 看板 / 甘特）'),
-    '说明里还是「列表 / 看板」⇒ 在甘特里读着别扭',
-  );
-  check(
-    'TaskDetailDrawer：刷新后的说明写「其他视图仍是各自取数时的那一份」',
-    drawer.includes('其他视图仍是各自取数时的那一份'),
-    '刷新后的说明还写「列表 / 看板」⇒ 在甘特里读着别扭',
+    '还留着「列表快照」⇒ 那条提示框没删干净',
   );
 }
 

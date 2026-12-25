@@ -406,7 +406,7 @@ describe('TaskListView 的「详情」入口（issue #359）', () => {
     expect(buttons.indexOf('详情')).toBeLessThan(buttons.indexOf('编辑'));
   });
 
-  it('点「详情」打开只读抽屉（没有输入框 · 顶部标着「数据来自当前视图快照」）', async () => {
+  it('点「详情」打开只读抽屉（没有输入框 · 顶部**不再有**那条讲数据来源的提示框）', async () => {
     setup();
     await renderList();
     await waitForRows();
@@ -429,7 +429,8 @@ describe('TaskListView 的「详情」入口（issue #359）', () => {
     const drawer = document.querySelector<HTMLElement>(
       '[data-testid="task-detail-drawer"]',
     );
-    expect(drawer?.textContent ?? '').toContain('数据来自当前视图快照');
+    // ⛔ issue #580：那条讲数据来源的提示框删掉了 ⇒ 钉住「不存在」
+    expect(drawer?.textContent ?? '').not.toContain('数据来自当前视图快照');
     // 只读 ⇒ 抽屉里一个可编辑控件都没有
     expect(drawer?.querySelectorAll('input').length ?? 1).toBe(0);
     expect(drawer?.querySelectorAll('textarea').length ?? 1).toBe(0);

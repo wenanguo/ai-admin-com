@@ -8,7 +8,7 @@ import type { TaskOut } from '@/services/api/pm/task';
  * 钉死四件事：
  * 1. **只读**：抽屉里**一个可编辑控件都没有**（输入框数为 0）⇒ 它不是第二个编辑弹窗；
  * 2. **数据来自列表行**：打开抽屉**不请求** detail 接口（`getTaskDetail` 不许被调用）；
- * 3. 顶部**显式标注「数据来自当前视图快照」**（不静默给旧数据）；
+ * 3. 顶部**不再有**那条讲数据来源的提示框（issue #580 删掉了它 ⇒ 不许复活）；
  * 4. 字段与 `TaskModalForm` 对得上（标题 / 项目 / 里程碑 / 父任务 / 类型 / 状态 / 优先级 /
  *    负责人 / 报告人 / 计划起止 / 实际起止 / 工时 / 评审人 / 标签 / 阻塞原因 / 描述）。
  *
@@ -163,14 +163,21 @@ describe('TaskDetailDrawer（issue #359）', () => {
     expect(text).toContain('把服务部署到生产环境');
   });
 
-  it('顶部标注「数据来自当前视图快照」（不静默给旧数据）', async () => {
+  it('顶部**不再有**那条讲数据来源的提示框（issue #580 删掉了它）', async () => {
     await renderDrawer();
 
     await vi.waitFor(() => {
       expect(drawerBody()).toBeTruthy();
     });
 
-    expect(drawerBody().textContent ?? '').toContain('数据来自当前视图快照');
+    // ⛔ issue #580：人不要那条提示框 ⇒ **钉住「不存在」**（不是删掉断言）
+    expect(drawerBody().textContent ?? '').not.toContain('数据来自当前视图快照');
+    expect(drawerBody().textContent ?? '').not.toContain('已按最新数据刷新');
+    // 也不许有那条蓝色（info）的提示框
+    expect(
+      drawerBody().querySelector('.ant-alert-info'),
+      '那条讲数据来源的 info 提示框又回来了',
+    ).toBeFalsy();
   });
 
   it('**只读**：抽屉里一个可编辑控件都没有（输入框数为 0）', async () => {
@@ -241,8 +248,9 @@ describe('TaskDetailDrawer 的「刷新」按钮（issue #370）', () => {
     await vi.waitFor(() => {
       expect(drawerBody().textContent ?? '').toContain('部署服务（已刷新）');
     });
-    // 顶部标注从「数据来自当前视图快照」改成「已按最新数据刷新」
-    expect(drawerBody().textContent ?? '').toContain('已按最新数据刷新');
+    // ⛔ issue #580：顶部**不再有**那条讲数据来源的提示框
+    //    ⇒ 刷新后也**不许**冒出另一条提示（数据新不新，看抽屉里的字段）
+    expect(drawerBody().textContent ?? '').not.toContain('已按最新数据刷新');
     expect(drawerBody().textContent ?? '').not.toContain('数据来自当前视图快照');
   });
 
@@ -262,7 +270,8 @@ describe('TaskDetailDrawer 的「刷新」按钮（issue #370）', () => {
     ).toBeFalsy();
     // 抽屉**照常能用**（列表快照看得见）
     expect(drawerBody().textContent ?? '').toContain('部署服务');
-    expect(drawerBody().textContent ?? '').toContain('数据来自当前视图快照');
+    // ⛔ issue #580：顶部没有那条讲数据来源的提示框（不管有没有刷新权限）
+    expect(drawerBody().textContent ?? '').not.toContain('数据来自当前视图快照');
     // 也没请求 detail 接口
     expect(mocks.getTaskDetail).not.toHaveBeenCalled();
   });
