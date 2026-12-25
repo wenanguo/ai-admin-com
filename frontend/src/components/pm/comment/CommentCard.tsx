@@ -1,6 +1,6 @@
 import '@ant-design/x-markdown/es/XMarkdown/index.css';
 import XMarkdown from '@ant-design/x-markdown';
-import { Button, Input, Popconfirm } from 'antd';
+import { Button, Popconfirm } from 'antd';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import * as React from 'react';
@@ -12,6 +12,7 @@ import {
 } from '@/services/api/pm/mentionShape';
 import type { CommentNode } from './commentThread';
 import { avatarColor, avatarInitial } from './commentThread';
+import { CommentInput } from './CommentInput';
 
 dayjs.extend(relativeTime);
 
@@ -398,6 +399,14 @@ export interface CommentCardActions {
   onStartEdit: (comment: CommentOut) => void;
   /** 点「删除」 */
   onDelete: (comment: CommentOut) => void;
+  /**
+   * ⭐ **@ 的候选人**（issue #584：回复框是**同一个单输入框** ⇒ 也能 @ 人）。
+   */
+  userOptions: { label: string; value: number }[];
+  /** ⭐ **@ 的远程搜索**（回复框用）。 */
+  onMentionSearch: (keyword: string) => void;
+  /** ⭐ **回复框里选中了一个 @ 的人**。 */
+  onReplyMentionSelect: (user: { id: number; name: string }) => void;
 }
 
 /**
@@ -630,14 +639,23 @@ function CommentReplyEditor({
   const tp = actions.tp;
   return (
     <div data-testid={`${tp}comment-reply-editor`} style={{ marginTop: 8 }}>
-      <Input.TextArea
+      {/*
+        ⭐ **issue #584**：回复框也换成**同一个单输入框**（`CommentInput`）
+        ⇒ ⇒ 输入 `@` 也能选人 ⇒ ⇒ 不再是一个「跟别处长得一样」的 TextArea。
+        ⛔ **testid 保留**（`…comment-reply-editor` / `…comment-reply-send`）⇒ 既有 e2e 不用改。
+      */}
+      <CommentInput
+        testId={`${tp}comment-reply-input`}
         value={actions.replyContent}
-        onChange={(event) => actions.onReplyContentChange(event.target.value)}
-        rows={2}
-        placeholder="回复…（支持 Markdown）"
-        aria-label="回复内容"
+        onChange={actions.onReplyContentChange}
+        userOptions={actions.userOptions}
+        onSearch={actions.onMentionSearch}
+        onSelectUser={actions.onReplyMentionSelect}
+        placeholder="回复…（支持 Markdown，输入 @ 可选人）"
+        minRows={2}
+        ariaLabel="回复内容"
       />
-      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' }}>
         <Button onClick={actions.onCancelReply}>取消</Button>
         <Button
           type="primary"

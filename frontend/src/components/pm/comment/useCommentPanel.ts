@@ -71,13 +71,11 @@ export interface UseCommentPanelResult {
   content: string;
   /** 输入框内容变了 */
   setContent: (value: string) => void;
-  /** 被 @ 的用户 id（选择器的值） */
-  mentionValues: number[];
-  /** @ 选择器的候选（远程搜索的结果） */
+  /** @ 的候选人（远程搜索的结果） */
   userOptions: { label: string; value: number }[];
-  /** 选中 / 取消选中 @ 的人 */
-  handleMentionChange: (ids: number[]) => void;
-  /** @ 选择器的远程搜索 */
+  /** 选中了一个 @ 的人 */
+  handleMentionSelect: (user: { id: number; name: string }) => void;
+  /** @ 的远程搜索 */
   handleMentionSearch: (keyword: string) => void;
   /** 是不是在**编辑**某条评论 */
   editing: boolean;
@@ -131,7 +129,9 @@ export function useCommentPanel({
   const [content, setContent] = useState('');
   /** 被 @ 的用户（id + 名字） */
   const [mentioned, setMentioned] = useState<MentionedUser[]>([]);
-  /** @ 选择器的候选（远程搜索的结果） */
+  /** 被 @ 的用户（**回复框**里的那一份） */
+  const [replyMentioned, setReplyMentioned] = useState<MentionedUser[]>([]);
+  /** @ 的候选（远程搜索的结果） */
   const [userOptions, setUserOptions] = useState<
     { label: string; value: number }[]
   >([]);
@@ -224,22 +224,46 @@ export function useCommentPanel({
     }
   }, []);
 
-  /** 选中 / 取消选中 @ 的人 */
-  const handleMentionChange = useCallback(
-    (ids: number[]) => {
-      setMentioned((previous) => {
-        const byId = new Map(previous.map((item) => [item.id, item]));
-        // ⛔ 别在循环里 `find`（react-doctor 的 `js-index-maps`）⇒ 先建索引
-        const nameById = new Map(userOptions.map((item) => [item.value, item.label]));
-        for (const id of ids) {
-          if (!byId.has(id)) {
-            byId.set(id, { id, name: nameById.get(id) ?? String(id) });
-          }
-        }
-        return ids.map((id) => byId.get(id) ?? { id, name: String(id) });
-      });
+  /**
+   * 选中了一个 @ 的人（**单输入框**里的 `Mentions`，issue #584）。
+   *
+   * ⛔ **不再有那个独立的多选下拉** ⇒ ⇒ 只能「加」不能「减」
+   *    ⇒ ⇒ **删掉文字里的 `@名字` ⇒ 那个人就不该再被算作被 @**
+   *    ⇒ ⇒ 发送前按「文字里还有没有 `@名字`」过滤（见 `activeMentions`）。
+   */
+  const handleMentionSelect = useCallback((user: { id: number; name: string }) => {
+    setMentioned((previous) =>
+      previous.some((item) => item.id === user.id)
+        ? previous
+        : [...previous, { id: user.id, name: user.name }],
+    );
+  }, []);
+
+  /** 选中了一个 @ 的人（**回复框**里的那一份） */
+  const handleReplyMentionSelect = useCallback(
+    (user: { id: number; name: string }) => {
+      setReplyMentioned((previous) =>
+        previous.some((item) => item.id === user.id)
+          ? previous
+          : [...previous, { id: user.id, name: user.name }],
+      );
     },
-    [userOptions],
+    [],
+  );
+
+  /**
+   * **只留「文字里还在」的 @ 人**（issue #584）。
+   *
+   * ⚠️ **为什么**：单输入框里可以**直接把 `@张三` 三个字删掉**
+   *    ⇒ ⇒ 那时他**已经没被 @ 了** ⇒ ⇒ 不许再出现在 `mentions.user_ids` 里。
+   *
+   * @param text 当前输入框的文字
+   * @param list 记着的 @ 人
+   */
+  const activeMentions = useCallback(
+    (text: string, list: MentionedUser[]) =>
+      list.filter((item) => text.includes(`@${item.name}`)),
+    [],
   );
 
   /** 清空输入区（发完 / 改完 / 取消编辑） */
@@ -248,7 +272,6 @@ export function useCommentPanel({
     setMentioned([]);
     setEditingComment(null);
   }, []);
-
   /** 发一条新评论（**根评论** ⇒ `parent_id` = null） */
   const handleSend = useCallback(async () => {
     if (targetId == null) return;
@@ -259,10 +282,13 @@ export function useCommentPanel({
       target_id: targetId,
       content: trimmed,
       // ⚠️ **对象**（`{"user_ids": [...]}`）—— 见 ./mentionShape
+      // ⭐ **只算「文字里还在」的 @ 人**（issue #584：删掉 `@名字` 就不算被 @）
       mentions: toMentionsPayload(
-        mentioned.map((item) => item.id),
+        activeMentions(trimmed, mentioned).map((item) => item.id),
         Object.fromEntries(
-          mentioned.map((item) => [item.id, item.name] as const),
+          activeMentions(trimmed, mentioned).map(
+            (item) => [item.id, item.name] as const,
+          ),
         ),
       ),
       // ⭐ 根评论 ⇒ 没有父评论
@@ -278,7 +304,15 @@ export function useCommentPanel({
     } finally {
       setSubmitting(false);
     }
-  }, [content, loadComments, mentioned, resetEditor, targetId, targetTypeCode]);
+  }, [
+    activeMentions,
+    content,
+    loadComments,
+    mentioned,
+    resetEditor,
+    targetId,
+    targetTypeCode,
+  ]);
 
   /** 进入编辑态（把评论内容与 @ 的人搬进输入区） */
   const handleStartEdit = useCallback((comment: CommentOut) => {
@@ -308,9 +342,11 @@ export function useCommentPanel({
         target_id: targetId,
         content: trimmed,
         mentions: toMentionsPayload(
-          mentioned.map((item) => item.id),
+          activeMentions(trimmed, mentioned).map((item) => item.id),
           Object.fromEntries(
-            mentioned.map((item) => [item.id, item.name] as const),
+            activeMentions(trimmed, mentioned).map(
+              (item) => [item.id, item.name] as const,
+            ),
           ),
         ),
         // ⚠️ 改的是**回复**时 ⇒ `parent_id` 保持原样（别把回复降级成根评论）
@@ -324,6 +360,7 @@ export function useCommentPanel({
       setSubmitting(false);
     }
   }, [
+    activeMentions,
     content,
     editingComment,
     loadComments,
@@ -347,6 +384,7 @@ export function useCommentPanel({
     replyOwner.current.requestId = null;
     setReplyingToId(null);
     setReplyContent('');
+    setReplyMentioned([]);
   }, []);
 
   /** 删一条评论（只删自己的） */
@@ -372,6 +410,7 @@ export function useCommentPanel({
     replyOwner.current.requestId = comment.id;
     setReplyingToId(comment.id);
     setReplyContent('');
+    setReplyMentioned([]);
   }, []);
 
   /** 取消回复 */
@@ -379,6 +418,7 @@ export function useCommentPanel({
     replyOwner.current.requestId = null;
     setReplyingToId(null);
     setReplyContent('');
+    setReplyMentioned([]);
   }, []);
 
   /** 回复框内容变了 */
@@ -398,7 +438,16 @@ export function useCommentPanel({
       target_type_code: targetTypeCode,
       target_id: targetId,
       content: trimmed,
-      mentions: toMentionsPayload([]),
+      // ⭐ **回复也能 @ 人**（issue #584：回复框是同一个单输入框）
+      //    ⇒ ⇒ 形状不变（`{"user_ids": [...]}`）
+      mentions: toMentionsPayload(
+        activeMentions(trimmed, replyMentioned).map((item) => item.id),
+        Object.fromEntries(
+          activeMentions(trimmed, replyMentioned).map(
+            (item) => [item.id, item.name] as const,
+          ),
+        ),
+      ),
       // ⭐ **父评论 id** ⇒ 后端把它挂成子回复
       parent_id: sentFor,
     };
@@ -408,19 +457,22 @@ export function useCommentPanel({
       // ⭐ 只收**自己那个**回复框（用户可能已经转去回复另一条了 ⇒ 别把那个也关掉）
       setReplyingToId((current) => (current === sentFor ? null : current));
       setReplyContent((current) => (current === sentText ? '' : current));
+      setReplyMentioned([]);
       await loadComments();
     } catch {
       // 失败提示由请求层统一弹 ⇒ 保留回复内容（回复框还开着）
     } finally {
       setSubmitting(false);
     }
-  }, [loadComments, replyContent, replyingToId, targetId, targetTypeCode]);
-
-  /** @ 选择器的值（被 @ 的用户 id） */
-  const mentionValues = useMemo(
-    () => mentioned.map((item) => item.id),
-    [mentioned],
-  );
+  }, [
+    activeMentions,
+    loadComments,
+    replyContent,
+    replyMentioned,
+    replyingToId,
+    targetId,
+    targetTypeCode,
+  ]);
 
   /** 卡片的行为（编辑 / 删除 / 回复）—— 一份给所有卡片 */
   const cardActions: CommentCardActions = useMemo(
@@ -439,6 +491,10 @@ export function useCommentPanel({
       onSendReply: handleSendReply,
       onStartEdit: handleStartEdit,
       onDelete: handleDelete,
+      // ⭐ issue #584：回复框也是**同一个单输入框** ⇒ 也要能 @ 人
+      userOptions,
+      onMentionSearch: handleMentionSearch,
+      onReplyMentionSelect: handleReplyMentionSelect,
     }),
     [
       canCreate,
@@ -447,7 +503,9 @@ export function useCommentPanel({
       editingComment,
       handleCancelReply,
       handleDelete,
+      handleMentionSearch,
       handleReplyContentChange,
+      handleReplyMentionSelect,
       handleSendReply,
       handleStartEdit,
       handleStartReply,
@@ -455,6 +513,7 @@ export function useCommentPanel({
       replyingToId,
       submitting,
       tp,
+      userOptions,
     ],
   );
 
@@ -466,9 +525,8 @@ export function useCommentPanel({
     currentUserId,
     content,
     setContent,
-    mentionValues,
     userOptions,
-    handleMentionChange,
+    handleMentionSelect,
     handleMentionSearch,
     editing: editingComment != null,
     submitting,

@@ -38,6 +38,8 @@ const FILES = {
   card: 'frontend/src/components/pm/comment/CommentCard.tsx',
   thread: 'frontend/src/components/pm/comment/commentThread.ts',
   hook: 'frontend/src/components/pm/comment/useCommentPanel.ts',
+  editor: 'frontend/src/components/pm/comment/CommentEditor.tsx',
+  input: 'frontend/src/components/pm/comment/CommentInput.tsx',
   css: 'frontend/src/components/pm/comment/CommentsPanel.css',
   service: 'frontend/src/services/api/pm/comment.ts',
 };
@@ -70,6 +72,8 @@ const panel = read(FILES.panel);
 const card = read(FILES.card);
 const thread = read(FILES.thread);
 const hook = read(FILES.hook);
+const editor = read(FILES.editor);
+const input = read(FILES.input);
 const css = read(FILES.css);
 const service = read(FILES.service);
 const dir = readDir();
@@ -214,7 +218,6 @@ const REQUIRED_TESTIDS = [
   'comment-delete',
   'comment-send',
   'comment-editor',
-  'comment-mention-select',
   'comment-save',
   'comment-editing-hint',
 ];
@@ -234,13 +237,48 @@ const NEW_TESTIDS = [
   'comment-replies',
   'comment-reply-editor',
   'comment-reply-send',
+  // ⭐ issue #584：单输入框（输入框内 @）
+  'comment-input',
+  'comment-reply-input',
 ];
-
 for (const testid of NEW_TESTIDS) {
   check(
     `新增 testid「${testid}」在`,
     dir.includes(testid),
     `评论目录里找不到「${testid}」⇒ 卡片 / 回复没法验收`,
+  );
+}
+
+// ───────────────────── ③ 之二 · issue #584：单输入框（输入框内 @） ─────────────────────
+console.log('\n③ 之二 ⭐ issue #584：评论输入区**只有「一个」输入框**（输入框内 @）');
+{
+  check(
+    'CommentInput：用 antd 的 `Mentions`（输入 @ 触发候选人）',
+    /import\s*\{[^}]*\bMentions\b[^}]*\}\s*from\s*'antd'/.test(input) &&
+      /<Mentions/.test(input),
+    '评论输入框不是 antd `Mentions` ⇒ 输入 @ 选不了人',
+  );
+  check(
+    'CommentEditor：用的是**同一个** `CommentInput`（不再自己写一个 TextArea）',
+    /<CommentInput/.test(editor) &&
+      !/Input\.TextArea/.test(editor) &&
+      !/<Select/.test(editor),
+    '评论输入区没复用 `CommentInput` ⇒ 有两套输入框实现',
+  );
+  check(
+    '⛔ CommentEditor：**那个独立的「@ 某人」多选下拉没有了**',
+    !/comment-mention-select/.test(editor) && !/<Select/.test(editor),
+    '独立的「@ 某人」下拉又回来了 ⇒ 人要的是「一个输入框」',
+  );
+  check(
+    'CommentCard：回复框也复用**同一个** `CommentInput`',
+    /<CommentInput/.test(card) && !/Input\.TextArea/.test(card),
+    '回复框不是同一个组件 ⇒ 改一处要改两处',
+  );
+  check(
+    'useCommentPanel：@ 的人**按文字里还有没有**过滤（删掉 `@名字` 就不算被 @）',
+    /activeMentions/.test(hook) && /includes\(`@\$\{/.test(hook),
+    '删掉文字里的 `@某人` 后仍被算作被 @ ⇒ `user_ids` 里会有幽灵',
   );
 }
 

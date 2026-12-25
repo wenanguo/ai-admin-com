@@ -35,10 +35,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCrudColumns, useCrudTable } from '@/components/CrudTable';
 import { deleteConfirmContent } from '@/components/CrudTable/deleteConfirmText';
 import { taskColumns } from '@/components/pm/columns/task';
-import {
-  CommentsPanel,
-  PM_COMMENT_PERMS,
-} from '@/components/pm/comment/CommentsPanel';
 import { ImportExportButtons } from '@/components/pm/ImportExportButtons';
 import { toValueEnum } from '@/components/pm/toValueEnum';
 import { useDictOptions } from '@/components/pm/useDictOptions';
@@ -487,23 +483,6 @@ export function TaskListView({
   }, []);
 
   /*
-    **评论面板的状态**（issue #470）。
-
-    ⚠️ **独立面板**（不是详情抽屉的一个页签）⇒ 详情抽屉保持**严格只读**
-      （issue #359 那条「输入框数为 0」的断言一个字都不许动）。
-    ⚠️ 存的是**行数据** ⇒ 面板标题能显示任务名，且不用额外请求。
-  */
-  const [commentRecord, setCommentRecord] = useState<TaskOut | undefined>(
-    undefined,
-  );
-  const openComments = useCallback((record: TaskOut) => {
-    setCommentRecord(record);
-  }, []);
-  const closeComments = useCallback(() => {
-    setCommentRecord(undefined);
-  }, []);
-
-  /*
     **自动打开某条任务的详情**（issue #435：通知面板的跳转落点）。
 
     ⚠️ 只在**第一次**找到它时打开（ref 记着开过哪个 id）
@@ -553,20 +532,14 @@ export function TaskListView({
     */
     deleteContent: (record) => deleteConfirmContent(record.title ?? '该任务'),
     /*
-      「评论」入口（issue #470）—— **同一个「操作」列**里的第四个按钮。
+      ⛔ **issue #584：操作列里的「评论」按钮删掉了**。
 
-      ⚠️ 权限码用后端已有的 `module_pm_comment:pm_comment:query`
-        （看评论 ⇒ 只要 query；发评论由面板里的 `:create` 单独门控）。
-      ⚠️ 没有权限 ⇒ 按钮**不渲染**（脚手架里统一门控）。
+      人 2026-12-24 原话：「任务的评论和详情应该在一个页面」
+      ⇒ ⇒ 评论**并进详情抽屉**了（详见 `TaskDetailDrawer`）
+      ⇒ ⇒ 这里**不再有**独立的评论入口（也不再有独立的评论抽屉）。
+      ⚠️ **其他目标的评论入口保留**（里程碑 / 风险 / 会议的 `CommentEntry` · 项目详情的评论页签）。
     */
-    extraActions: [
-      {
-        label: '评论',
-        perm: PM_COMMENT_PERMS.query,
-        onClick: openComments,
-        testId: 'task-comment-action',
-      },
-    ],
+    extraActions: [],
   });
 
   /*
@@ -824,26 +797,6 @@ export function TaskListView({
         projectNames={projectNames}
         milestoneNames={milestoneNames}
         taskTitles={taskTitles}
-      />
-      {/*
-        **评论面板**（issue #470）—— **独立面板**（⛔ 不塞进详情抽屉）。
-
-        ⚠️ 与详情抽屉**并存但互不干扰**：抽屉走 `detailRecord`，面板走 `commentRecord`。
-      */}
-      <CommentsPanel
-        open={commentRecord != null}
-        targetTypeCode="task"
-        targetId={commentRecord?.id}
-        onClose={closeComments}
-        title={
-          commentRecord?.title ? `评论 · ${commentRecord.title}` : '评论'
-        }
-        /*
-          ⭐ **测试 id 前缀**（issue #493）—— 泛化后**任务侧的 id 一个字没变**
-          （`task-comments-panel` / `task-comment-item` …）
-          ⇒ ⇒ **既有 e2e 脚本 `frontend/e2e/pm-task-comments.spec.ts` 不用改**。
-        */
-        testIdPrefix="task"
       />
       {/*
         ⚠️ **载入指示只留 ProTable 自带的那一个**（issue #66）。

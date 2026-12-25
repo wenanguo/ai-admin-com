@@ -19,6 +19,10 @@ import type { TaskOut } from '@/services/api/pm/task';
 const mocks = vi.hoisted(() => ({
   getDictDataByType: vi.fn(),
   getTaskDetail: vi.fn(),
+  /** issue #584：抽屉里的评论列表 */
+  listComments: vi.fn(),
+  /** issue #584：评论输入框的 @ 候选人（人员远程搜索） */
+  listUsers: vi.fn(),
   /**
    * 权限白名单（**null = 全给**）。
    *
@@ -37,6 +41,10 @@ vi.mock('@umijs/max', () => ({
     hasPermission: (perm: string) =>
       mocks.grantedPerms === null ? true : mocks.grantedPerms.has(perm),
   }),
+  // ⚠️ issue #584：抽屉里内嵌了评论面板 ⇒ 它要 `useModel('@@initialState')`
+  useModel: () => ({ initialState: { currentUser: { id: 99 } } }),
+  // service 层要它（不打桩就会报「request is not a function」）
+  request: vi.fn(),
 }));
 
 vi.mock('@/services/api/system/dict', () => ({
@@ -53,6 +61,22 @@ vi.mock('@/services/api/pm/task', () => ({
   getTaskDetail: mocks.getTaskDetail,
   // issue #522：AI 拆任务弹窗创建任务时走现有 createTask（本文件不点开弹窗）
   createTask: vi.fn(),
+}));
+
+/*
+  ⚠️ **issue #584**：抽屉里内嵌了**评论面板** ⇒ ⇒ 评论 service 必须打桩
+    （不打桩 ⇒ 会走真的 request 层 ⇒ 401 ⇒ 整个抽屉炸掉）。
+*/
+vi.mock('@/services/api/pm/comment', () => ({
+  listComments: mocks.listComments,
+  createComment: vi.fn(),
+  updateComment: vi.fn(),
+  deleteComments: vi.fn(),
+}));
+
+/* ⚠️ 评论输入框的 @ 候选人（人员远程搜索）—— 打桩。 */
+vi.mock('@/services/api/system/user', () => ({
+  listUsers: mocks.listUsers,
 }));
 
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
@@ -113,6 +137,9 @@ async function renderDrawer(row: TaskOut | undefined = ROW) {
 
 beforeEach(() => {
   mocks.getTaskDetail.mockReset();
+  // ⚠️ issue #584：评论列表与候选人（默认空列表）
+  mocks.listComments.mockResolvedValue({ data: { items: [] } });
+  mocks.listUsers.mockResolvedValue({ data: { items: [] } });
   // ⚠️ 权限白名单**每个用例都复位** ⇒ 上一个用例的「没权限」不会毒化下一个
   mocks.grantedPerms = null;
   mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
@@ -180,7 +207,28 @@ describe('TaskDetailDrawer（issue #359）', () => {
     ).toBeFalsy();
   });
 
-  it('**只读**：抽屉里一个可编辑控件都没有（输入框数为 0）', async () => {
+  it('**详情区只读**：详情区里一个可编辑控件都没有（输入框数为 0）', async () => {
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    // ⭐ issue #584：评论并进抽屉 ⇒ 「只读」这条**收窄到详情区**
+    //    ⇒ 详情区（`task-detail-details`）里仍然一个可编辑控件都没有
+    const details = drawerBody().querySelector<HTMLElement>(
+      '[data-testid="task-detail-details"]',
+    );
+    expect(details, '详情区没渲染').toBeTruthy();
+    expect(
+      details?.querySelectorAll('input').length,
+      '详情区里不该有输入框（它不是第二个编辑弹窗）',
+    ).toBe(0);
+    expect(details?.querySelectorAll('textarea').length).toBe(0);
+    expect(details?.querySelectorAll('select').length).toBe(0);
+  });
+
+  it('⭐ 整个抽屉里**唯一的**可编辑控件是那个评论输入框（issue #584）', async () => {
     await renderDrawer();
 
     await vi.waitFor(() => {
@@ -188,12 +236,50 @@ describe('TaskDetailDrawer（issue #359）', () => {
     });
 
     const body = drawerBody();
-    expect(
-      body.querySelectorAll('input').length,
-      '抽屉里不该有输入框（它不是第二个编辑弹窗）',
-    ).toBe(0);
-    expect(body.querySelectorAll('textarea').length).toBe(0);
+    // 输入框（`input`）仍然是 0 —— `Mentions` 用的是 `textarea`
+    expect(body.querySelectorAll('input').length).toBe(0);
     expect(body.querySelectorAll('select').length).toBe(0);
+    // ⇒ 只有一个 `textarea` ⇒ 就是底部那个评论输入框
+    expect(
+      body.querySelectorAll('textarea').length,
+      '抽屉里不止一个可编辑控件 ⇒ 评论输入框重复了',
+    ).toBe(1);
+    expect(
+      body.querySelector('[data-testid="task-comment-input"] textarea'),
+      '评论输入框没渲染出来',
+    ).toBeTruthy();
+  });
+
+  it('⭐ 评论**并进抽屉**了：面板 · 列表 · 输入框都在抽屉里（issue #584）', async () => {
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    expect(
+      drawerBody().querySelector('[data-testid="task-comments-panel"]'),
+      '抽屉里没有评论面板 ⇒ 评论没并进来',
+    ).toBeTruthy();
+    expect(
+      drawerBody().querySelector('[data-testid="task-comment-editor"]'),
+      '抽屉里没有评论输入区',
+    ).toBeTruthy();
+  });
+
+  it('⛔ 没有评论 query 权限 ⇒ 抽屉里**不渲染**评论那一段（issue #584）', async () => {
+    mocks.grantedPerms = new Set(['module_pm_project:pm_task:query']);
+
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+
+    expect(
+      drawerBody().querySelector('[data-testid="task-detail-comments"]'),
+      '没评论权限却渲染了评论区',
+    ).toBeFalsy();
   });
 
   it('打开抽屉**不请求** detail 接口（数据来自列表行）', async () => {
@@ -330,16 +416,18 @@ describe('TaskDetailDrawer 的「刷新」按钮（issue #370）', () => {
     ).toBeFalsy();
   });
 
-  it('「刷新」是**按钮**不是输入控件 ⇒ 「只读」这条性质没被破坏', async () => {
+  it('「刷新」是**按钮**不是输入控件 ⇒ 「详情区只读」这条性质没被破坏', async () => {
     await renderDrawer();
 
     await vi.waitFor(() => {
       expect(drawerBody()).toBeTruthy();
     });
 
-    const body = drawerBody();
-    expect(body.querySelectorAll('input').length).toBe(0);
-    expect(body.querySelectorAll('textarea').length).toBe(0);
-    expect(body.querySelectorAll('select').length).toBe(0);
+    const details = drawerBody().querySelector<HTMLElement>(
+      '[data-testid="task-detail-details"]',
+    );
+    expect(details?.querySelectorAll('input').length).toBe(0);
+    expect(details?.querySelectorAll('textarea').length).toBe(0);
+    expect(details?.querySelectorAll('select').length).toBe(0);
   });
 });
