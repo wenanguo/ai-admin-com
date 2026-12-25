@@ -1988,6 +1988,7 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | #578 | **项目详情「概览」页签内容与页签栏贴太近** ⇒ 给 `[data-testid="pm-overview-tab"]` 容器加 `paddingTop: 16`（人 2026-12-24 反馈「文字都顶着最上面了，加一个间隔」）· ⛔ 不动 Tabs 的 `styles.header.marginBottom: 0`（#346 口径）· ⛔ 不改其他六个页签 | 小 | 低 | 🟢 **ready** |
 | #580 | **任务详情抽屉去掉顶部「数据来自当前视图快照」info 提示框**（人 2026-12-24 反馈「不要这个文字说明框」）· 保留「刷新」「AI 拆任务」按钮与刷新失败错误 Alert · 只读口径不变 · ⛔ 其他三个抽屉（`DetailDrawer.tsx`）不动 · 三处断言改钉新口径（`TaskDetailDrawer.test.tsx` · `task-detail-drawer.static.cjs` · `gantt-actions.static.cjs`） | 小 | 低 | 🟢 **ready** |
 | #584 | **任务详情与评论合并到一个抽屉**：上半详情 / 下半评论列表（独立滚动）/ 最底部固定**单个**输入框（antd `Mentions`，输入 `@` 触发远程搜索选人 · **删掉**独立 `@ 某人` 多选 Select · 5 类目标一起换）· 删任务列表操作列的「评论」按钮与独立 `CommentsPanel` · ⚠️ 覆盖 #359「只读 输入框数 0」⇒ 改为「详情区只读 + 唯一可编辑控件是评论输入框」（断言反转钉新口径）· 其他目标 `CommentEntry` / 项目评论页签不动 | 中 | 中 | 🟢 **ready** |
+| #586 | **去掉顶部导航栏的「版本切换」与「中英文切换」两个按钮**（人 2026-12-24 反馈「两个按钮不要」）⇒ `app.tsx` 的 `actionsRender` 不再渲染 `VersionDropdown` / `LangDropdown`（清未用 import 与 `localeEnabled`）· 组件文件保留不删 · 顶栏其余（通知铃铛/头像）保留 | 小 | 低 | 🟢 **ready** |
 
 ## 变更记录
 
@@ -2114,3 +2115,4 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2026-12-24 | **v3.5 开单 #578**（项目详情「概览」内容顶到页签栏 ⇒ `pm-overview-tab` 加 `paddingTop: 16` · 新建 milestone #61「v3.5 · 界面细节打磨」（v3.4 #60 已收工归档）） |
 | 2026-12-24 | **v3.5 追加 #580**（任务详情抽屉去掉「数据来自当前视图快照」info 提示框 · 保留刷新/AI 拆任务/错误提示 · 其他抽屉不动） |
 | 2026-12-24 | **v3.5 追加 #584**（任务详情+评论合并到一个抽屉 · 单输入框 `@`（删独立 @某人 下拉）· 删任务「评论」入口按钮 · 覆盖 #359 只读口径） |
+| 2026-12-24 | **v3.5 追加 #586**（去掉顶栏「版本切换」与「中英文切换」两个按钮） |

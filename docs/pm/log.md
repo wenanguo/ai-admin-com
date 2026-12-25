@@ -4718,3 +4718,16 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 3 | 评论输入框 = TextArea + 独立多选 Select（`comment-mention-select`）⇒ 换成 antd `Mentions`（单输入框，输入 `@` 弹 `loadAssigneeOptions` 远程搜索） |
 | 4 | `CommentsPanel` 已有 `embedded` 形态（项目详情评论页签在用）⇒ 任务抽屉直接复用（`testIdPrefix="task"`） |
 | 5 | 其他目标的 `CommentEntry`（里程碑/风险/会议 `DetailDrawer`）与项目评论页签**保留不动** |
+
+
+### 2026-12-24 · **v3.5 追加 #586**（去掉顶部导航栏的「版本切换」与「中英文切换」按钮）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #586 | 去掉顶栏「版本切换」与「中英文切换」两个按钮（看板顶部 actionsRender） | 🟢 ready |
+
+**⭐ 人 2026-12-24 原话**：「顶部的 版本切换 和 中英文切换 两个按钮不要」⇒ 确认：只从 `actionsRender` 移除入口，组件文件保留不删。
+
+**⭐ PM 查到的现状**：`frontend/src/app.tsx` 约 244–252 行 `actionsRender` 里渲染 `<VersionDropdown key="version" />` 与 `localeEnabled && <LangDropdown key="lang" />`；组件在 `components/RightContent/`；`app.test.tsx:56-58` mock 了它们；无 `scripts/e2e` 守卫断言这两个按钮。
