@@ -4731,3 +4731,23 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⭐ 人 2026-12-24 原话**：「顶部的 版本切换 和 中英文切换 两个按钮不要」⇒ 确认：只从 `actionsRender` 移除入口，组件文件保留不删。
 
 **⭐ PM 查到的现状**：`frontend/src/app.tsx` 约 244–252 行 `actionsRender` 里渲染 `<VersionDropdown key="version" />` 与 `localeEnabled && <LangDropdown key="lang" />`；组件在 `components/RightContent/`；`app.test.tsx:56-58` mock 了它们；无 `scripts/e2e` 守卫断言这两个按钮。
+
+
+### 2026-12-24 · **v3.5 追加 #589**（子路径部署修复：PUBLIC_PATH 环境变量化 + base 同步 + 反斜杠 headScripts）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #589 | 子路径部署（当前 `/web2/`）后 JS/CSS 报 MIME `text/html` ⇒ `PUBLIC_PATH` 从环境变量读（默认 `/`）· 路由 `base` 同步 · 修 `headScripts` 的 Windows 反斜杠 | 🟢 ready |
+
+**⭐ 人 2026-12-24 报的错**：`npm run build` 的 dist 部署到 nginx（`https://www.pmdict.cn/web2/`）后 `Refused to execute script ... MIME type (text/html)` / `Refused to apply style from https://www.pmdict.cn/_project__frontend_0a0begw31j_90.4e6cecb3.css because its MIME type (text/html)`。
+
+**⭐ PM 查到的根因（两条）**：
+
+| # | 事实 |
+| -- | ---- |
+| 1 | `frontend/config/config.ts:34` `const PUBLIC_PATH: string = /;` 写死 ⇒ 产物引用根路径 `/_project__…` ⇒ 站点在 `/web2/` 下时 nginx 找不到根路径文件 ⇒ 回退 SPA `index.html`（`text/html`）⇒ MIME 拒绝 |
+| 2 | `config.ts:219` `headScripts: [{ src: join(PUBLIC_PATH, scripts/loading.js) }]` 用 Node `path.join` ⇒ Windows 构建出 `\scripts\loading.js`（`dist/index.html` 实测就是反斜杠） |
+
+**📌 口径**：`PUBLIC_PATH` 环境变量化（`process.env.PUBLIC_PATH ?? /`，规范化首尾斜杠）· 路由 `base` 同一变量推导 · `headScripts` 手拼 URL 不再用 `join` · 默认根路径 / Docker 行为不变 · nginx 配置不在本仓只在文档说明。人确认「以后换其他路径也不要改代码，构建时传 `PUBLIC_PATH`」。
