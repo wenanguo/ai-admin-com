@@ -41,6 +41,7 @@ import {
   MilestoneDetailDrawer,
 } from '@/components/pm/milestone/MilestoneDetailDrawer';
 import MilestoneModalForm from '@/components/pm/milestone/MilestoneModalForm';
+import { MilestoneTaskTable } from '@/components/pm/milestone/MilestoneTaskTable';
 import { MilestoneToolbar } from '@/components/pm/milestone/MilestoneToolbar';
 import { toValueEnum } from '@/components/pm/toValueEnum';
 import { useDictOptions } from '@/components/pm/useDictOptions';
@@ -253,6 +254,25 @@ export function MilestoneListView({
             ⇒ 四个 PM 列表**同一份**实现。
         */
         rowSelection={crud.rowSelection}
+        /*
+          ⭐ **行展开：展开里程碑 ⇒ 看它的任务子表**（issue #602）——
+
+          人 2026-12-24 原话：「在现在的里程碑里面放入当前里程碑相关的任务
+          （里程碑界面不支持任务的新增和修改，只能查看详情）」
+
+          - **默认收起**（不传 `defaultExpandedRowKeys`）⇒ 点箭头才展开；
+          - 展开谁取谁（子表自己按那个里程碑的 id 取数）⇒ **互不干扰**；
+          - ⛔ 子表**只读**（只有「详情」）⇒ 不许从里程碑页写任务。
+        */
+        expandable={{
+          expandedRowRender: (record) =>
+            record.id == null ? null : (
+              <MilestoneTaskTable
+                key={record.id}
+                milestoneId={record.id}
+              />
+            ),
+        }}
         /*
           ⚠️ **`cardProps={false}` = 不套白卡**（issue #336 · 详情页的页签）：
           ProTable 内部默认用一张 `ProCard` 包着表格 ⇒ 那张卡左右各 24px

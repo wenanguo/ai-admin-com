@@ -26,6 +26,10 @@ const mocks = vi.hoisted(() => ({
   deleteMilestones: vi.fn(),
   /** 权限判断（可控 ⇒ 能验「没权限时那个按钮**不出现**」） */
   hasPermission: vi.fn<(code: string) => boolean>(),
+  /** 任务列表（issue #602 的行展开子表） */
+  listTasks: vi.fn((_params: Record<string, unknown>) => Promise.resolve({ data: { items: [] as unknown[], total: 0 } })),
+  /** 评论列表（任务详情抽屉里的评论区 · #584） */
+  listComments: vi.fn((_params?: Record<string, unknown>) => Promise.resolve({ data: { items: [] as unknown[] } })),
 }));
 
 vi.mock('@umijs/max', () => ({
@@ -44,6 +48,19 @@ vi.mock('@/services/api/pm/milestone', () => ({
   exportMilestones: vi.fn(),
   importMilestones: vi.fn(),
   downloadMilestoneTemplate: vi.fn(),
+}));
+
+vi.mock('@/services/api/pm/task', () => ({
+  listTasks: mocks.listTasks,
+  getTaskDetail: vi.fn(),
+  createTask: vi.fn(),
+}));
+
+vi.mock('@/services/api/pm/comment', () => ({
+  listComments: mocks.listComments,
+  createComment: vi.fn(),
+  updateComment: vi.fn(),
+  deleteComments: vi.fn(),
 }));
 
 vi.mock('@/services/api/pm/project', () => ({
@@ -534,5 +551,123 @@ describe('MilestoneListView 的批量删除（issue #472）', () => {
         (button) => button.textContent?.replace(/\s/g, '') === '批量删除',
       ),
     ).toBe(false);
+  });
+});
+
+/**
+ * ⭐ **行展开：展开里程碑 ⇒ 看它的任务子表**（issue #602）。
+ *
+ * 人 2026-12-24 原话：「在现在的里程碑里面放入当前里程碑相关的任务
+ * （里程碑界面不支持任务的新增和修改，只能查看详情）」
+ *
+ * 钉死三件事：
+ * 1. 展开 ⇒ 按**这个里程碑的 id** 取任务（`milestone_id`）⇒ 互不干扰；
+ * 2. 子表**只读**：**没有**新增 / 编辑 / 删除任务的入口（**只有「详情」**）；
+ * 3. 点「详情」⇒ 打开**现有的任务详情抽屉**（只读查看）。
+ */
+describe('里程碑列表 · ⭐ 行展开看任务子表（issue #602）', () => {
+  /** 里程碑 1 下的那条任务 */
+  const TASK = {
+    id: 7,
+    project_id: 1,
+    milestone_id: 1,
+    title: '写接口文档',
+    status_code: 'doing',
+    assignee_by: { id: 3, name: '张三', username: 'zhangsan' },
+    estimate_hours: 8,
+    actual_hours: 3,
+    due_date: '2026-12-05',
+    labels: '["财务"]',
+  };
+
+  /** 展开第一行（点那个展开箭头） */
+  async function expandFirstRow(container: HTMLElement): Promise<void> {
+    const icon = container.querySelector<HTMLElement>(
+      '.ant-table-row-expand-icon',
+    );
+    expect(icon, '里程碑行没有展开箭头').toBeTruthy();
+    (icon as HTMLElement).click();
+  }
+
+  beforeEach(() => {
+    setup();
+    mocks.listTasks.mockResolvedValue({
+      data: { items: [TASK], total: 1 },
+    });
+    mocks.listComments.mockResolvedValue({ data: { items: [] } });
+  });
+
+  it('展开里程碑 ⇒ 按 milestone_id 取它的任务', async () => {
+    const { container } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+
+    await expandFirstRow(container);
+
+    await vi.waitFor(() => {
+      expect(mocks.listTasks).toHaveBeenCalledWith({
+        milestone_id: 1,
+        page_no: 1,
+        page_size: 100,
+      });
+    });
+    // 子表里能看到那条任务
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('写接口文档');
+    });
+  });
+
+  it('子表**只读**：没有新增 / 编辑 / 删除任务的入口（只有「详情」）', async () => {
+    const { container } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+    await expandFirstRow(container);
+
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('写接口文档');
+    });
+
+    const sub = container.querySelector<HTMLElement>(
+      '[data-testid="milestone-task-table-1"]',
+    );
+    expect(sub, '没有任务子表').toBeTruthy();
+    expect(sub?.textContent).not.toContain('新增');
+    expect(sub?.textContent).not.toContain('编辑');
+    expect(sub?.textContent).not.toContain('删除');
+    // ⇒ 只有一个「详情」
+    expect(
+      sub?.querySelector('[data-testid="milestone-task-detail-7"]'),
+      '子表里没有「详情」按钮',
+    ).toBeTruthy();
+  });
+
+  it('点子表的「详情」⇒ 打开任务详情抽屉（只读查看）', async () => {
+    const { container } = await renderList();
+
+    await vi.waitFor(() => {
+      expect(dataRows().length).toBe(2);
+    });
+    await expandFirstRow(container);
+
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('写接口文档');
+    });
+
+    const detailButton = container.querySelector<HTMLElement>(
+      '[data-testid="milestone-task-detail-7"]',
+    );
+    expect(detailButton).toBeTruthy();
+    (detailButton as HTMLElement).click();
+
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="task-detail-drawer"]'),
+        '点「详情」没打开任务详情抽屉',
+      ).toBeTruthy();
+    });
   });
 });
