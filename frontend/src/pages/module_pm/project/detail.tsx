@@ -19,10 +19,6 @@ import ProjectTransitionModal, {
   PROJECT_TRANSITION_PERMISSION,
 } from '@/components/pm/project/ProjectTransitionModal';
 import { renderJsonTags } from '@/components/pm/JsonTags';
-import {
-  CommentsPanel,
-  PM_COMMENT_PERMS,
-} from '@/components/pm/comment/CommentsPanel';
 import { MilestoneListView } from '@/components/pm/milestone/MilestoneListView';
 import { MeetingListView } from '@/components/pm/meeting/MeetingListView';
 import { ProgressTab } from '@/components/pm/progress/ProgressTab';
@@ -183,7 +179,7 @@ function dateRange(start?: string | null, end?: string | null): string {
 /**
  * 项目详情页 —— 路由 /pm/project/:id(菜单里没有这一项,从列表页进)。
  *
- * 七个 tab:概览/里程碑/任务/风险/评论/会议记录/成员。
+ * 六个 tab:概览/里程碑/任务/风险/会议记录/成员（issue #591 去掉了「评论」页签）。
  * ⚠️ issue #543：「进度」页签**已删** ⇒ 它的内容并进「概览」（页签 8 → 7）。
  * antd Tabs 默认懒挂载:面板首次激活才渲染 ⇒ 各 tab 的数据在首次
  * 打开时才拉,进页面只发 detail 一个业务请求;切走的面板保持挂载,
@@ -205,13 +201,6 @@ const ProjectDetail: React.FC = () => {
   */
   const access = useAccess();
   const canTransition = access.hasPermission(PROJECT_TRANSITION_PERMISSION);
-  /*
-    **「评论」页签的权限门控**（issue #493）——
-
-    ⛔ 没有 `module_pm_comment:pm_comment:query` ⇒ **页签整个不渲染**
-    （不是 disabled）⇒ ⇒ 不给一个点开是空白的页签。
-  */
-  const canQueryComments = access.hasPermission(PM_COMMENT_PERMS.query);
   const [transitionOpen, setTransitionOpen] = useState(false);
   /*
     **「问本项目」弹窗**（issue #524）——
@@ -389,33 +378,6 @@ const ProjectDetail: React.FC = () => {
             label: '风险',
             children: <RiskListView projectId={projectId} embedded />,
           },
-          ...(canQueryComments
-            ? [
-                {
-                  /*
-                    **「评论」页签**（issue #493）——
-
-                    ⭐ 项目级的评论（`target_type_code='project'` + `target_id=项目 id`）
-                      ⇒ 面板用**通用**的 `CommentsPanel`（与任务侧同一份实现）。
-
-                    ⚠️ **插在「风险」之后、「会议记录」之前**（对齐原型里「风险 → 评论」
-                      的相对次序）⇒ 既有页签的 key 与顺序**一字不动**（只插入）。
-
-                    ⚠️ **形态与其它页签一致**：`embedded` ⇒ 不套白卡，直接贴在
-                      Card body 里。
-                  */
-                  key: 'comments',
-                  label: '评论',
-                  children: (
-                    <CommentsPanel
-                      embedded
-                      targetTypeCode="project"
-                      targetId={projectId}
-                    />
-                  ),
-                },
-              ]
-            : []),
           {
             /*
               **「会议记录」页签**（issue #471）——

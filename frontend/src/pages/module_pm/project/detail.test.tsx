@@ -384,7 +384,7 @@ describe('项目详情页 · 「会议记录」页签（issue #471）', () => {
  *
  * 钉死四件事：
  * 1. **页签是 7 个**（⭐ 8 → 7 ⇒ 「进度」页签没了 ⇒ 顺序为
- *    概览/里程碑/任务/风险/评论/会议记录/成员）；
+ *    概览/里程碑/任务/风险/会议记录/成员 —— ⭐ issue #591 又去掉了「评论」页签 ⇒ 7 → 6）；
  * 2. **概览里依次有**：项目基本信息 · **我的统计** · **进度**；
  * 3. **我的统计只在概览里出现一次**（⭐ 页签之上不再有那三个框）
  *    ⇒ 且它**带着小标题与说明**（是「我」的统计、不是本项目的）；
@@ -399,7 +399,7 @@ describe('项目详情页 · 「进度」并进「概览」页签（issue #543�
     });
   });
 
-  it('页签是 7 个：「进度」页签没了，其余页签顺序与文案一字不动', async () => {
+  it('页签是 6 个：「进度」「评论」页签都没了，其余页签顺序与文案一字不动', async () => {
     const { container } = await render(<ProjectDetail />);
 
     const labels = Array.from(
@@ -411,8 +411,7 @@ describe('项目详情页 · 「进度」并进「概览」页签（issue #543�
       '里程碑',
       '任务',
       '风险',
-      // ⚠️ issue #493：「评论」插在「风险」之后（既有页签的顺序一字不动）
-      '评论',
+      // ⭐ issue #591：「评论」页签没了（评论只留 任务/里程碑/风险 三维）
       '会议记录',
       '成员',
     ]);
@@ -487,16 +486,16 @@ describe('项目详情页 · 「进度」并进「概览」页签（issue #543�
 });
 
 /**
- * **「评论」页签**（issue #493）。
+ * ⭐ **issue #591**：**项目详情页没有「评论」页签了**。
  *
- * 钉死四件事：
- * 1. 详情页有 **7 个**页签（⭐ issue #543 把「进度」并进「概览」⇒ 8 → 7），
- *    「评论」**插在「风险」之后**（既有页签顺序不动）；
- * 2. 点开「评论」⇒ 请求里的 `target_type_code='project'` + `target_id=项目 id`；
- * 3. 形态与其它页签一致（**内嵌**，不套抽屉）；
- * 4. ⛔ 没有 `module_pm_comment:pm_comment:query` ⇒ **页签整个不渲染**。
+ * 人 2026-12-24 原话：「评论只做 任务，里程碑，风险 三个维度，不用做项目的评论」
+ * ⇒ ⇒ 页签 **7 → 6**（概览/里程碑/任务/风险/会议记录/成员）。
+ *
+ * 钉死两件事：
+ * 1. 页签是 **6 个**，**没有**「评论」；
+ * 2. ⛔ **一个评论请求都不发**（`target_type_code='project'` 不再被支持）。
  */
-describe('项目详情页 · 「评论」页签（issue #493）', () => {
+describe('项目详情页 · ⭐ 没有「评论」页签（issue #591）', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.hasPermission.mockReturnValue(true);
@@ -506,7 +505,7 @@ describe('项目详情页 · 「评论」页签（issue #493）', () => {
     mocks.listComments.mockResolvedValue({ data: { items: [] } });
   });
 
-  it('7 个页签：「评论」插在「风险」之后、「会议记录」之前', async () => {
+  it('页签是 6 个：概览 / 里程碑 / 任务 / 风险 / 会议记录 / 成员', async () => {
     const { container } = await render(<ProjectDetail />);
 
     const labels = Array.from(
@@ -518,44 +517,20 @@ describe('项目详情页 · 「评论」页签（issue #493）', () => {
       '里程碑',
       '任务',
       '风险',
-      '评论',
       '会议记录',
       '成员',
     ]);
-  });
-
-  it('点开「评论」⇒ 按 target_type_code=project + target_id=项目 id 取评论', async () => {
-    const { getByRole } = await render(<ProjectDetail />);
-
-    await userEvent.click(getByRole('tab', { name: '评论' }));
-
-    await vi.waitFor(() => {
-      expect(mocks.listComments).toHaveBeenCalled();
-    });
-    expect(mocks.listComments).toHaveBeenCalledWith({
-      target_type_code: 'project',
-      target_id: 1,
-      page_no: 1,
-      page_size: 100,
-    });
-  });
-
-  it('⛔ 没有评论查询权限 ⇒ **页签整个不渲染**（不是 disabled）', async () => {
-    mocks.hasPermission.mockImplementation(
-      (code: string) => code !== 'module_pm_comment:pm_comment:query',
-    );
-
-    const { container } = await render(<ProjectDetail />);
-
-    const labels = Array.from(
-      container.querySelectorAll<HTMLElement>('.ant-tabs-tab'),
-    ).map((tab) => tab.textContent?.trim());
-
     expect(labels).not.toContain('评论');
-    expect(labels).toContain('概览');
-    expect(labels).toContain('成员');
+  });
+
+  it('⛔ 一个评论请求都不发（project 不再是支持的评论目标）', async () => {
+    await render(<ProjectDetail />);
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(mocks.listComments).not.toHaveBeenCalled();
   });
 });
+
 
 /**
  * **「问本项目」入口**（issue #524）。
