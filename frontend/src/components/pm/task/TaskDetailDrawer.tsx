@@ -103,6 +103,24 @@ interface RefreshState {
 /** 空值占位（与列表列一个口径） */
 const DASH = '-';
 
+/**
+ * ⭐ **详情区的列数**（issue #599）——
+ * 人 2026-12-24 原话：「显示任务详情的部分只有一列，请优化这个界面，
+ * 把任务详情做成两列或者三列展示，比如类型，优先级这种比较小的字段可以展示一行三列，
+ * 任务描述这种比较长的，展示一行一列」
+ *
+ * ⇒ 宽屏 **3 列** · 中屏 2 列 · 窄屏 1 列（**响应式** ⇒ 抽屉拉窄时不会挤成一团）。
+ */
+const DETAIL_COLUMNS = { xs: 1, sm: 2, md: 3 } as const;
+
+/**
+ * ⭐ **长字段独占一行**（issue #599）——`span` 按断点给满整行。
+ *
+ * ⚠️ 用**响应式对象**（不是一个固定数字）⇒ 窄屏（1 列）时它占 1 列
+ * ⇒ 宽屏（3 列）时它占满 3 列 ⇒ ⇒ **任何断点下都是整行**。
+ */
+const FULL_ROW_SPAN = { xs: 1, sm: 2, md: 3 } as const;
+
 /** 空值 → 占位符 */
 function text(value?: string | number | null): string {
   if (value == null) return DASH;
@@ -284,7 +302,13 @@ export function TaskDetailDrawer({
   }, [record?.id, refreshing]);
 
   const items = [
-    { key: 'title', label: '任务标题', children: text(row?.title) },
+    {
+      key: 'title',
+      label: '任务标题',
+      children: text(row?.title),
+      // ⭐ issue #599：**长字段独占一行**（标题 / 描述 / 阻塞原因 / 标签）
+      span: FULL_ROW_SPAN,
+    },
     {
       key: 'project',
       label: '所属项目',
@@ -362,11 +386,15 @@ export function TaskDetailDrawer({
       key: 'labels',
       label: '标签',
       children: labelTags(row?.labels),
+      // ⭐ issue #599：标签可能很长 ⇒ 独占一行
+      span: FULL_ROW_SPAN,
     },
     {
       key: 'blocked',
       label: '阻塞原因',
       children: text(row?.blocked_reason),
+      // ⭐ issue #599：阻塞原因可能很长 ⇒ 独占一行
+      span: FULL_ROW_SPAN,
     },
     {
       key: 'description',
@@ -376,6 +404,8 @@ export function TaskDetailDrawer({
       ) : (
         DASH
       ),
+      // ⭐ issue #599：描述可能很长 ⇒ 独占一行
+      span: FULL_ROW_SPAN,
     },
   ];
 
@@ -384,7 +414,7 @@ export function TaskDetailDrawer({
       title="任务详情"
       open={open}
       onClose={onClose}
-      width={560}
+      width={760}
       // antd v6 里 destroyOnClose 已废弃,用 destroyOnHidden
       destroyOnHidden
       /*
@@ -490,7 +520,7 @@ export function TaskDetailDrawer({
         >
           <Descriptions
             size="small"
-            column={1}
+            column={DETAIL_COLUMNS}
             items={items}
             data-testid="task-detail-descriptions"
           />

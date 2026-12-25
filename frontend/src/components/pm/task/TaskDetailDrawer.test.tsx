@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type { TaskOut } from '@/services/api/pm/task';
 
@@ -429,5 +430,79 @@ describe('TaskDetailDrawer 的「刷新」按钮（issue #370）', () => {
     expect(details?.querySelectorAll('input').length).toBe(0);
     expect(details?.querySelectorAll('textarea').length).toBe(0);
     expect(details?.querySelectorAll('select').length).toBe(0);
+  });
+});
+
+/**
+ * ⭐ **详情区的排版**（issue #599）。
+ *
+ * 人 2026-12-24 原话：「显示任务详情的部分只有一列，请优化这个界面，
+ * 把任务详情做成两列或者三列展示，比如类型，优先级这种比较小的字段可以展示一行三列，
+ * 任务描述这种比较长的，展示一行一列」
+ *
+ * 钉死三件事：
+ * 1. 宽屏下详情区是**三列**（不是一列）；
+ * 2. **长字段独占一行**（标题 / 描述 / 阻塞原因 / 标签 ⇒ 整行的 `colSpan`）；
+ * 3. ⛔ **字段内容一个字没改**（既有那批字段断言全部保持通过）。
+ */
+describe('TaskDetailDrawer · ⭐ 详情区响应式多列（issue #599）', () => {
+  beforeAll(async () => {
+    // 抽屉是 760px 宽 ⇒ 用桌面宽的视口量（窄视口下 antd 会按断点变一列）
+    await page.viewport(1440, 900);
+  });
+
+  afterAll(async () => {
+    await page.viewport(414, 896);
+  });
+
+  /** 详情区里的每一行（antd Descriptions 的行） */
+  function rows(): HTMLElement[] {
+    return Array.from(
+      drawerBody().querySelectorAll<HTMLElement>('.ant-descriptions-row'),
+    );
+  }
+
+  it('宽屏下详情区是**三列**（类型 / 状态 / 优先级 那种小字段一行三个）', async () => {
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+    await vi.waitFor(() => {
+      expect(rows().length, '详情区没渲染出任何一行').toBeGreaterThan(0);
+    });
+
+    // ⇒ 至少有一行是**三格**（三列并排）
+    const threeCellRow = rows().find((row) => row.querySelectorAll('td').length === 3);
+    expect(
+      threeCellRow,
+      '没有一行是三格 ⇒ 详情区还是一列',
+    ).toBeTruthy();
+  });
+
+  it('**长字段独占一行**（标题 / 描述 / 阻塞原因 / 标签 整行）', async () => {
+    await renderDrawer();
+
+    await vi.waitFor(() => {
+      expect(drawerBody()).toBeTruthy();
+    });
+    await vi.waitFor(() => {
+      expect(rows().length).toBeGreaterThan(0);
+    });
+
+    // 整行的格子 ⇒ 一个 `td` 跨满三列
+    const fullRow = rows().find((row) => {
+      const cells = row.querySelectorAll('td');
+      return cells.length === 1 && (cells[0] as HTMLTableCellElement).colSpan === 3;
+    });
+    expect(fullRow, '没有整行的字段 ⇒ 长字段没独占一行').toBeTruthy();
+
+    // 标题那一行就是整行（它是最靠前的长字段）
+    const firstRow = rows()[0];
+    expect(firstRow.textContent ?? '').toContain('任务标题');
+    expect(
+      (firstRow.querySelector('td') as HTMLTableCellElement).colSpan,
+      '任务标题没有独占整行',
+    ).toBe(3);
   });
 });
