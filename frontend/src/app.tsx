@@ -17,9 +17,7 @@ import {
   AppMessageBridge,
   AvatarDropdown,
   ErrorBoundary,
-  LangDropdown,
   OfflineBanner,
-  VersionDropdown,
 } from '@/components';
 import { NotifyBell } from '@/components/notify/NotifyBell';
 import type { BackendMenu } from '@/menu/adapter';
@@ -242,13 +240,14 @@ export const layout: RunTimeLayoutConfig = ({
       return hasHome ? items : [buildHomeMenuItem(routeIcons), ...items];
     },
     actionsRender: () => {
-      // `locale: false` opts out of the language switcher. ProLayout's own
-      // `locale` prop is a locale string, so narrow to the boolean toggle here.
-      const localeEnabled =
-        (initialState?.settings as { locale?: boolean })?.locale !== false;
+      /*
+        ⚠️ **issue #586**：顶栏的「版本切换」与「中英文切换」两个按钮**去掉了**
+        （人 2026-12-24 原话：「顶部的 版本切换 和 中英文切换 两个按钮不要」）
+        ⇒ ⇒ 顶栏只剩**通知铃铛** + **头像下拉**。
+        ⛔ **组件文件保留**（`VersionDropdown.tsx` / `LangDropdown.tsx` 不删）
+        ⇒ ⇒ 以后想放回来 ⇒ import 回来就行。
+      */
       return [
-        <VersionDropdown key="version" />,
-        localeEnabled && <LangDropdown key="lang" />,
         /*
           通知铃铛（issue #435）—— **顶栏**的新元素。
 
