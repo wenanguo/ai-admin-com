@@ -4,7 +4,7 @@
 
 ## 目标
 
-- **关联**：issue #609 · PR （本单）
+- **关联**：issue #609 · PR #616
 - **一句话**：任务列表树形展开的展开 / 收起图标，从 `RightOutlined` / `DownOutlined` 箭头换成**里程碑列表同款的 `+` / `-` 方框图标**（`PlusSquareOutlined` / `MinusSquareOutlined`）⇒ **只换图标样式**，位置 / 缩进 / 树结构 / testid / aria-label 一个字不动。
 
 ## 状态
