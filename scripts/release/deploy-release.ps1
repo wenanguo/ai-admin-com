@@ -45,9 +45,27 @@ if (-not $Server) {
   exit 1
 }
 
+# --- de-mangle paths that Git Bash / MSYS rewrote -----------------------------
+# "PUBLIC_PATH=/web2/" style arguments become "C:/Program Files/Git/web2/" when
+# the command is started from Git Bash (MSYS treats a leading slash as a path).
+# => strip that prefix again, otherwise the remote paths are garbage.
+function Un-Mangle([string]$Value) {
+  if ($null -eq $Value) { return '' }
+  $out = $Value -replace '\\', '/'
+  if ($out -match '^/?[A-Za-z]:/') {
+    $out = $out -replace '^/?[A-Za-z]:/', ''
+    $out = $out -replace '^Program Files/Git/', ''
+  }
+  $out = $out.TrimStart('/')
+  return $out
+}
+
 # --- normalize the sub path -------------------------------------------------
+$SubPath = Un-Mangle $SubPath
+$RemoteRoot = Un-Mangle $RemoteRoot
 if (-not $SubPath.StartsWith('/')) { $SubPath = "/$SubPath" }
 if (-not $SubPath.EndsWith('/')) { $SubPath = "$SubPath/" }
+if (-not $RemoteRoot.StartsWith('/')) { $RemoteRoot = "/$RemoteRoot" }
 $RemoteDir = ($RemoteRoot.TrimEnd('/') + $SubPath)
 
 # --- artifact ---------------------------------------------------------------
@@ -70,7 +88,11 @@ Write-Host "[1/4] artifact: $Dist (sub path $SubPath)"
 $tar = Join-Path $env:TEMP 'aia-release.tar.gz'
 if (Test-Path $tar) { Remove-Item $tar -Force }
 Write-Host '[2/4] packing ...'
-& tar.exe -czf $tar -C $Dist .
+# ⚠️ use the WINDOWS bsdtar (C:\Windows\System32\tar.exe):
+#    Git's tar treats "C:\..." as a REMOTE HOST ("C:") => "Cannot connect to C:".
+$tarExe = 'C:\Windows\System32\tar.exe'
+if (-not (Test-Path $tarExe)) { $tarExe = 'tar.exe' }
+& $tarExe -czf $tar -C $Dist .
 if ($LASTEXITCODE -ne 0) {
   Write-Host '[x] tar failed (is tar.exe available?)'
   exit 1
