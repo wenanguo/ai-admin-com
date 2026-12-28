@@ -252,10 +252,10 @@ describe('四个业务弹窗的表单布局（issue #312）', () => {
   });
 
   describe('④ 长 label 已缩短', () => {
-    it('项目/里程碑：计划开始日期→开始日期、计划截止日期→截止日期', async () => {
+    it('项目：计划开始日期→开始日期、计划截止日期→截止日期', async () => {
+      // ⚠️ 里程碑的日期已经合成一个「计划起止」范围框（issue #622）⇒ 只剩项目
       for (const { render: renderModal } of [
         { key: '项目', render: renderProject },
-        { key: '里程碑', render: () => renderMilestone() },
       ]) {
         await renderModal();
         await waitForModal();
@@ -280,7 +280,8 @@ describe('四个业务弹窗的表单布局（issue #312）', () => {
      *
      * ⇒ 任务这一项**不再有**「开始日期」「截止日期」两个表单项，
      *   改成一个「计划起止」（范围选择器）。
-     * ⇒ 项目/里程碑仍是两个独立日期框（上面那条用例钉着）。
+     * ⇒ 项目仍是两个独立日期框（上面那条用例钉着）；
+     *   里程碑也合成一个「计划起止」了（issue #622，下面那条用例钉着）。
      */
     it('任务：两个日期框合成一个「计划起止」（issue #327）', async () => {
       await renderTask();
@@ -294,6 +295,22 @@ describe('四个业务弹窗的表单布局（issue #312）', () => {
         '计划开始日期',
       );
       expect(texts, '任务弹窗不许有「计划截止日期」').not.toContain(
+        '计划截止日期',
+      );
+    });
+
+    it('里程碑：两个日期框合成一个「计划起止」（issue #622）', async () => {
+      await renderMilestone();
+      await waitForModal();
+
+      const texts = formItems().map(labelText);
+      expect(texts, '里程碑弹窗要有「计划起止」').toContain('计划起止');
+      expect(texts, '里程碑弹窗不再有「开始日期」').not.toContain('开始日期');
+      expect(texts, '里程碑弹窗不再有「截止日期」').not.toContain('截止日期');
+      expect(texts, '里程碑弹窗不许有「计划开始日期」').not.toContain(
+        '计划开始日期',
+      );
+      expect(texts, '里程碑弹窗不许有「计划截止日期」').not.toContain(
         '计划截止日期',
       );
     });
