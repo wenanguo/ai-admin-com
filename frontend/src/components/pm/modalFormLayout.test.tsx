@@ -26,7 +26,8 @@
  * 4. 过长的 label **已缩短**（旧的文案不许再出现）
  *    ⚠️ **issue #327 更新**：**任务**弹窗的两个日期框合成**一个**「计划起止」
  *    （范围选择器）⇒ 任务不再有「开始日期」「截止日期」两个表单项
- *    ⇒ 项目/里程碑仍是两个独立日期框（不变）
+ *    ⚠️ **issue #622 / #626 更新**：里程碑、项目也合成一个「计划起止」范围框
+ *    ⇒ 四个弹窗里只剩风险仍是单个日期框（缓解截止）
  * 5. 数值字段**限宽**（≤ 160px），且**靠左**（不居中）
  * 6. 里程碑的两个「状态」**不再同名**（只读那个叫「规则状态」）
  *
@@ -252,26 +253,20 @@ describe('四个业务弹窗的表单布局（issue #312）', () => {
   });
 
   describe('④ 长 label 已缩短', () => {
-    it('项目：计划开始日期→开始日期、计划截止日期→截止日期', async () => {
-      // ⚠️ 里程碑的日期已经合成一个「计划起止」范围框（issue #622）⇒ 只剩项目
-      for (const { render: renderModal } of [
-        { key: '项目', render: renderProject },
-      ]) {
-        await renderModal();
-        await waitForModal();
+    it('项目：两个日期框合成一个「计划起止」（issue #626）', async () => {
+      await renderProject();
+      await waitForModal();
 
-        const texts = formItems().map(labelText);
-        expect(texts, `${renderModal.name} 要有「开始日期」`).toContain('开始日期');
-        expect(texts, `${renderModal.name} 要有「截止日期」`).toContain('截止日期');
-        expect(texts, `${renderModal.name} 不许再有「计划开始日期」`).not.toContain(
-          '计划开始日期',
-        );
-        expect(texts, `${renderModal.name} 不许再有「计划截止日期」`).not.toContain(
-          '计划截止日期',
-        );
-
-        await cleanup();
-      }
+      const texts = formItems().map(labelText);
+      expect(texts, '项目弹窗要有「计划起止」').toContain('计划起止');
+      expect(texts, '项目弹窗不再有「开始日期」').not.toContain('开始日期');
+      expect(texts, '项目弹窗不再有「截止日期」').not.toContain('截止日期');
+      expect(texts, '项目弹窗不许有「计划开始日期」').not.toContain(
+        '计划开始日期',
+      );
+      expect(texts, '项目弹窗不许有「计划截止日期」').not.toContain(
+        '计划截止日期',
+      );
     });
 
     /**
@@ -280,8 +275,8 @@ describe('四个业务弹窗的表单布局（issue #312）', () => {
      *
      * ⇒ 任务这一项**不再有**「开始日期」「截止日期」两个表单项，
      *   改成一个「计划起止」（范围选择器）。
-     * ⇒ 项目仍是两个独立日期框（上面那条用例钉着）；
-     *   里程碑也合成一个「计划起止」了（issue #622，下面那条用例钉着）。
+     * ⇒ 里程碑也合成一个「计划起止」了（issue #622，下面那条用例钉着）；
+     *   项目同款（issue #626，上面那条用例钉着）。
      */
     it('任务：两个日期框合成一个「计划起止」（issue #327）', async () => {
       await renderTask();

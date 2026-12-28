@@ -13,7 +13,7 @@
  * | - | -------- | ------------ |
  * | ① | `query-button` 能列出那十几处断言（**含文件与行号**） | 断言命中数 ≥ 12 且输出格式是「文件 + 行号 + 内容」 |
  * | ② | `ProCard` 能列出断言白底的那些文件 | 断言命中 `task-page-title.static.cjs` · `task-tab-layout.spec.ts` |
- * | ③ | `开始日期` 能列出按该 label 定位的断言 | 断言命中 `pm-project.spec.ts` · `modalFormLayout.test.tsx`；`计划起止` 命中 `pm-milestone.spec.ts`（issue #622） |
+ * | ③ | `开始日期` 能列出按该 label 定位的断言 | 断言命中 `modalFormLayout.test.tsx` · `modal-form-layout.static.cjs`；`计划起止` 命中 `pm-project.spec.ts` · `pm-milestone.spec.ts`（issue #622 #626） |
  * | ④ | **无参数**打印用法 + 常用关键词清单，**退出码 0** | 真跑一次子进程 ⇒ 断退出码与输出 |
  * | ⑤ | **只读** ⇒ 跑完 `git status` 干净 | 跑前跑后各取一次 `git status --porcelain` ⇒ 必须一致 |
  * | ⑥ | 两个 README **都**写上「改结构前先跑它」 | 断两个文件里都有那句话与命令 |
@@ -125,12 +125,13 @@ test('③ 开始日期：列出按该 label 定位的断言（历史案例 1）'
     output.includes('frontend/src/components/pm/modalFormLayout.test.tsx'),
     '漏了弹窗表单布局的组件测试（label 就在那儿改的）',
   );
+  // ⚠️ issue #622 / #626：里程碑与项目的日期都合成「计划起止」范围框
+  //    ⇒ 两个 e2e 都不再按「开始日期」label 定位（改按「计划起止」⇒ 见下一条用例）
+  //    ⇒ 「开始日期」只剩组件测试 / 守卫里的「不再有」断言
   assert.ok(
-    output.includes('frontend/e2e/pm-project.spec.ts'),
-    '漏了项目的 e2e（按 label 选日期）',
+    output.includes('scripts/e2e/modal-form-layout.static.cjs'),
+    '漏了弹窗布局的守卫（「开始日期」不许回来的断言在 ③ 里）',
   );
-  // ⚠️ issue #622：里程碑的日期合成「计划起止」范围框 ⇒ 里程碑 e2e 不再按
-  //    「开始日期」label 定位（改按「计划起止」⇒ 见下一条用例）
 });
 
 // ───────────── ③b 计划起止：里程碑的范围框（issue #622 之后的新定位） ─────────────
@@ -143,8 +144,12 @@ test('③b 计划起止：列出按该 label 定位的断言（issue #622）', (
     '漏了里程碑的 e2e（按「计划起止」label 选范围日期）',
   );
   assert.ok(
+    output.includes('frontend/e2e/pm-project.spec.ts'),
+    '漏了项目的 e2e（按「计划起止」label 选范围日期，issue #626）',
+  );
+  assert.ok(
     output.includes('scripts/e2e/modal-form-layout.static.cjs'),
-    '漏了里程碑弹窗的守卫（范围框的断言在 ⑨ 里）',
+    '漏了弹窗的守卫（范围框的断言在 ⑨ / ⑩ 里）',
   );
 });
 

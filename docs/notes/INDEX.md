@@ -1,6 +1,6 @@
 # 交接笔记总索引（`docs/notes/`）
 
-> 137 篇交接笔记按 **milestone 的「代」** 分在 6 个子目录里（`v0/` `v1/` `v2/` `v3/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
+> 150 篇交接笔记按 **milestone 的「代」** 分在 6 个子目录里（`v0/` `v1/` `v2/` `v3/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
 > ⚠️ **note 的正文一字未改**（只搬了家 + 改了链接）⇒ 摘要、决策记录、坑，都以 note 原文为准。
 
 ## 目录结构
@@ -10,7 +10,7 @@
 | [`v0/`](v0/) | 23 | v0.9 |
 | [`v1/`](v1/) | 26 | v1.0 / v1.1 / v1.2 / v1.3 / v1.4 |
 | [`v2/`](v2/) | 56 | v2.0 – v2.34（34 个） |
-| [`v3/`](v3/) | 35 | v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v3.5 |
+| [`v3/`](v3/) | 39 | v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v3.5 |
 | [`v6/`](v6/) | 3 | v6.1 |
 | [`_未归档/`](_未归档/) | 3 | 取不到 milestone 的（见下） |
 
@@ -370,6 +370,7 @@
 - **2026-12-28** · [里程碑弹窗：名称放左 / 所属项目放右同排 + 项目详情页签里隐藏所属项目下拉框（issue #618）](v3/2026-12-28-milestone-modal-optimize.md) · issue #618 · PR #624 —— 人 2026-12-24 原话：「1、新增里程碑，把里程碑名称放到第一行，所属里程碑放到里程碑名称后面。2、…项目详情标签页里面打开…新增，修改都不应该有所属项目的下拉框，因为默认就是当前项目」⇒ ⇒ ⭐ **① 字段顺序对调**：里程碑名称（`name`）在左、所属项目（`project_id`）紧跟在右（同一行 · 两列栅格先渲染的在左）⇒ ⇒ ⭐ **② 项目详情「里程碑」页签**（`MilestoneListView` 传了 `projectId`）里**新增 / 编辑都不渲染「所属项目」下拉框**（不是 disabled · 不加只读提示文字）⇒ `project_id` 自动用当前项目（新增）/ 记录自身的 `project_id`（编辑）并随提交发出 ⇒ ⛔ **菜单页 `/pm/milestone`（不传 `projectId`）照旧显示**（必填校验 · 远程搜索不变）⇒ ⇒ **判据用 `projectId != null`**（不是 `embedded` —— `embedded` 管布局不套白卡 #336，两件事分开）⇒ ⛔ 提交 payload 形状不变（`MilestoneCreateParams` / 整对象 PUT）· 其他校验文案不动 · 不改列表列 / 子表 / 筛选 / 抽屉 · 不改后端 ⇒ ⇒ 断言同步：**新单测** `MilestoneModalForm.test.tsx`（5 条：顺序 · 详情模式新增/编辑无下拉且提交带 project_id · 菜单模式仍有下拉且必填）· `MilestoneListView.test.tsx` 新增两条接线（传 projectId ⇒ 无下拉；不传 ⇒ 仍有）· `modal-form-layout.static.cjs` 新增第 ⑧ 组 8 条（71 → 79 项）⇒ 单测全绿 + `e2e:static` 41 个脚本全绿 + e2e 40 passed。
 - **2026-12-28** · [项目详情页签里的任务/风险弹窗：隐藏「所属项目」下拉框（issue #621）](v3/2026-12-28-task-risk-lock-project.md) · issue #621 · PR （本单） —— 人 2026-12-24 原话：「新增/修改任务，新增/修改风险也是一样的逻辑，在项目详情页里面，默认就是当前项目，不应该再进行选择所属项目」⇒ ⇒ ⭐ **项目详情页**的「任务」页签 / 「风险」页签里，**新增 / 修改任务与风险都不渲染「所属项目」下拉框**（不是 disabled · 不加只读提示文字）⇒ `project_id` 自动用当前项目（新增）/ 记录自身的 `project_id`（编辑）并随提交发出 ⇒ ⛔ **菜单页 `/pm/task` · `/pm/risk`（不传 `projectId`）照旧显示**（必填校验 · 远程搜索不变）⇒ ⇒ **判据用 `projectId != null`**（与 #618 里程碑同款口径；`embedded` 管布局不套白卡 #336，两件事分开）⇒ ⇒ ⭐ **依赖 `project_id` 的字段一个都没动**（任务的里程碑 / 父任务候选仍按当前项目拉）⇒ ⛔ 提交 payload 形状不变（`project_id` 必填有值）· 其他校验文案不动 · 不改列表列 / 筛选 / 抽屉 · 不改后端 ⇒ ⇒ 断言同步：**新单测** `RiskModalForm.test.tsx`（6 条）· `TaskModalForm.test.tsx` 新增 6 条（并改 #365 那条「预填」⇒ 详情模式「没有下拉框」）· **新守卫** `modal-project-lock.static.cjs`（22 项）⇒ 单测 1335 条 + `e2e:static` 42 个脚本全绿。
 - **2026-12-28** · [里程碑弹窗：开始 / 截止日期合成一个「计划起止」范围选择框（issue #622）](v3/2026-12-28-milestone-date-range.md) · issue #622 · PR #629 —— 人要求里程碑弹窗的日期像任务表单「计划起止」那样一个范围框选完 ⇒ ⇒ ⭐ **两个独立日期框 → 一个范围框**：`ProFormDatePicker` ×2 换成 `ProFormDateRangePicker name="date_range" label="计划起止"`（占位 `[开始日期, 截止日期]` · 与任务表单 #327 同款）⇒ ⇒ ⭐ **回填合并**：`toDateRange(record.start_date, record.due_date)`（两个都有 ⇒ `[开始, 截止]` · 只有一个 ⇒ 半截 `[开始]` 不补全 · 都没有 ⇒ `undefined`）⇒ ⇒ ⭐ **提交拆分**：`onFinish` 先解构掉 `date_range` 再 `...rest`，显式写 `start_date` / `due_date`（`YYYY-MM-DD` 字符串）⇒ `date_range` **不许漏给后端** ⇒ ⛔ **后端与 service 层零改动**（`services/api/pm/milestone.ts` 一个字没动）⇒ ⇒ ⭐ **必填校验保留**：原两条文案合成一句「请选择计划起止日期」⇒ ⛔ 不改其他字段 / 列表列 / 子表 / 筛选 / 抽屉 · 不改任务与风险表单 · 不与 #618 冲突（`projectId` / `lockProject` 逻辑原样保留）⇒ ⇒ 断言同步：`MilestoneModalForm.test.tsx` 新增 4 条 + 既有提交用例补字段断言（9 passed）· `modalFormLayout.test.tsx` ④ 拆出「项目」+ 新增里程碑范围用例（13 passed）· `modal-form-layout.static.cjs` ③/⑥ 改标签与文案 + **新增第 ⑨ 组 10 条**（79 → 89 项）· e2e `pm-milestone.spec.ts` 改用 `pickTodayRange(page, '计划起止')`（13 passed）⇒ 单测全绿 + `e2e:static` 41 个脚本全绿。
+- **2026-12-28** · [项目弹窗：新增默认值（规划中 / 低 / 公开）+ 开始 / 截止日期合成一个「计划起止」范围选择框（issue #626）](v3/2026-12-28-project-modal-defaults-range.md) · issue #626 · PR （本单） —— 人要求项目弹窗新增给默认值（状态 规划中 / 优先级 低 / 可见性 公开）并把开始/截止日期合成一个范围框 ⇒ ⇒ ⭐ **新增默认值**：`status_code`/`priority_code`/`visibility_code` 改成 `record?.xxx ?? (editing ? undefined : 默认码)`（planning / P3 / public）⇒ **编辑态不覆盖记录原值** · 三个下拉框仍显示可改 · 必填校验不变 ⇒ ⇒ ⭐ **两个独立日期框 → 一个范围框**：`ProFormDatePicker` ×2 换成 `ProFormDateRangePicker name="date_range" label="计划起止"`（占位 `[开始日期, 截止日期]` · 与任务 #327 / 里程碑 #622 同款）⇒ **回填合并** `toDateRange`（半截不补全）· **提交拆分** `toPayload` 先解构 `date_range` 再 `...rest` ⇒ `start_date`/`due_date` 两字段（`YYYY-MM-DD`）⇒ `date_range` **不许漏给后端** ⇒ ⛔ **后端与 service 层零改动**（`services/api/pm/project.ts` 一个字没动）⇒ ⭐ **必填校验保留**：原两条文案合成一句「请选择计划起止日期」⇒ ⛔ 不改项目列表/卡片/详情 · 不改任务/风险/里程碑表单 ⇒ ⇒ 断言同步：`ProjectModalForm.test.tsx` 新增 6 条（默认值 · 编辑不覆盖 · 单日期控件 · 回填 · 提交拆分 · 必填文案）+ 既有「状态必填」改断言必填标记 · `modalFormLayout.test.tsx` ④ 项目用例改成范围框 · `modal-form-layout.static.cjs` ③/⑥ 改标签与文案 + **新增第 ⑩ 组 13 条**（89 → 103 项）· `structure-refs.test.cjs` ③/③b 同步 · e2e `pm-project.spec.ts` 断言默认值并改用 `pickTodayRange(page, '计划起止')`（27 passed）⇒ 单测 136 条 + `e2e:static` 41 个脚本全绿。
 
 ### v2.34 · 列表批量操作与仓库清理
 

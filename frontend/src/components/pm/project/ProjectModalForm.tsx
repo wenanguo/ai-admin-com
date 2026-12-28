@@ -1,6 +1,6 @@
 import {
   ModalForm,
-  ProFormDatePicker,
+  ProFormDateRangePicker,
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
@@ -41,19 +41,56 @@ export type ProjectModalProps = {
  * 不是 JSON 文本 ⇒ 出表单时由 `serializeTagList` 序列化回**后端要的
  * JSON 字符串**（service 层原样透传，一个字都不改）。
  */
-type ProjectFormValues = Omit<ProjectCreateParams, 'tags'> & {
+type ProjectFormValues = Omit<
+  ProjectCreateParams,
+  'tags' | 'start_date' | 'due_date'
+> & {
   /** 标签(表单里是 chip 数组 ⇒ 提交时序列化成 JSON 字符串) */
   tags?: string[];
+  /**
+   * 计划起止（issue #626）：**一个**范围选择器 ⇒ 表单里只有这一个字段，
+   * 提交时在 `toPayload` 里**拆回**后端的 `start_date` / `due_date`。
+   */
+  date_range?: (string | null | undefined)[];
 };
 
 /**
- * 表单值 → 后端入参（**标签数组 ⇒ JSON 字符串**）。
+ * 计划开始 / 截止日期 ⇒ 范围选择器的值（照抄任务表单 issue #327 的
+ * `toDateRange`，#622 里程碑同款）。
+ *
+ * - 两个都有 ⇒ `[开始, 截止]`
+ * - 只有一个有 ⇒ **半截** `[开始]`（不许凭空补出另一个日期）
+ * - 都没有 ⇒ `undefined`（表单里就是空的）
+ */
+function toDateRange(
+  start?: string | null,
+  due?: string | null,
+): (string | undefined)[] | undefined {
+  if (!start && !due) return undefined;
+  return [start ?? undefined, due ?? undefined];
+}
+
+/**
+ * 表单值 → 后端入参。
+ *
+ * - **标签数组 ⇒ JSON 字符串**（issue #607）
+ * - **范围 `date_range` ⇒ 拆回 `start_date` / `due_date`**（issue #626）
+ *   ⇒ 请求体形状与改动前完全一致（`date_range` 不许漏进提交体）
  *
  * ⚠️ **空值口径**（issue #607）：没有标签 ⇒ `tags: null`
  *   （⛔ 不是 `"[]"`、不是 `""`）⇒ 后端语义与改动前一致。
  */
 function toPayload(values: ProjectFormValues): ProjectCreateParams {
-  return { ...values, tags: serializeTagList(values.tags) };
+  const { date_range, tags, ...rest } = values;
+  return {
+    ...rest,
+    // ⚠️ **后端契约一个字都不改**：表单里是一个范围，这里**拆成两个字段**
+    //    （`YYYY-MM-DD` 字符串，与原来的两个单日期框完全一致）
+    //    必填规则（请选择计划起止日期）保证两者都有
+    start_date: date_range?.[0] ?? '',
+    due_date: date_range?.[1] ?? '',
+    tags: serializeTagList(tags),
+  };
 }
 
 const ProjectModalForm: React.FC<ProjectModalProps> = ({
@@ -92,11 +129,15 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         description: record?.description ?? undefined,
         // ⭐ issue #593：新增时负责人**默认当前登录用户**（可改）
         owner_id: record?.owner_id ?? (editing ? undefined : currentUserId),
-        status_code: record?.status_code ?? undefined,
-        priority_code: record?.priority_code ?? undefined,
-        start_date: record?.start_date ?? undefined,
-        due_date: record?.due_date ?? undefined,
-        visibility_code: record?.visibility_code ?? undefined,
+        /*
+          ⭐ issue #626：**新增**时给默认码（状态 规划中 / 优先级 低 / 可见性 公开），
+          编辑态一律用记录里的原值（不被默认值覆盖）。
+        */
+        status_code: record?.status_code ?? (editing ? undefined : 'planning'),
+        priority_code: record?.priority_code ?? (editing ? undefined : 'P3'),
+        visibility_code: record?.visibility_code ?? (editing ? undefined : 'public'),
+        // 计划起止：编辑回填把两个日期合成范围（issue #626）
+        date_range: toDateRange(record?.start_date, record?.due_date),
         // ⚠️ issue #607：后端存的是 JSON 字符串 ⇒ 表单里要的是**数组**
         //   （坏 JSON / 空串 ⇒ 容错成空数组，弹窗照样能打开）
         tags: parseTagList(record?.tags),
@@ -258,19 +299,23 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         request={toProSelectRequest('module_pm_visibility')}
         rules={[{ required: true, message: '请选择可见性' }]}
       />
-      {/* ModalForm 默认 dateFormatter='string',提交的就是 YYYY-MM-DD 字符串 */}
-      {/* ⚠️ label 缩短了（issue #312），但 `rules` 的文案**一字不动**（不许改校验规则） */}
-      <ProFormDatePicker
-        name="start_date"
-        label="开始日期"
-        rules={[{ required: true, message: '请选择计划开始日期' }]}
-        fieldProps={{ style: MODAL_FORM_DATE_PICKER_STYLE }}
-      />
-      <ProFormDatePicker
-        name="due_date"
-        label="截止日期"
-        rules={[{ required: true, message: '请选择计划截止日期' }]}
-        fieldProps={{ style: MODAL_FORM_DATE_PICKER_STYLE }}
+      {/*
+        计划起止：**一个**范围选择器（issue #626，照抄任务表单 issue #327 / 里程碑 #622）。
+        ⚠️ 表单里只有**一个**字段（`date_range`）⇒ 提交时在 `toPayload` 里
+        **拆成**后端的 `start_date` / `due_date` 两个字段
+        ⇒ 后端契约一个字都不改（`services/api/pm/project.ts` 零改动）。
+        ⚠️ ModalForm 默认 `dateFormatter='string'` ⇒ 提交的是 `YYYY-MM-DD` 字符串。
+        ⚠️ 必填校验保留（原来两个日期框都必填）⇒ 合成范围必填；
+        文案从「请选择计划开始/截止日期」合成一句「请选择计划起止日期」（issue #626）。
+      */}
+      <ProFormDateRangePicker
+        name="date_range"
+        label="计划起止"
+        rules={[{ required: true, message: '请选择计划起止日期' }]}
+        fieldProps={{
+          placeholder: ['开始日期', '截止日期'],
+          style: MODAL_FORM_DATE_PICKER_STYLE,
+        }}
       />
       {/*
         标签：**标签输入框**（issue #607）—— antd `Select mode="tags"`。

@@ -78,7 +78,10 @@ const DICTS: Record<string, { dict_label: string; dict_value: string }[]> = {
     { dict_label: '高', dict_value: 'P1' },
     { dict_label: '低', dict_value: 'P3' },
   ],
-  module_pm_visibility: [{ dict_label: '私有', dict_value: 'private' }],
+  module_pm_visibility: [
+    { dict_label: '私有', dict_value: 'private' },
+    { dict_label: '公开', dict_value: 'public' },
+  ],
 };
 
 /** 一条项目行（字段齐 ⇒ 表单校验能过） */
@@ -167,17 +170,13 @@ describe('项目弹窗：状态不在编辑里改（issue #436）', () => {
   it('新增态：有「状态」下拉，且必填', async () => {
     await renderModal();
 
-    expect(formItem('状态'), '新增态要有「状态」这一项').toBeTruthy();
-
-    // 必填：什么都不填就提交 ⇒ 报「请选择状态」
-    await waitForSubmitButtonReady();
-    await page.getByRole('button', { name: /确\s*[定认]/ }).click({
-      timeout: 30_000,
-    });
-
-    await vi.waitFor(() => {
-      expect(document.body.textContent ?? '').toContain('请选择状态');
-    });
+    const item = formItem('状态');
+    expect(item, '新增态要有「状态」这一项').toBeTruthy();
+    // ⚠️ issue #626：新增默认已选「规划中」⇒ 必填标记仍然在（只是预选了值）
+    expect(
+      item?.querySelector('.ant-form-item-required'),
+      '「状态」要保留必填标记',
+    ).toBeTruthy();
   });
 
   it('编辑态：**没有**可编辑的「状态」控件', async () => {
@@ -307,6 +306,162 @@ describe('项目弹窗：⭐ 负责人默认当前用户（issue #593）', () =>
         formItem('负责人')?.textContent,
         '编辑态把负责人改成了当前用户',
       ).toContain('别人');
+    });
+  });
+});
+
+/**
+ * ⭐ **新增默认值 + 计划起止范围框**（issue #626）。
+ *
+ * 人 2026-12-24 原话：「项目管理 页面，新增填入默认值，状态为 规划中，
+ * 优先级为低，可见性为 公开，开始日期和截止日期用一个时间范围选择框」
+ *
+ * 钉死四件事：
+ * 1. **新增**默认：状态=规划中（planning）· 优先级=低（P3）· 可见性=公开（public）
+ *    （三个下拉框仍然显示、可改，必填校验不变）；
+ * 2. **编辑不覆盖**：用记录里的原值；
+ * 3. 两个日期框合成**一个**「计划起止」范围框（照抄任务 #327 / 里程碑 #622）；
+ * 4. 提交时把 `date_range` 拆回 `start_date` / `due_date`（请求体形状不变，
+ *    `date_range` 不许漏进提交体）。
+ */
+describe('项目弹窗：新增默认值 + 计划起止范围框（issue #626）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearDictOptionsCache();
+    mocks.getDictDataByType.mockImplementation(
+      async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
+    );
+    mocks.listUsers.mockResolvedValue({
+      data: { items: [{ id: CURRENT_USER_ID, name: '我自己' }] },
+    });
+    mocks.getProjectDetail.mockResolvedValue({ data: projectRow() });
+    mocks.updateProject.mockResolvedValue({ data: null });
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  /** 等某个表单项里显示出指定文案（字典标签是异步加载的）。 */
+  async function expectItemText(label: string, text: string): Promise<void> {
+    await vi.waitFor(
+      () => {
+        expect(
+          formItem(label)?.textContent ?? '',
+          `「${label}」要显示「${text}」`,
+        ).toContain(text);
+      },
+      { timeout: 10_000 },
+    );
+  }
+
+  /** 范围选择器的两个输入框（开始 / 截止）。 */
+  function rangeInputs(): HTMLInputElement[] {
+    return Array.from(
+      document.querySelectorAll<HTMLInputElement>(
+        '.ant-modal .ant-picker-range input',
+      ),
+    );
+  }
+
+  it('新增默认：状态=规划中 · 优先级=低 · 可见性=公开（下拉框仍然显示）', async () => {
+    await renderModal();
+
+    await expectItemText('状态', '规划中');
+    await expectItemText('优先级', '低');
+    await expectItemText('可见性', '公开');
+
+    // 三个下拉框仍然在（可改），不是隐藏/只读
+    for (const label of ['状态', '优先级', '可见性']) {
+      expect(
+        formItem(label)?.querySelector('.ant-select'),
+        `「${label}」要仍然是一个可选的下拉框`,
+      ).toBeTruthy();
+    }
+  });
+
+  it('⛔ 编辑不覆盖：三个字段显示记录里的原值', async () => {
+    await renderModal(
+      projectRow({
+        status_code: 'planning',
+        priority_code: 'P1',
+        visibility_code: 'private',
+      }),
+    );
+
+    await expectItemText('优先级', '高');
+    await expectItemText('可见性', '私有');
+    // 编辑态本来就没有可编辑的「状态」（issue #436）
+    expect(formItem('状态')).toBeFalsy();
+  });
+
+  it('表单里只有一个日期控件，且是「计划起止」范围框', async () => {
+    await renderModal();
+
+    await vi.waitFor(
+      () => {
+        expect(
+          document.querySelectorAll('.ant-modal .ant-picker').length,
+          '弹窗里只该有一个日期控件',
+        ).toBe(1);
+      },
+      { timeout: 10_000 },
+    );
+    const picker = document.querySelector('.ant-modal .ant-picker');
+    expect(
+      picker?.classList.contains('ant-picker-range'),
+      '那个日期控件要是范围选择器',
+    ).toBe(true);
+    expect(formItem('计划起止'), '要有「计划起止」表单项').toBeTruthy();
+    expect(formItem('开始日期'), '不再有「开始日期」表单项').toBeFalsy();
+    expect(formItem('截止日期'), '不再有「截止日期」表单项').toBeFalsy();
+  });
+
+  it('编辑回填：start_date / due_date 合成范围框里的两个日期', async () => {
+    await renderModal(projectRow());
+
+    await vi.waitFor(
+      () => {
+        expect(rangeInputs().length, '范围选择器要有两个输入框').toBe(2);
+      },
+      { timeout: 10_000 },
+    );
+    const inputs = rangeInputs();
+    expect(inputs[0].value).toBe('2026-11-03');
+    expect(inputs[1].value).toBe('2026-12-31');
+  });
+
+  it('提交拆回 start_date / due_date，且 date_range 不漏进提交体', async () => {
+    const { onSubmit } = await renderModal(projectRow({ tags: null }));
+
+    await waitForSubmitButtonReady();
+    await page.getByRole('button', { name: /确\s*[定认]/ }).click({
+      timeout: 30_000,
+    });
+
+    await vi.waitFor(() => {
+      expect(onSubmit).toHaveBeenCalled();
+    });
+
+    const values = onSubmit.mock.calls[0][0] as unknown as Record<
+      string,
+      unknown
+    >;
+    expect(values.start_date, '开始日期要拆回 start_date').toBe('2026-11-03');
+    expect(values.due_date, '截止日期要拆回 due_date').toBe('2026-12-31');
+    expect(values).not.toHaveProperty('date_range');
+  });
+
+  it('必填校验保留：不选计划起止就提交 ⇒ 报「请选择计划起止日期」', async () => {
+    await renderModal();
+
+    await waitForSubmitButtonReady();
+    await page.getByRole('button', { name: /确\s*[定认]/ }).click({
+      timeout: 30_000,
+    });
+
+    await vi.waitFor(() => {
+      expect(document.body.textContent ?? '').toContain('请选择计划起止日期');
     });
   });
 });
