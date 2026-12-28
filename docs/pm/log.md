@@ -4816,3 +4816,14 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⭐ 人 2026-12-24 原话**：「现在项目管理和任务管理都有标签字段，但是现在是输入框输入要求json格式，对用户不友好，这个地方优化成标签输入框，可以参考antd 的 tag 组建」⇒ 确认：自由输入 + 回车创建 + 点 x 删除；不做已有标签候选聚合。
 
 **📌 PM 查到**：项目 `ProjectModalForm.tsx` 的 `tags`（含 `validateTags`）· 任务 `TaskModalForm.tsx` 的 `labels`（含 `validateLabels`）现在都是 TextArea + JSON 数组占位符；后端要求 JSON 字符串 ⇒ 表单层解析/序列化，**service 层与后端都不动**。
+
+
+### 2026-12-24 · **v3.5 追加 #609**（任务树视图展开/收起图标改成里程碑同款 + / - 方框）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #609 | 任务树视图展开/收起图标改成里程碑同款 `+`/`-` 方框（只换样式） | 🟢 ready |
+
+**⭐ 人 2026-12-24 原话**：「任务列表的树结构，样式参考里程碑里面的 + 号展开 进行优化」⇒ 确认选 A：只换图标样式（`RightOutlined`/`DownOutlined` ⇒ `+`/`-` 方框），位置/缩进/树形结构都不变。
