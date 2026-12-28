@@ -88,13 +88,28 @@ export function taskColumns(
   } = options;
 
   const columns: ProColumns<TaskOut>[] = [
-    { title: 'ID', dataIndex: 'id', width: 80, search: false },
+    /*
+      ⭐ **「ID」与「任务标题」两列固定在左侧**（issue #628）：
+      任务列表横向滚动时这两列不动，其余列跟着滑。
+
+      ⚠️ antd 的固定列**必须有 `width`** ⇒ 两列都已有宽度（80 / 220）。
+      ⚠️ 固定列只在**横向滚动**时才有意义 ⇒ 表格的 `scroll.x` 得是横向滚动模式
+      （见 `TaskListView` 的 `scroll={{ x: 'max-content' }}`）。
+    */
+    {
+      title: 'ID',
+      dataIndex: 'id',
+      width: 80,
+      fixed: 'left',
+      search: false,
+    },
   ];
 
   columns.push({
     title: '任务标题',
     dataIndex: 'title',
     width: 220,
+    fixed: 'left',
     fieldProps: { placeholder: '支持模糊查询' },
   });
 
