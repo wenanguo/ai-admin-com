@@ -634,12 +634,15 @@ describe('任务弹窗：默认值 + 预估工时自动算 + 评审人移除（i
     expect(selectText('负责人'), '负责人默认是当前登录用户').toBe('当前用户');
   });
 
-  it('新增时：所属项目默认是「当前项目」', async () => {
+  it('新增时（项目详情页签模式 · issue #621）：**没有**「所属项目」下拉框', async () => {
+    // ⚠️ **issue #621**：传了 projectId = 项目详情页的页签视角
+    //    ⇒ 弹窗**不渲染**「所属项目」下拉框（默认就是当前项目）
     await renderTask(undefined, 1);
 
-    await vi.waitFor(() => {
-      expect(selectText('所属项目')).toBe('AIPM 核心项目');
-    });
+    expect(
+      formItem('所属项目'),
+      '项目详情页签里不该出现「所属项目」下拉框',
+    ).toBeFalsy();
   });
 
   it('独立任务页（没有当前项目）：所属项目不预填，其余默认值照样有', async () => {
@@ -794,8 +797,134 @@ describe('任务弹窗：默认值 + 预估工时自动算 + 评审人移除（i
 });
 
 /* -------------------------------------------------------------------------- */
-/* issue #376：编辑时保留历史预估工时（不自动覆盖 + 可手改）                      */
+/* issue #621：项目详情页签里隐藏「所属项目」下拉框                              */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * **项目详情页签模式**（传了 `projectId`）⇒ 弹窗**不渲染**「所属项目」下拉框。
+ *
+ * - 新增 ⇒ `project_id` = 当前项目；
+ * - 编辑 ⇒ `project_id` = 记录自身的项目；
+ * - 菜单页（不传 `projectId`）⇒ 下拉框照旧显示。
+ */
+describe('任务弹窗：项目详情页签隐藏「所属项目」（issue #621）', () => {
+  beforeAll(async () => {
+    await page.viewport(1440, 900);
+  });
+
+  afterAll(async () => {
+    await page.viewport(414, 896);
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearDictOptionsCache();
+    mocks.getDictDataByType.mockImplementation(
+      async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
+    );
+    mocks.listUsers.mockResolvedValue({ data: { items: [] } });
+    mocks.listMilestones.mockResolvedValue({ data: { items: [] } });
+    mocks.listTasks.mockResolvedValue({ data: { items: [] } });
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  it('项目详情模式 · 新增：没有「所属项目」下拉框', async () => {
+    await renderTask(undefined, 1);
+
+    expect(
+      formItem('所属项目'),
+      '项目详情页签里新增任务不该出现「所属项目」下拉框',
+    ).toBeFalsy();
+    // ⛔ 不加只读提示文字
+    expect(document.querySelector('.ant-modal')?.textContent ?? '').not.toContain(
+      '当前项目',
+    );
+  });
+
+  it('项目详情模式 · 编辑：没有「所属项目」下拉框', async () => {
+    await renderTask(taskRow({ project_id: 1 }), 1);
+
+    expect(
+      formItem('所属项目'),
+      '项目详情页签里编辑任务不该出现「所属项目」下拉框',
+    ).toBeFalsy();
+  });
+
+  it('菜单页模式（不传 projectId）：所属项目下拉框照旧显示', async () => {
+    await renderTask();
+
+    expect(
+      formItem('所属项目'),
+      '菜单页模式要照旧显示「所属项目」下拉框',
+    ).toBeTruthy();
+  });
+
+  it(
+    '项目详情模式 · 新增：提交带当前项目的 project_id',
+    async () => {
+      const { onSubmit, getByLabelText, getByRole } = await renderTask(
+        undefined,
+        1,
+      );
+
+      await getByLabelText('任务标题').fill('E2E 详情任务', { timeout: 20_000 });
+      await pickOption('类型', '功能');
+      await pickOption('状态', '进行中');
+      await pickOption('优先级', '高');
+
+      await waitForSubmitButtonReady();
+      await getByRole('button', { name: /确\s*认/ }).click({ timeout: 30_000 });
+
+      await vi.waitFor(() => {
+        expect(onSubmit).toHaveBeenCalled();
+      });
+
+      const values = onSubmit.mock.calls[0][0] as Record<string, unknown>;
+      expect(values.project_id, 'project_id 自动用当前项目').toBe(1);
+    },
+    60_000,
+  );
+
+  it(
+    '项目详情模式 · 编辑：提交带记录自身的 project_id',
+    async () => {
+      const { onSubmit, getByRole } = await renderTask(
+        taskRow({ project_id: 1 }),
+        1,
+      );
+
+      await waitForSubmitButtonReady();
+      await getByRole('button', { name: /确\s*认/ }).click({ timeout: 30_000 });
+
+      await vi.waitFor(() => {
+        expect(onSubmit).toHaveBeenCalled();
+      });
+
+      const values = onSubmit.mock.calls[0][0] as Record<string, unknown>;
+      expect(values.project_id, 'project_id 用记录自身的').toBe(1);
+    },
+    60_000,
+  );
+
+  it('项目详情模式：里程碑候选仍按当前项目请求（不因隐藏下拉框而失效）', async () => {
+    await renderTask(undefined, 1);
+
+    await vi.waitFor(() => {
+      expect(
+        mocks.listMilestones.mock.calls.length,
+        '里程碑候选要照旧按项目去请求',
+      ).toBeGreaterThan(0);
+    });
+    const call = mocks.listMilestones.mock.calls[0][0] as {
+      project_id?: number;
+    };
+    expect(call.project_id, '里程碑候选要按当前项目拉').toBe(1);
+  });
+});
+
 
 /**
  * 人 2026-12-16 拍板的三件事（issue #376）：

@@ -526,6 +526,12 @@ export function RiskListView({
         open={crud.modalOpen}
         record={crud.editing}
         onOpenChange={crud.closeModal}
+        /*
+          ⚠️ **当前项目**（issue #621）：项目详情页的「风险」页签传了 projectId
+          ⇒ 弹窗隐藏「所属项目」下拉框（自动用当前项目）；
+          菜单页 `/pm/risk` 不传 ⇒ 下拉框照旧显示。
+        */
+        projectId={projectId}
         onSubmit={async (values) => {
           const ok = await crud.handleSubmit(values);
           // 热力图统计的是全量风险,写操作之后要重新拉一次

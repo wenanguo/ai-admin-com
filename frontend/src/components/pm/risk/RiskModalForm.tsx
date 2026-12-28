@@ -32,6 +32,16 @@ export type RiskModalProps = {
    * 必填集一模一样),只是创建方式的值不同 —— 见 toPayload。
    */
   onSubmit: (values: RiskCreateParams) => Promise<boolean>;
+  /**
+   * **当前项目**（项目详情页的「风险」页签传 —— issue #621）。
+   *
+   * ⚠️ **判据是「传没传 projectId」，不是 `embedded`**：
+   *    `embedded` 管的是布局（不套白卡），`projectId` 管的是「当前是哪个项目」。
+   *
+   * 传了 ⇒ **新增 / 修改都不渲染「所属项目」下拉框**（默认就是当前项目）；
+   * 不传（菜单页 `/pm/risk`）⇒ 照旧显示。
+   */
+  projectId?: number;
 };
 
 /**
@@ -233,9 +243,18 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
   record,
   onOpenChange,
   onSubmit,
+  projectId,
 }) => {
   // 编辑对象的 id(新增时是 null)
   const editing = record?.id != null;
+
+  /*
+    **项目详情页签模式**（issue #621）：传了 projectId ⇒ 不渲染「所属项目」下拉框
+    ⇒ `project_id` 自动用**记录自身的**（编辑）/ 传进来的 projectId（新增）。
+    菜单页（不传 projectId）⇒ 下拉框照旧显示、必填校验照旧。
+  */
+  const lockProject = projectId != null;
+  const fixedProjectId = record?.project_id ?? projectId;
 
   return (
     <ModalForm<RiskFormValues>
@@ -256,31 +275,53 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
       labelCol={MODAL_FORM_LABEL_COL}
       wrapperCol={MODAL_FORM_WRAPPER_COL}
       // 表单值直接来自列表行(编辑)或空(新增)—— 同步就有,不用等详情
-      initialValues={toFormValues(record)}
+      // ⚠️ **项目详情页签模式**（issue #621）：`project_id` 用当前项目（新增）
+      //    / 记录自身的 project_id（编辑）—— 下拉框不渲染 ⇒ 它不在表单值里
+      //    ⇒ 提交时另外补上（见 onFinish）
+      initialValues={{
+        ...toFormValues(record),
+        project_id: fixedProjectId ?? undefined,
+      }}
       onOpenChange={onOpenChange}
       onFinish={async (values) => {
         // 创建方式不是用户可编辑的:新增固定「手动」,编辑原样回传行里的值
         const createdViaCode = editing
           ? (record?.created_via_code ?? 'manual')
           : 'manual';
-        // 成功提示由请求层统一弹(后端信封里的 msg),这里返回 true/false 决定是否关闭弹窗
-        return onSubmit(toPayload(values, createdViaCode));
+        /*
+          **项目详情页签模式补回 `project_id`**（issue #621）：
+          下拉框不渲染 ⇒ 表单里没有这一项 ⇒ 提交时必须补上
+          （后端 Create / 整对象 PUT 都必填 `project_id`）。
+          菜单页不补 —— 用户在下拉里选的 `project_id` 原样提交。
+        */
+        const payload = toPayload(values, createdViaCode);
+        return onSubmit(
+          lockProject && fixedProjectId != null
+            ? { ...payload, project_id: fixedProjectId }
+            : payload,
+        );
       }}
     >
-      <ProFormSelect
-        name="project_id"
-        label="所属项目"
-        showSearch
-        debounceTime={300}
-        fieldProps={{ placeholder: '输入项目名搜索' }}
-        rules={[{ required: true, message: '请选择所属项目' }]}
-        /*
-          远程搜索:候选来自 listProjects(候选可能很多,不做侧载)。
-          ProFormSelect 默认 showSearch: true,与列级 select 不同
-          (列级必须显式开,见工单页处理人列的注释)。
-        */
-        request={fetchProjectOptions}
-      />
+      {/*
+        **项目详情页签模式不渲染「所属项目」下拉框**（issue #621）：
+        默认就是当前项目 ⇒ 不渲染（不是 disabled）· 也不加只读提示文字。
+      */}
+      {lockProject ? null : (
+        <ProFormSelect
+          name="project_id"
+          label="所属项目"
+          showSearch
+          debounceTime={300}
+          fieldProps={{ placeholder: '输入项目名搜索' }}
+          rules={[{ required: true, message: '请选择所属项目' }]}
+          /*
+            远程搜索:候选来自 listProjects(候选可能很多,不做侧载)。
+            ProFormSelect 默认 showSearch: true,与列级 select 不同
+            (列级必须显式开,见工单页处理人列的注释)。
+          */
+          request={fetchProjectOptions}
+        />
+      )}
       <ProFormText
         name="title"
         label="风险标题"
