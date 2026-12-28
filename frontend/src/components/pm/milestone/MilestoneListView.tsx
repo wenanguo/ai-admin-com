@@ -364,6 +364,12 @@ export function MilestoneListView({
       <MilestoneModalForm
         open={crud.modalOpen}
         record={crud.editing}
+        /*
+          ⚠️ **projectId 传下去**（issue #618）：项目详情页的「里程碑」页签传了
+          projectId ⇒ 弹窗隐藏「所属项目」下拉框（自动用当前项目）；
+          菜单页 `/pm/milestone` 不传 ⇒ 下拉框照旧显示。
+        */
+        projectId={projectId}
         onOpenChange={crud.closeModal}
         onSubmit={crud.handleSubmit}
       />

@@ -30,6 +30,17 @@ import { listProjects } from '@/services/api/pm/project';
 export type MilestoneModalProps = {
   open: boolean;
   record?: MilestoneOut;
+  /**
+   * 当前项目（**项目详情页的「里程碑」页签**传 —— issue #618）。
+   *
+   * ⚠️ **判据是「传没传 projectId」，不是 `embedded`**：
+   *    `embedded` 管的是布局（不套白卡 · issue #336），
+   *    `projectId` 管的是「哪个项目的里程碑」⇒ 两件事分开。
+   *
+   * 传了 ⇒ 隐藏「所属项目」下拉框（默认就是当前项目）⇒ `project_id` 自动用
+   * 记录自身的 / 传进来的 projectId；不传（菜单页 `/pm/milestone`）⇒ 照旧显示。
+   */
+  projectId?: number;
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: MilestoneCreateParams) => Promise<boolean>;
 };
@@ -113,11 +124,20 @@ function rejectRuleEngineStatus(_: unknown, value?: string): Promise<void> {
 const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
   open,
   record,
+  projectId,
   onOpenChange,
   onSubmit,
 }) => {
   // 记录当前的状态(线上码)
   const currentStatus = record?.status_code ?? undefined;
+
+  /*
+    **项目详情页签模式**（issue #618）：传了 projectId ⇒ 不渲染「所属项目」下拉框
+    ⇒ project_id 自动用**记录自身的**（编辑）/ 传进来的 projectId（新增）。
+    菜单页（不传 projectId）⇒ 下拉框照旧显示、必填校验照旧。
+  */
+  const lockProject = projectId != null;
+  const fixedProjectId = record?.project_id ?? projectId;
 
   /*
     规则引擎独占的状态(at_risk/missed,INV-13):编辑这样的里程碑时状态**只读**。
@@ -135,7 +155,8 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
       title={record?.id ? '编辑里程碑' : '新增里程碑'}
       open={open}
       initialValues={{
-        project_id: record?.project_id ?? undefined,
+        // 项目详情页签模式：自动填当前项目（新增）/ 记录自身的 project_id（编辑）
+        project_id: fixedProjectId ?? undefined,
         name: record?.name ?? undefined,
         description: record?.description ?? undefined,
         start_date: record?.start_date ?? undefined,
@@ -167,6 +188,14 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         const payload: MilestoneCreateParams = {
           ...values,
           /*
+            **项目详情页签模式**（issue #618）：没有「所属项目」下拉框 ⇒ 表单里
+            没有这一项 ⇒ 提交时补上（整对象 PUT / Create 都必填 project_id）。
+            菜单页不覆盖 —— 用户在下拉里选的 project_id 原样提交。
+          */
+          ...(lockProject && fixedProjectId != null
+            ? { project_id: fixedProjectId }
+            : {}),
+          /*
             规则独占的状态:原样回传,人改不了它(字段是只读的)。
             少传是不行的 —— 后端是**整对象 PUT**,
             ModulePmMilestoneUpdateSchema 继承 CreateSchema,
@@ -180,42 +209,52 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         return onSubmit(payload);
       }}
     >
-      <ProFormSelect
-        name="project_id"
-        label="所属项目"
-        showSearch
-        debounceTime={300}
-        fieldProps={{ placeholder: '输入项目名搜索' }}
-        rules={[{ required: true, message: '请选择所属项目' }]}
-        /*
-          远程搜索:候选来自 listProjects(与列表页的负责人下拉同款做法)。
-          ProFormSelect 默认 showSearch: true,与列级 select 不同
-          (列级必须显式开,见工单页处理人列的注释)。
-        */
-        request={async ({ keyWords }: { keyWords?: string }) => {
-          const keyword = keyWords?.trim();
-          const res = await listProjects({
-            page_no: 1,
-            page_size: 100,
-            ...(keyword ? { name: keyword } : {}),
-          });
-          return (res?.data?.items ?? []).flatMap((project) =>
-            project.id == null
-              ? []
-              : [
-                  {
-                    label: project.name ?? String(project.id),
-                    value: project.id,
-                  },
-                ],
-          );
-        }}
-      />
+      {/*
+        **字段顺序**（issue #618）：里程碑名称在左、所属项目紧跟在右边（同一行）。
+        两列栅格（`colProps={{ span: 12 }}`）⇒ 先渲染的在左。
+      */}
       <ProFormText
         name="name"
         label="里程碑名称"
         rules={[{ required: true, message: '请输入里程碑名称' }]}
       />
+      {/*
+        **项目详情页签模式不渲染「所属项目」下拉框**（issue #618）：默认就是当前项目
+        ⇒ 不渲染（不是 disabled）· 也不加只读提示文字（人明确不要）。
+      */}
+      {lockProject ? null : (
+        <ProFormSelect
+          name="project_id"
+          label="所属项目"
+          showSearch
+          debounceTime={300}
+          fieldProps={{ placeholder: '输入项目名搜索' }}
+          rules={[{ required: true, message: '请选择所属项目' }]}
+          /*
+            远程搜索:候选来自 listProjects(与列表页的负责人下拉同款做法)。
+            ProFormSelect 默认 showSearch: true,与列级 select 不同
+            (列级必须显式开,见工单页处理人列的注释)。
+          */
+          request={async ({ keyWords }: { keyWords?: string }) => {
+            const keyword = keyWords?.trim();
+            const res = await listProjects({
+              page_no: 1,
+              page_size: 100,
+              ...(keyword ? { name: keyword } : {}),
+            });
+            return (res?.data?.items ?? []).flatMap((project) =>
+              project.id == null
+                ? []
+                : [
+                    {
+                      label: project.name ?? String(project.id),
+                      value: project.id,
+                    },
+                  ],
+            );
+          }}
+        />
+      )}
       <ProFormTextArea
         name="description"
         label="里程碑描述"

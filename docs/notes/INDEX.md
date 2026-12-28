@@ -1,6 +1,6 @@
 # 交接笔记总索引（`docs/notes/`）
 
-> 135 篇交接笔记按 **milestone 的「代」** 分在 6 个子目录里（`v0/` `v1/` `v2/` `v3/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
+> 136 篇交接笔记按 **milestone 的「代」** 分在 6 个子目录里（`v0/` `v1/` `v2/` `v3/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
 > ⚠️ **note 的正文一字未改**（只搬了家 + 改了链接）⇒ 摘要、决策记录、坑，都以 note 原文为准。
 
 ## 目录结构
@@ -10,7 +10,7 @@
 | [`v0/`](v0/) | 23 | v0.9 |
 | [`v1/`](v1/) | 26 | v1.0 / v1.1 / v1.2 / v1.3 / v1.4 |
 | [`v2/`](v2/) | 56 | v2.0 – v2.34（34 个） |
-| [`v3/`](v3/) | 33 | v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v3.5 |
+| [`v3/`](v3/) | 34 | v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v3.5 |
 | [`v6/`](v6/) | 3 | v6.1 |
 | [`_未归档/`](_未归档/) | 3 | 取不到 milestone 的（见下） |
 
@@ -367,6 +367,7 @@
 - **2026-12-24** · [里程碑列表：行展开看任务子表（只读）（issue #602）](v3/2026-12-24-milestone-task-subtable.md) · issue #602 · PR （本单） —— 人 2026-12-24 原话：「我想优化里程碑这个界面，在现在的里程碑里面放入当前里程碑相关的任务（里程碑界面不支持任务的新增和修改，只能查看详情）」⇒ ⇒ ⭐ **① 里程碑行可展开**（ProTable `expandable` · **默认收起**）⇒ 展开后显示**该里程碑的任务子表** ⇒ ⇒ ⭐ **② 子表只读**（列 = 任务 `#id`+标题 · 状态 · 负责人 · 估时/实际 · 截止 · 标签 · 操作**只有「详情」**）⇒ 点「详情」打开**现有的** `TaskDetailDrawer`（只读查看 · #584 含评论）⇒ ⇒ ⭐ **③ 各自取数**（按 `milestone_id` 走 `listTasks` · 展开谁取谁 ⇒ **互不干扰**）⇒ 取数中 / 空（「暂无任务」）/ 失败**三态都有** ⇒ ⇒ ⛔ **子表里没有任何任务的新增 / 编辑 / 删除入口** · ⛔ **不做「依赖」列**（后端没有接口 · #499）· ⛔ **里程碑本身的列 / 筛选 / CRUD 一个字没动** ⇒ ⇒ 菜单页 `/pm/milestone` 与项目详情「里程碑」页签**两处都生效**（共用 `MilestoneListView`）⇒ ⇒ 实现：**子表是独立组件**（`MilestoneTaskTable.tsx` · 自己的取数状态）⇒ 断言同步：`MilestoneListView.test.tsx` **新增**三条（按 milestone_id 取数 / 子表只读 / 详情打开抽屉）· **新增** e2e `pm-milestone-task-subtable.spec.ts`（两条）⇒ 单测 55 条（里程碑域）+ `e2e:static` 40 条 + e2e 42 条全绿。
 
 - **2026-12-28** · [任务树形列表：展开 / 收起图标换成里程碑同款 `+` / `-` 方框（issue #609）](v3/2026-12-28-task-tree-toggle-icon.md) · issue #609 · PR #616 —— 人 2026-12-24 原话：「任务列表的树结构，样式参考里程碑里面的 + 号展开 进行优化」⇒ ⇒ ⭐ **只换图标样式**：`TaskTreeTitleCell` 的展开 / 收起按钮从 `RightOutlined` / `DownOutlined` 换成 **`PlusSquareOutlined`（折叠 = `+` 方框）/ `MinusSquareOutlined`（展开 = `-` 方框）**（里程碑列表用的 antd Table 展开图标同款观感）⇒ ⇒ ⛔ **位置 / 缩进（`INDENT_PX=24`）/ 树结构 / `task-tree-toggle` testid / `aria-label` / 点击行为 / 叶子行占位一个字没动** ⇒ ⇒ ⛔ **不改里程碑列表**（它是参照物）· 不改其他三视图 · 不改后端 ⇒ ⇒ 断言同步：`TaskListView.test.tsx` 新增 `toggleIconName()` + 钉住图标切换（`minus-square` ↔ `plus-square`）· `task-view-switcher.static.cjs` 新增两条（用方框图标 · 旧箭头图标不许回退 · 44 项）· e2e `pm-task-tree.spec.ts` 补图标断言（6 passed）⇒ 单测 1316 条 + `e2e:static` 41 个脚本全绿。
+- **2026-12-28** · [里程碑弹窗：名称放左 / 所属项目放右同排 + 项目详情页签里隐藏所属项目下拉框（issue #618）](v3/2026-12-28-milestone-modal-optimize.md) · issue #618 · PR #624 —— 人 2026-12-24 原话：「1、新增里程碑，把里程碑名称放到第一行，所属里程碑放到里程碑名称后面。2、…项目详情标签页里面打开…新增，修改都不应该有所属项目的下拉框，因为默认就是当前项目」⇒ ⇒ ⭐ **① 字段顺序对调**：里程碑名称（`name`）在左、所属项目（`project_id`）紧跟在右（同一行 · 两列栅格先渲染的在左）⇒ ⇒ ⭐ **② 项目详情「里程碑」页签**（`MilestoneListView` 传了 `projectId`）里**新增 / 编辑都不渲染「所属项目」下拉框**（不是 disabled · 不加只读提示文字）⇒ `project_id` 自动用当前项目（新增）/ 记录自身的 `project_id`（编辑）并随提交发出 ⇒ ⛔ **菜单页 `/pm/milestone`（不传 `projectId`）照旧显示**（必填校验 · 远程搜索不变）⇒ ⇒ **判据用 `projectId != null`**（不是 `embedded` —— `embedded` 管布局不套白卡 #336，两件事分开）⇒ ⛔ 提交 payload 形状不变（`MilestoneCreateParams` / 整对象 PUT）· 其他校验文案不动 · 不改列表列 / 子表 / 筛选 / 抽屉 · 不改后端 ⇒ ⇒ 断言同步：**新单测** `MilestoneModalForm.test.tsx`（5 条：顺序 · 详情模式新增/编辑无下拉且提交带 project_id · 菜单模式仍有下拉且必填）· `MilestoneListView.test.tsx` 新增两条接线（传 projectId ⇒ 无下拉；不传 ⇒ 仍有）· `modal-form-layout.static.cjs` 新增第 ⑧ 组 8 条（71 → 79 项）⇒ 单测全绿 + `e2e:static` 41 个脚本全绿 + e2e 40 passed。
 
 ### v2.34 · 列表批量操作与仓库清理
 
