@@ -78,6 +78,8 @@ cd frontend && npm run build && npx playwright test e2e/pm-milestone.spec.ts e2e
 3. ⚠️ **antd v6 的下拉 / 日期面板要用 pointer 事件打开**：DOM 层的 `.click()` 打不开下拉 ⇒ 单测里派发 `pointerdown` + `mousedown` + `click`；日期面板有多个时取**最后一个可见的**（`visiblePickerToday()`）。
 4. ⚠️ **`ProFormSelect` 是字典 / 远程候选回来才渲染 `.ant-select`** ⇒ 断言前先 `vi.waitFor` 等 `.ant-select` 出现（`formItem('状态')?.querySelector('.ant-select')`）。
 5. ⛔ 不要动里程碑列表的列 / 展开子表 / 筛选 / 详情抽屉（issue #618 的「不做」栏）。
+6. ⚠️ **本 PR 的 CI e2e 曾红一次**（`user-management.spec.ts` 的 `page.waitForLoadState('networkidle')` 30s 超时）—— 与本单**无关**（里程碑弹窗没碰那个页面），同一 PR 的另一条 e2e run 是绿的 ⇒ 重跑即绿（`gh run rerun <runId> --failed`）。**下次看到 e2e 红先看是哪条用例**，别直接当自己的锅。
+7. ⚠️ **别并行跑两个 vitest 实例**（比如一边在主 checkout 跑全量、一边在工作区跑单文件）⇒ 抢 CPU ⇒ 既有 flaky（`PermissionModal`）随机红。工作区跑完再跑主 checkout 的基线。
 
 ## 关联
 
