@@ -671,3 +671,63 @@ describe('里程碑列表 · ⭐ 行展开看任务子表（issue #602）', () =
     });
   });
 });
+
+/**
+ * **弹窗里的「所属项目」在项目详情页签里隐藏**（issue #618）。
+ *
+ * 判据是**有没有传 `projectId`**：
+ * - 详情页的「里程碑」页签传了 `projectId` ⇒ 弹窗不渲染「所属项目」下拉框
+ *   （`project_id` 自动用当前项目）；
+ * - 菜单页 `/pm/milestone`（不传 `projectId`）⇒ 下拉框照旧显示。
+ *
+ * 这里钉的是**接线**：`MilestoneListView` 必须把 `projectId` 真的传给弹窗
+ * （弹窗自己的行为在 `MilestoneModalForm.test.tsx` 里钉）。
+ */
+describe('MilestoneListView · 弹窗的所属项目（issue #618）', () => {
+  /** 弹窗里有没有「所属项目」表单项（按 label 精确匹配） */
+  function hasProjectFormItem(): boolean {
+    return Array.from(
+      document.querySelectorAll<HTMLElement>('.ant-modal .ant-form-item'),
+    ).some(
+      (item) => item.querySelector('label')?.textContent?.trim() === '所属项目',
+    );
+  }
+
+  /** 等弹窗挂上 */
+  async function waitForModal(): Promise<void> {
+    await vi.waitFor(
+      () => {
+        expect(
+          document.querySelectorAll('.ant-modal .ant-form-item').length,
+        ).toBeGreaterThan(0);
+      },
+      { timeout: 10_000 },
+    );
+  }
+
+  it('传了 projectId（详情页签）：新增弹窗里没有「所属项目」', async () => {
+    setup();
+    const { getByText } = await renderList({ projectId: 7, embedded: true });
+
+    (getByText('新增').element() as HTMLElement).click();
+    await waitForModal();
+
+    expect(
+      hasProjectFormItem(),
+      '详情页签里新增里程碑不该出现「所属项目」下拉框',
+    ).toBe(false);
+  });
+
+  it('不传 projectId（菜单页）：新增弹窗里仍有「所属项目」', async () => {
+    setup();
+    const { getByText } = await renderList();
+
+    (getByText('新增').element() as HTMLElement).click();
+    await waitForModal();
+
+    expect(
+      hasProjectFormItem(),
+      '菜单页里新增里程碑要照旧显示「所属项目」下拉框',
+    ).toBe(true);
+  });
+});

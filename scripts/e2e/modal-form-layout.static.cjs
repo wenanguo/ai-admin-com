@@ -359,6 +359,63 @@ console.log('⑦ 任务弹窗：类型/状态/优先级一行三列 + 计划起�
   );
 }
 
+// ─────────────── ⑧ 里程碑弹窗：字段顺序 + 项目详情页签隐藏所属项目（issue #618） ───────────────
+console.log('⑧ 里程碑弹窗：名称在左 / 所属项目在右 + 项目详情页签隐藏所属项目（issue #618）');
+{
+  const MILESTONE_FILE =
+    'frontend/src/components/pm/milestone/MilestoneModalForm.tsx';
+  const source = stripComments(read(MILESTONE_FILE));
+  const labels = labelValues(source);
+
+  check(
+    '里程碑弹窗：label 有「里程碑名称」',
+    labels.includes('里程碑名称'),
+    `没有「里程碑名称」label（现有的：${labels.join(' / ')}）`,
+  );
+  check(
+    '里程碑弹窗：label 有「所属项目」',
+    labels.includes('所属项目'),
+    `没有「所属项目」label（现有的：${labels.join(' / ')}）`,
+  );
+  // 源码里「里程碑名称」的 label 必须在「所属项目」之前 ⇒ 渲染出来名称在左
+  const nameAt = source.indexOf('label="里程碑名称"');
+  const projectAt = source.indexOf('label="所属项目"');
+  check(
+    '里程碑弹窗：里程碑名称排在所属项目之前（同一行里名称在左）',
+    nameAt >= 0 && projectAt >= 0 && nameAt < projectAt,
+    '字段顺序反了（或少了其中一个）⇒ 所属项目又跑到左边去了',
+  );
+  check(
+    '里程碑弹窗：接 projectId prop（项目详情页签传下来）',
+    /projectId\?:\s*number/.test(source),
+    '弹窗不接 projectId ⇒ 没法知道当前是哪个项目',
+  );
+  check(
+    '里程碑弹窗：传了 projectId 就不渲染「所属项目」下拉框（不是 disabled）',
+    /lockProject\s*\?\s*null\s*:\s*\(/.test(source),
+    '没有按 projectId 隐藏所属项目下拉框',
+  );
+  check(
+    '里程碑弹窗：隐藏时提交补 project_id（新增用当前项目 / 编辑用记录自身的）',
+    /project_id:\s*fixedProjectId/.test(source),
+    '隐藏下拉框后提交载荷里没有 project_id ⇒ 后端 422',
+  );
+  check(
+    '里程碑弹窗：隐藏时**不加**只读提示文字',
+    !source.includes('当前项目') && !source.includes('不可修改'),
+    '加了只读提示文字（issue 明确不要）',
+  );
+
+  const listSource = stripComments(
+    read('frontend/src/components/pm/milestone/MilestoneListView.tsx'),
+  );
+  check(
+    'MilestoneListView：把 projectId 传给 MilestoneModalForm',
+    /<MilestoneModalForm[\s\S]{0,400}?projectId=\{projectId\}/.test(listSource),
+    '列表页没把 projectId 传下去 ⇒ 弹窗不知道自己在项目详情页签里',
+  );
+}
+
 // ───────────────────────────── 汇总 ─────────────────────────────
 console.log('');
 if (failures.length > 0) {
