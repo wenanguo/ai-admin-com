@@ -231,17 +231,26 @@ test.describe('任务列表的树形结构（issue #562）', () => {
     await expect.poll(async () => (await rowTitles(page)).length).toBe(4);
 
     // 根任务那一行的箭头 ⇒ 收起 ⇒ 它的后代都收起来
+    // ⚠️ 图标与里程碑列表同款（issue #609）：展开 = `-` 方框 · 收起 = `+` 方框
+    const toggleIcon = () =>
+      page
+        .locator('[data-role="task-tree-toggle-icon"] .anticon')
+        .first()
+        .getAttribute('aria-label');
+    await expect.poll(toggleIcon).toBe('minus-square');
     await page.locator('[data-testid="task-tree-toggle"]').first().click();
 
     await expect
       .poll(async () => (await rowTitles(page)).join('|'))
       .toBe('根任务|孤儿任务');
+    await expect.poll(toggleIcon).toBe('plus-square');
 
     // 再点一下 ⇒ 展开回来
     await page.locator('[data-testid="task-tree-toggle"]').first().click();
     await expect
       .poll(async () => (await rowTitles(page)).join('|'))
       .toBe('根任务|子任务|孙任务|孤儿任务');
+    await expect.poll(toggleIcon).toBe('minus-square');
   });
 
   test('切换器只有三个选项（列表 / 看板 / 甘特）—— 没有「树」', async ({

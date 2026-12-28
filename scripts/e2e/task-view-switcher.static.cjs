@@ -398,6 +398,25 @@ console.log('⑥ 列表视图：树结构并进列表（可展开的树形表格
     /useState<Set<string>>\(\s*\(\)\s*=>\s*new Set\(\)/.test(list),
     '收起的 key 初始不是空集 ⇒ 默认不是「全部展开」',
   );
+  /*
+    ⚠️ **issue #609**：树形列表的展开 / 收起图标换成里程碑同款的 `+` / `-` 方框
+    （折叠 = PlusSquareOutlined · 展开 = MinusSquareOutlined）
+    ⇒ **只换图标** ⇒ 旧的箭头图标（RightOutlined / DownOutlined）不许再当树形开关用。
+  */
+  check(
+    'TaskListView：树形开关用里程碑同款的 `+` / `-` 方框图标（issue #609）',
+    list.includes('PlusSquareOutlined') &&
+      list.includes('MinusSquareOutlined') &&
+      /expanded \? <MinusSquareOutlined \/> : <PlusSquareOutlined \/>/.test(
+        list,
+      ),
+    '树形开关的图标不是里程碑同款的 `+` / `-` 方框 ⇒ 两处视觉不一致',
+  );
+  check(
+    'TaskListView：树形开关不再用旧箭头图标（RightOutlined / DownOutlined）',
+    !list.includes('RightOutlined') && !list.includes('DownOutlined'),
+    '旧的箭头图标还在 ⇒ 树形开关的样式可能回退了',
+  );
   /* 三条「不静默」提示（#492 的口径不许丢） */
   for (const [label, testid] of [
     ['层级超过 3 层', 'task-tree-depth-warning'],

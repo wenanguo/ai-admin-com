@@ -26,7 +26,11 @@
  *    切换器（列表/看板/甘特）**住在列表视图的工具栏行里**
  *    ⇒ 它得知道当前是哪个视图、点了要切到哪去。
  */
-import { DownOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons';
+import {
+  MinusSquareOutlined,
+  PlusOutlined,
+  PlusSquareOutlined,
+} from '@ant-design/icons';
 import { type ProColumns, ProTable } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
 import { Alert, Button } from 'antd';
@@ -865,8 +869,13 @@ function TaskTreeTitleCell({
           data-testid="task-tree-toggle"
           aria-label="展开 / 收起子任务"
           icon={
+            /*
+              ⚠️ **图标样式与里程碑列表的展开图标同款**（issue #609）：
+              折叠 = `+` 方框（PlusSquareOutlined）· 展开 = `-` 方框（MinusSquareOutlined）。
+              ⛔ 只换图标 ⇒ 位置 / 缩进 / 树形结构 / testid / aria-label 一个字不动。
+            */
             <span data-role="task-tree-toggle-icon">
-              {expanded ? <DownOutlined /> : <RightOutlined />}
+              {expanded ? <MinusSquareOutlined /> : <PlusSquareOutlined />}
             </span>
           }
           onClick={() => {
