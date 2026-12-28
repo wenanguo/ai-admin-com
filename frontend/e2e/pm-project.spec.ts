@@ -10,7 +10,7 @@ import {
   gotoModulePage,
   modalFormItem,
   pickInModal,
-  pickToday,
+  pickTodayRange,
   seedAuthState,
   tableRows,
   typeTagsInModal,
@@ -820,6 +820,11 @@ test.describe('项目管理列表页', () => {
     await page.getByRole('button', { name: '新增' }).click();
     await expect(page.locator('.ant-modal')).toBeVisible();
 
+    // ⭐ issue #626：新增默认值（规划中 / 低 / 公开）—— 打开就预选好（可改）
+    await expect(modalFormItem(page, '状态')).toContainText('规划中');
+    await expect(modalFormItem(page, '优先级')).toContainText('低');
+    await expect(modalFormItem(page, '可见性')).toContainText('公开');
+
     await modalFormItem(page, '项目编码').locator('input').fill('E2E-PM-1');
     await modalFormItem(page, '项目名称')
       .locator('input')
@@ -833,9 +838,9 @@ test.describe('项目管理列表页', () => {
     await pickInModal(page, '优先级', '高');
     await pickInModal(page, '可见性', '公开');
 
-    // 计划区间:两个日期都选今天(提交时序列化成 YYYY-MM-DD 字符串)
-    await pickToday(page, '开始日期');
-    await pickToday(page, '截止日期');
+    // 计划起止:一个范围框选「今天 ~ 今天」(issue #626;提交时拆回
+    // start_date / due_date 两个 YYYY-MM-DD 字符串)
+    await pickTodayRange(page, '计划起止');
 
     // 标签:标签输入框(issue #607)—— 输入文字按回车 ⇒ 出一个 chip
     // ⚠️ 提交给后端的仍是 **JSON 数组字符串**(形状与改动前完全一致)

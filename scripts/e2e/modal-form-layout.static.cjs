@@ -18,6 +18,11 @@
  * ⑥ 的 rules 文案只留「项目」（里程碑的合成「请选择计划起止日期」）·
  * **新增 ⑨**（范围框 + 回填合并 / 提交拆分 + 后端契约零改动）。
  *
+ * ⚠️ **issue #626 更新**：**项目**弹窗的日期也合成一个「计划起止」范围框 +
+ * 新增默认值（规划中 / 低 / 公开）⇒ ③ 里「项目」那一行改了（同任务）·
+ * ⑥ 的两条旧日期文案合成一句「请选择计划起止日期」⇒ **新增 ⑩**
+ * （范围框 + 默认值 + 后端契约零改动）。
+ *
  * ## 为什么要有它
  *
  * 这次改的是**四个弹窗（任务 / 项目 / 里程碑 / 风险）**的表单布局。
@@ -206,7 +211,11 @@ console.log('③ 长 label：已缩短（旧的文案不许回来）');
       has: ['计划起止'],
       not: ['开始日期', '截止日期', '计划开始日期', '计划截止日期'],
     },
-    项目: { has: ['开始日期', '截止日期'], not: ['计划开始日期', '计划截止日期'] },
+    // ⚠️ 项目弹窗的两个日期框也**合成一个**了（issue #626，同任务 #327 / 里程碑 #622）
+    项目: {
+      has: ['计划起止'],
+      not: ['开始日期', '截止日期', '计划开始日期', '计划截止日期'],
+    },
     // ⚠️ 里程碑弹窗的两个日期框也**合成一个**了（issue #622，照抄任务 #327）
     里程碑: {
       has: ['计划起止'],
@@ -289,22 +298,25 @@ console.log('⑥ 不许动的东西：弹窗宽度 / 两列栅格 / 校验规则
 
   // 校验规则的文案**一字不动**（label 改了，rules 没改 ⇒ 两边对不上是故意的）
   // ⚠️ issue #622：里程碑的日期合成范围框后，两条日期文案合成一句
-  //    「请选择计划起止日期」⇒ 这里只剩「项目」还是两条旧文案（里程碑见 ⑨）
-  for (const key of ['项目']) {
+  //    「请选择计划起止日期」
+  // ⚠️ issue #626：项目的日期也合成范围框（同里程碑）⇒ 两条旧日期文案
+  //    也合成一句「请选择计划起止日期」⇒ 旧文案不许回来（见 ⑩）
+  {
     const messages = messageValues(
       stripComments(
         read('frontend/src/components/pm/project/ProjectModalForm.tsx'),
       ),
     );
     check(
-      `${key}弹窗：rules 文案「请选择计划开始日期」一字不动`,
-      messages.includes('请选择计划开始日期'),
+      '项目弹窗：日期 rules 文案合成一句「请选择计划起止日期」',
+      messages.includes('请选择计划起止日期'),
       `rules 文案被改了（现有的：${messages.join(' / ')}）`,
     );
     check(
-      `${key}弹窗：rules 文案「请选择计划截止日期」一字不动`,
-      messages.includes('请选择计划截止日期'),
-      `rules 文案被改了（现有的：${messages.join(' / ')}）`,
+      '项目弹窗：旧的两条日期文案不再出现（请选择计划开始日期 / 请选择计划截止日期）',
+      !messages.includes('请选择计划开始日期') &&
+        !messages.includes('请选择计划截止日期'),
+      '旧的两条日期文案又回来了 ⇒ 跟一个范围框对不上',
     );
   }
 }
@@ -483,6 +495,91 @@ console.log('⑨ 里程碑弹窗：开始/截止日期合成一个「计划起�
   const service = read('frontend/src/services/api/pm/milestone.ts');
   check(
     '后端契约零改动：services/api/pm/milestone.ts 里没有 date_range',
+    !service.includes('date_range'),
+    'service 层出现了 date_range ⇒ 后端契约被改了（issue 明令不许改）',
+  );
+  check(
+    '后端契约零改动：start_date / due_date 两个字段照旧',
+    service.includes('start_date:') && service.includes('due_date:'),
+    'service 层的两个日期字段不见了',
+  );
+}
+
+// ─────────────── ⑩ 项目弹窗：计划起止一个范围框 + 新增默认值（issue #626） ───────────────
+console.log('⑩ 项目弹窗：开始/截止日期合成一个「计划起止」范围框 + 新增默认值（issue #626）');
+{
+  const PROJECT_FILE = 'frontend/src/components/pm/project/ProjectModalForm.tsx';
+  const source = stripComments(read(PROJECT_FILE));
+
+  check(
+    '项目弹窗：不再有独立的 ProFormDatePicker（两个日期框已经合成一个）',
+    !source.includes('ProFormDatePicker'),
+    '还有 ProFormDatePicker ⇒ 开始/截止还是两个独立日期框',
+  );
+  check(
+    '项目弹窗：有一个 ProFormDateRangePicker（name="date_range"）',
+    /ProFormDateRangePicker[\s\S]{0,400}?name="date_range"/.test(source),
+    '没有范围选择器 ⇒ 不是「一个输入口选时间范围」',
+  );
+  check(
+    '项目弹窗：label 是「计划起止」（与任务/里程碑一致）',
+    /label="计划起止"/.test(source),
+    'label 不是「计划起止」⇒ 与任务/里程碑不一致',
+  );
+  check(
+    '项目弹窗：占位文案是 [开始日期, 截止日期]',
+    /placeholder:\s*\[\s*'开始日期',\s*'截止日期'\s*\]/.test(source),
+    '占位文案不对（要与任务/里程碑一致）',
+  );
+  check(
+    '项目弹窗：表单里不再有 start_date / due_date 两个字段',
+    !/name="start_date"/.test(source) && !/name="due_date"/.test(source),
+    '表单里还有两个日期字段 ⇒ 还是两个输入口',
+  );
+  check(
+    '项目弹窗：编辑回填把两个日期合成一个范围（toDateRange）',
+    /date_range:\s*toDateRange\(/.test(source),
+    '回填没走 toDateRange ⇒ 编辑时范围框里是空的',
+  );
+  check(
+    '项目弹窗：提交时把范围**拆成**后端的 start_date / due_date 两个字段',
+    /start_date:\s*date_range\?\.\[0\]/.test(source) &&
+      /due_date:\s*date_range\?\.\[1\]/.test(source),
+    '提交没把范围拆成 start_date / due_date ⇒ 后端收不到日期',
+  );
+  check(
+    '项目弹窗：date_range 是纯前端字段，不许漏进提交体',
+    /const\s*\{[^}]*date_range[^}]*\.\.\.rest\s*\}\s*=\s*values/.test(
+      source,
+    ),
+    '提交体是 ...values ⇒ 会把 date_range 一起发给后端（后端不认识它）',
+  );
+  check(
+    '项目弹窗：新增默认 状态=规划中（planning，编辑态不覆盖）',
+    /status_code:\s*record\?\.status_code\s*\?\?\s*\(editing\s*\?\s*undefined\s*:\s*'planning'\)/.test(
+      source,
+    ),
+    '状态没有新增默认 planning / 或编辑态会被覆盖',
+  );
+  check(
+    '项目弹窗：新增默认 优先级=低（P3，编辑态不覆盖）',
+    /priority_code:\s*record\?\.priority_code\s*\?\?\s*\(editing\s*\?\s*undefined\s*:\s*'P3'\)/.test(
+      source,
+    ),
+    '优先级没有新增默认 P3 / 或编辑态会被覆盖',
+  );
+  check(
+    '项目弹窗：新增默认 可见性=公开（public，编辑态不覆盖）',
+    /visibility_code:\s*record\?\.visibility_code\s*\?\?\s*\(editing\s*\?\s*undefined\s*:\s*'public'\)/.test(
+      source,
+    ),
+    '可见性没有新增默认 public / 或编辑态会被覆盖',
+  );
+
+  // ⭐ **后端契约零改动**（issue 不许改 services/api/pm/project.ts）
+  const service = read('frontend/src/services/api/pm/project.ts');
+  check(
+    '后端契约零改动：services/api/pm/project.ts 里没有 date_range',
     !service.includes('date_range'),
     'service 层出现了 date_range ⇒ 后端契约被改了（issue 明令不许改）',
   );
