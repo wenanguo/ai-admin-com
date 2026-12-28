@@ -534,6 +534,27 @@ export async function pickInModal(
 }
 
 /**
+ * 在弹窗的**标签输入框**里输入几个标签（issue #607）。
+ *
+ * 标签字段是 antd `Select mode="tags"`（**不开下拉**）⇒ 真人用法是：
+ * **输入文字 ⇒ 按回车** ⇒ 出一个 chip。
+ *
+ * ⚠️ 定位用 `input[role="combobox"]`（antd Select 的搜索输入框）——
+ *    不用 `#id`（antd 的 id 由 uuid 拼出来，首字符是数字 ⇒ 不是合法 CSS 选择器）。
+ */
+export async function typeTagsInModal(
+  page: Page,
+  label: string,
+  tags: string[],
+): Promise<void> {
+  const input = modalFormItem(page, label).locator('input[role="combobox"]');
+  for (const tag of tags) {
+    await input.fill(tag);
+    await input.press('Enter');
+  }
+}
+
+/**
  * 「今天」单元格的定位器。
  *
  * ⚠️ **为什么必须带 `ant-picker-cell-in-view`**（实测踩到 · 2026-12-28 月末）：

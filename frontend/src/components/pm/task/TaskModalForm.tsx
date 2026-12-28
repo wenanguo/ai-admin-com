@@ -21,6 +21,11 @@ import {
 } from '@/components/pm/ModalFormLayout';
 import { toProSelectRequest } from '@/components/pm/useDictOptions';
 import type { ProjectOption } from '@/components/pm/useProjectNames';
+import {
+  normalizeTagList,
+  parseTagList,
+  serializeTagList,
+} from '@/components/pm/tagInput';
 import { listMilestones } from '@/services/api/pm/milestone';
 import type {
   TaskCreateParams,
@@ -99,8 +104,14 @@ type TaskFormValues = {
   actual_hours?: number;
   /** 负责人 */
   assignee_id?: number;
-  /** 标签(JSON 数组字符串,不是数组) */
-  labels?: string;
+  /**
+   * 标签(表单里是 **chip 数组** ⇒ 提交时序列化成 JSON 字符串)。
+   *
+   * ⚠️ issue #607：标签字段改成了**标签输入框**（antd `Select mode="tags"`）
+   * ⇒ 表单里的值不再是 JSON 文本，而是 `string[]` ⇒ 出表单时序列化
+   * （`serializeTagList`，空 ⇒ `null`）。
+   */
+  labels?: string[];
   /**
    * 计划起止日期(表单里是**一个**范围选择器,issue #327)。
    *
@@ -113,30 +124,6 @@ type TaskFormValues = {
   /** 阻塞原因 */
   blocked_reason?: string;
 };
-
-/**
- * 标签(JSON 数组字符串)的校验:后端存的就是字符串,前端只保证它是合法的
- * JSON 数组且元素都是字符串 —— 序列化是表单层的职责,service 层原样透传。
- */
-function validateLabels(_: unknown, value: string | undefined): Promise<void> {
-  if (!value) return Promise.resolve();
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (
-      !Array.isArray(parsed) ||
-      !parsed.every((tag) => typeof tag === 'string')
-    ) {
-      return Promise.reject(
-        new Error('标签必须是字符串组成的 JSON 数组,如 ["财务","合规"]'),
-      );
-    }
-    return Promise.resolve();
-  } catch {
-    return Promise.reject(
-      new Error('标签必须是合法的 JSON 数组,如 ["财务","合规"]'),
-    );
-  }
-}
 
 /**
  * 用户远程搜索的候选(负责人用)。
@@ -313,7 +300,9 @@ function toFormValues(row: TaskOut | undefined): Partial<TaskFormValues> {
     estimate_hours: row?.estimate_hours ?? undefined,
     actual_hours: row?.actual_hours ?? undefined,
     assignee_id: row?.assignee_id ?? undefined,
-    labels: row?.labels ?? undefined,
+    // ⚠️ issue #607：后端存的是 JSON 字符串 ⇒ 表单里要的是**数组**
+    //   （坏 JSON / 空串 ⇒ 容错成空数组，弹窗照样能打开）
+    labels: parseTagList(row?.labels),
     // ⚠️ 两个日期合成**一个**范围(issue #327):表单里只有一个范围选择器
     date_range: toDateRange(row?.start_date, row?.due_date),
     blocked_reason: row?.blocked_reason ?? undefined,
@@ -350,7 +339,9 @@ function toBasePayload(
     // ⚠️ 弹窗里**没有**评审人字段(issue #365)⇒ 这里带的是**行里的原值**
     //   (新增时没有原值 ⇒ null)
     reviewers: reviewers ?? null,
-    labels: values.labels ?? null,
+    // ⚠️ issue #607：标签在表单里是**数组** ⇒ 这里序列化回后端要的
+    //   **JSON 字符串**（空 ⇒ `null`，⛔ 不是 `"[]"`、不是 `""`）
+    labels: serializeTagList(values.labels),
     // ⚠️ **后端契约一个字都不改**:表单里是一个范围,这里**拆成两个字段**
     //   (`date_range` 是纯前端字段,后端不认识它)
     // - 清空 ⇒ 两个都是 `null`(不是 undefined、不是旧值)
@@ -442,6 +433,9 @@ function AutoEstimateHours({ editing }: { editing: boolean }): null {
  *   于是编辑只要 `…:update` 一个权限(详情接口另要 `…:detail`)
  * - `reviewers` 是逗号分隔的 id 字符串、`labels` 是 JSON 数组字符串 ——
  *   后端存的就是字符串,表单原样提交(不是数组)
+ *   ⚠️ **issue #607**:标签字段改成了**标签输入框**(antd `Select mode="tags"`)
+ *   ⇒ 表单里是**数组** ⇒ 进表单时解析(`parseTagList`)、出表单时序列化
+ *   (`serializeTagList`)⇒ **请求体的形状与改动前完全一致**
  * - `estimate_hours` / `actual_hours` 是数字(后端是 Decimal)
  * - `reporter_id` / `sort_order` / `created_via_code` 不在表单里:
  *   新增时按固定规则补齐,更新时一个都不带
@@ -761,15 +755,37 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
             编辑保存时**原值照旧**（不被清空）⇒ 由 `toBasePayload` 把行里的
             `reviewers` 带回去（见 onFinish）。
           */}
-          <ProFormTextArea
+          {/*
+            标签：**标签输入框**（issue #607）—— antd `Select mode="tags"`。
+
+            - 输入文字按**回车** ⇒ 造一个 chip；点 chip 上的 `x` ⇒ 删掉；
+            - 表单里的值是**数组**（`string[]`）⇒ 提交时由 `toBasePayload`
+              序列化成后端要的 **JSON 字符串**（service 层原样透传）；
+            - ⛔ 不再有「JSON 语法校验」⇒ 用户不用手写 JSON 了
+              （旧的 `validateLabels` 校验器已删除，见 `components/pm/tagInput.ts`）；
+            - ⭐ **trim + 去重**：antd 的 `Select mode="tags"` 把**输入框里的
+              原始文字**直接变成 chip（不 trim、不去重）⇒ 这里用 antd
+              `Form.Item` 的 `getValueFromEvent` 在**值进表单store之前**规范化
+              一遍（每项 trim 后非空才算数 · 重复的只留一个）。
+              ⚠️ **表单的值管理仍然归 ProForm 管** ⇒ 不是自己写受控 state
+              顶掉它。
+            - ⚠️ **不开下拉**（issue #607 的「上下文」里点名了这个做法）：
+              下拉里会把**已有的标签**列成候选项 ⇒ 回车会变成「取消选中」
+              （重复输入同一个标签 ⇒ 标签被删掉，而不是「只留一个」）；
+              不开下拉 ⇒ 回车走 rc-select 的 **submit** 路径
+              ⇒ **自动 trim + 自动去重**（与验收标准一致）；
+              顺便没有下拉面板挡着「确定」按钮。
+          */}
+          <ProFormSelect<string>
             name="labels"
             label="标签"
             colProps={FULL_WIDTH}
             fieldProps={{
-              rows: 2,
-              placeholder: '标签的 JSON 数组,如 ["财务","合规"]',
+              mode: 'tags',
+              placeholder: '输入标签后按回车添加',
+              open: false,
             }}
-            rules={[{ validator: validateLabels }]}
+            getValueFromEvent={(value: string[]) => normalizeTagList(value)}
           />
           <ProFormTextArea
             name="blocked_reason"

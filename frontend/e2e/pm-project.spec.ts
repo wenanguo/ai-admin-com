@@ -13,6 +13,7 @@ import {
   pickToday,
   seedAuthState,
   tableRows,
+  typeTagsInModal,
   waitForApp,
 } from './helpers';
 import {
@@ -836,10 +837,9 @@ test.describe('项目管理列表页', () => {
     await pickToday(page, '开始日期');
     await pickToday(page, '截止日期');
 
-    // 标签:后端存的就是 JSON 数组字符串,表单原样提交
-    await modalFormItem(page, '标签')
-      .locator('textarea')
-      .fill('["财务","合规"]');
+    // 标签:标签输入框(issue #607)—— 输入文字按回车 ⇒ 出一个 chip
+    // ⚠️ 提交给后端的仍是 **JSON 数组字符串**(形状与改动前完全一致)
+    await typeTagsInModal(page, '标签', ['财务', '合规']);
 
     await page.locator('.ant-modal-footer button.ant-btn-primary').click();
 
@@ -932,6 +932,10 @@ test.describe('项目管理列表页', () => {
     await expect(
       modalFormItem(page, '负责人').locator('.ant-select-content'),
     ).toContainText('张三');
+
+    // ⚠️ **issue #607**：标签回填成**一个个 chip**（不再是 JSON 文本）
+    await expect(modalFormItem(page, '标签')).toContainText('财务');
+    await expect(modalFormItem(page, '标签')).not.toContainText('["财务"');
 
     // 换成李四(owner_id=2)
     await pickInModal(page, '负责人', '李四');

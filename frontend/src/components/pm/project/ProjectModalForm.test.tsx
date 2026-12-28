@@ -15,7 +15,7 @@
  *    校验文案有没有出现），jsdom 量不出来 ⇒ 本仓的 vitest 跑 browser mode。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { waitForSubmitButtonReady } from '@root/tests/modal-submit';
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
@@ -308,5 +308,186 @@ describe('项目弹窗：⭐ 负责人默认当前用户（issue #593）', () =>
         '编辑态把负责人改成了当前用户',
       ).toContain('别人');
     });
+  });
+});
+
+/**
+ * ⭐ **标签字段改成「标签输入框」**（issue #607）。
+ *
+ * 人 2026-12-24 原话：「现在项目管理和任务管理都有标签字段，但是现在是输入框
+ * 输入要求 json 格式，对用户不友好，这个地方优化成标签输入框」
+ * ⇒ ⇒ 标签字段从 **TextArea（手写 JSON）** 改成 **antd `Select mode="tags"`**。
+ *
+ * 钉死五件事：
+ *
+ * 1. **打开编辑 ⇒ 后端的 JSON 字符串被解析成一个个 chip**（不是 JSON 文本）；
+ * 2. **回车新增**一个标签；
+ * 3. **点 `x` 删除**一个标签；
+ * 4. **提交时发出去的仍是 JSON 字符串**（请求体形状与改动前完全一致）
+ *    ⇒ **没有标签时发 `null`**（⛔ 不是 `"[]"`、不是 `""`）；
+ * 5. **trim + 去重**（重复输入同一个标签只留一个）。
+ *
+ * ⚠️ **定位一律按 label**（`page.getByLabelText('标签')`）——
+ *    DOM id 是 `<uuid>_tags`（uuid = pro-components 的 `nanoid()` ⇒ 首字符是
+ *    数字 ⇒ **不是合法 CSS 选择器**）⇒ 不用 `#id`、不用按 id 的 CSS 路径。
+ */
+describe('项目弹窗：标签是标签输入框（issue #607）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearDictOptionsCache();
+    mocks.getDictDataByType.mockImplementation(
+      async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
+    );
+    mocks.listUsers.mockResolvedValue({ data: { items: [] } });
+    mocks.getProjectDetail.mockResolvedValue({
+      data: projectRow({ status_code: 'in_progress' }),
+    });
+    mocks.updateProject.mockResolvedValue({ data: null });
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  /** 标签输入框（**按 label 定位**，不碰 DOM id）。 */
+  function tagInput() {
+    return page.getByLabelText('标签', { exact: true });
+  }
+
+  /**
+   * 等标签输入框**真的渲染出来**。
+   *
+   * ⚠️ `ProFormSelect` 要等一拍才渲染（先转圈）⇒ 立刻找会找不到。
+   */
+  async function waitForTagInput(): Promise<void> {
+    await vi.waitFor(
+      () => {
+        expect(
+          formItem('标签')?.querySelector('input'),
+          '标签字段里要有输入框',
+        ).toBeTruthy();
+      },
+      { timeout: 10_000 },
+    );
+  }
+
+  /** 当前表单里的 chip 文本（一个个标签）。 */
+  function chips(): string[] {
+    return Array.from(
+      formItem('标签')?.querySelectorAll(
+        '.ant-select-selection-item-content',
+      ) ?? [],
+    ).map((el) => (el.textContent ?? '').trim());
+  }
+
+  /** 输入一个标签并回车。 */
+  async function typeTag(text: string): Promise<void> {
+    // ⚠️ 标签输入框**不开下拉**（`open: false`）⇒ 回车走 rc-select 的
+    //    submit 路径 ⇒ 自动 trim + 自动去重 ⇒ 也不会有下拉面板挡住按钮。
+    await userEvent.type(tagInput(), `${text}{Enter}`);
+  }
+
+  it('编辑回填：后端的 JSON 字符串 ⇒ 表单里是一个个 chip', async () => {
+    await renderModal(projectRow({ tags: '["财务","合规"]' }));
+    await waitForTagInput();
+
+    expect(chips(), '标签要回填成两个 chip').toEqual(['财务', '合规']);
+    // ⛔ 表单里**不该**再看到 JSON 文本
+    expect(formItem('标签')?.textContent ?? '').not.toContain('["财务"');
+  });
+
+  it('回车新增一个标签', async () => {
+    await renderModal(projectRow({ tags: '["财务"]' }));
+    await waitForTagInput();
+
+    await typeTag('法务');
+
+    await vi.waitFor(() => {
+      expect(chips()).toContain('法务');
+    });
+  });
+
+  it('点 x 删除一个标签', async () => {
+    await renderModal(projectRow({ tags: '["财务","合规"]' }));
+    await waitForTagInput();
+
+    // chip 上的「x」（`.ant-select-selection-item-remove`）—— 用 class 定位，
+    // 不按 id（uuid 首字符是数字 ⇒ 不是合法 CSS 选择器）
+    const remove = formItem('标签')?.querySelector<HTMLElement>(
+      '.ant-select-selection-item-remove',
+    );
+    expect(remove, 'chip 上要有删除按钮').toBeTruthy();
+    await userEvent.click(remove as HTMLElement);
+
+    await vi.waitFor(() => {
+      expect(chips()).toEqual(['合规']);
+    });
+  });
+
+  it('提交时发出去的是 JSON 字符串（形状与改动前完全一致）', async () => {
+    const { onSubmit } = await renderModal(
+      projectRow({ tags: '["财务","合规"]' }),
+    );
+    await waitForTagInput();
+
+    await typeTag('法务');
+
+    await waitForSubmitButtonReady();
+    await page.getByRole('button', { name: /确\s*[定认]/ }).click({
+      timeout: 30_000,
+    });
+
+    await vi.waitFor(() => {
+      expect(onSubmit).toHaveBeenCalled();
+    });
+
+    const values = onSubmit.mock.calls[0][0] as unknown as Record<
+      string,
+      unknown
+    >;
+    expect(values.tags, '标签要提交成 JSON 字符串').toBe(
+      '["财务","合规","法务"]',
+    );
+  });
+
+  it('没有标签时提交 null（⛔ 不是 "[]"、不是 ""）', async () => {
+    const { onSubmit } = await renderModal(projectRow({ tags: null }));
+    await waitForTagInput();
+
+    await waitForSubmitButtonReady();
+    await page.getByRole('button', { name: /确\s*[定认]/ }).click({
+      timeout: 30_000,
+    });
+
+    await vi.waitFor(() => {
+      expect(onSubmit).toHaveBeenCalled();
+    });
+
+    const values = onSubmit.mock.calls[0][0] as unknown as Record<
+      string,
+      unknown
+    >;
+    expect(values.tags, '没有标签 ⇒ 提交 null').toBeNull();
+  });
+
+  it('trim + 去重：同一个标签只留一个', async () => {
+    await renderModal(projectRow({ tags: null }));
+    await waitForTagInput();
+
+    // 带空格 ⇒ trim 后入 chip
+    await typeTag(' 财务 ');
+    // 重复输入同一个标签 ⇒ 只留一个
+    await typeTag('财务');
+
+    await vi.waitFor(() => {
+      expect(chips()).toEqual(['财务']);
+    });
+  });
+
+  it('老数据里的坏 JSON 不炸（容错成空标签）', async () => {
+    await renderModal(projectRow({ tags: '不是 JSON' }));
+    await waitForTagInput();
+
+    expect(chips(), '坏 JSON ⇒ 当空数组').toEqual([]);
   });
 });

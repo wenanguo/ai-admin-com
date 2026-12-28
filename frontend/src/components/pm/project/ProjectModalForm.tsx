@@ -12,6 +12,11 @@ import {
   MODAL_FORM_LABEL_COL,
   MODAL_FORM_WRAPPER_COL,
 } from '@/components/pm/ModalFormLayout';
+import {
+  normalizeTagList,
+  parseTagList,
+  serializeTagList,
+} from '@/components/pm/tagInput';
 import { toProSelectRequest } from '@/components/pm/useDictOptions';
 import type {
   ProjectCreateParams,
@@ -29,27 +34,26 @@ export type ProjectModalProps = {
 };
 
 /**
- * 标签(JSON 数组字符串)的校验:后端存的就是字符串,前端只保证它是合法的
- * JSON 数组且元素都是字符串 —— 序列化是表单层的职责,service 层原样透传。
+ * 表单值。
+ *
+ * ⚠️ **`tags` 在表单里是 `string[]`**（issue #607）：标签字段是一个
+ * **标签输入框**（antd `Select mode="tags"`）⇒ 表单里是一**串 chip**，
+ * 不是 JSON 文本 ⇒ 出表单时由 `serializeTagList` 序列化回**后端要的
+ * JSON 字符串**（service 层原样透传，一个字都不改）。
  */
-function validateTags(_: unknown, value: string | undefined): Promise<void> {
-  if (!value) return Promise.resolve();
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (
-      !Array.isArray(parsed) ||
-      !parsed.every((tag) => typeof tag === 'string')
-    ) {
-      return Promise.reject(
-        new Error('标签必须是字符串组成的 JSON 数组,如 ["财务","合规"]'),
-      );
-    }
-    return Promise.resolve();
-  } catch {
-    return Promise.reject(
-      new Error('标签必须是合法的 JSON 数组,如 ["财务","合规"]'),
-    );
-  }
+type ProjectFormValues = Omit<ProjectCreateParams, 'tags'> & {
+  /** 标签(表单里是 chip 数组 ⇒ 提交时序列化成 JSON 字符串) */
+  tags?: string[];
+};
+
+/**
+ * 表单值 → 后端入参（**标签数组 ⇒ JSON 字符串**）。
+ *
+ * ⚠️ **空值口径**（issue #607）：没有标签 ⇒ `tags: null`
+ *   （⛔ 不是 `"[]"`、不是 `""`）⇒ 后端语义与改动前一致。
+ */
+function toPayload(values: ProjectFormValues): ProjectCreateParams {
+  return { ...values, tags: serializeTagList(values.tags) };
 }
 
 const ProjectModalForm: React.FC<ProjectModalProps> = ({
@@ -79,7 +83,7 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
   const currentUserId = initialState?.currentUser?.id;
 
   return (
-    <ModalForm<ProjectCreateParams>
+    <ModalForm<ProjectFormValues>
       title={record?.id ? '编辑项目' : '新增项目'}
       open={open}
       initialValues={{
@@ -93,7 +97,9 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         start_date: record?.start_date ?? undefined,
         due_date: record?.due_date ?? undefined,
         visibility_code: record?.visibility_code ?? undefined,
-        tags: record?.tags ?? undefined,
+        // ⚠️ issue #607：后端存的是 JSON 字符串 ⇒ 表单里要的是**数组**
+        //   （坏 JSON / 空串 ⇒ 容错成空数组，弹窗照样能打开）
+        tags: parseTagList(record?.tags),
       }}
       // antd v6 里 destroyOnClose 已废弃,用 destroyOnHidden
       modalProps={{ destroyOnHidden: true }}
@@ -143,10 +149,10 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
             return false;
           }
           // 成功提示由请求层统一弹(后端信封里的 msg),这里返回 true/false 决定是否关闭弹窗
-          return onSubmit({ ...values, status_code: currentStatus });
+          return onSubmit(toPayload({ ...values, status_code: currentStatus }));
         }
         // 成功提示由请求层统一弹(后端信封里的 msg),这里返回 true/false 决定是否关闭弹窗
-        return onSubmit(values);
+        return onSubmit(toPayload(values));
       }}
     >
       <ProFormText
@@ -266,14 +272,35 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         rules={[{ required: true, message: '请选择计划截止日期' }]}
         fieldProps={{ style: MODAL_FORM_DATE_PICKER_STYLE }}
       />
-      <ProFormTextArea
+      {/*
+        标签：**标签输入框**（issue #607）—— antd `Select mode="tags"`。
+
+        - 输入文字按**回车** ⇒ 造一个 chip；点 chip 上的 `x` ⇒ 删掉；
+        - 表单里的值是**数组**（`string[]`）⇒ 提交时由 `toPayload` 序列化成
+          后端要的 **JSON 字符串**（service 层原样透传）；
+        - ⛔ 不再有「JSON 语法校验」⇒ 用户不用手写 JSON 了
+          （旧的 `validateTags` 校验器已删除，见 `components/pm/tagInput.ts`）；
+        - ⭐ **trim + 去重**：antd 的 `Select mode="tags"` 把**输入框里的原始
+          文字**直接变成 chip（不 trim、不去重）⇒ 这里用 antd `Form.Item` 的
+          `getValueFromEvent` 在**值进表单store之前**规范化一遍
+          （每项 trim 后非空才算数 · 重复的只留一个）。
+          ⚠️ **表单的值管理仍然归 ProForm 管** ⇒ 不是自己写受控 state 顶掉它；
+        - ⚠️ **不开下拉**（issue #607 的「上下文」里点名了这个做法）：
+          下拉里会把**已有的标签**列成候选项 ⇒ 回车会变成「取消选中」
+          （重复输入同一个标签 ⇒ 标签被删掉，而不是「只留一个」）；
+          不开下拉 ⇒ 回车走 rc-select 的 **submit** 路径
+          ⇒ **自动 trim + 自动去重**（与验收标准一致）；
+          顺便没有下拉面板挡着「确定」按钮。
+      */}
+      <ProFormSelect<string>
         name="tags"
         label="标签"
         fieldProps={{
-          rows: 2,
-          placeholder: '标签的 JSON 数组,如 ["财务","合规"]',
+          mode: 'tags',
+          placeholder: '输入标签后按回车添加',
+          open: false,
         }}
-        rules={[{ validator: validateTags }]}
+        getValueFromEvent={(value: string[]) => normalizeTagList(value)}
       />
     </ModalForm>
   );
