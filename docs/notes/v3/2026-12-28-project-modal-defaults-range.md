@@ -9,19 +9,19 @@
 
 ## 状态
 
-**进行中**（本地已完成 + 测试全绿，待提交 / 提 PR）。
+**已合并**（2026-12-28 合并进 `main`，squash 提交 `60c13913`；PR #637 · issue #626 已随之关闭）。
 
 ## 已完成
 
 | 提交 | 做了什么 |
 | ---- | -------- |
-| （本单） | `frontend/src/components/pm/project/ProjectModalForm.tsx`：`ProFormDatePicker` ×2 → **一个** `ProFormDateRangePicker name="date_range" label="计划起止"`（`placeholder: ['开始日期','截止日期']` · `style: MODAL_FORM_DATE_PICKER_STYLE` · 必填规则文案合成「请选择计划起止日期」）；`ProjectFormValues` 去掉 `start_date`/`due_date`、加 `date_range?: (string \| null \| undefined)[]`；新增 `toDateRange()`（照抄任务表单 / 里程碑：两个都有 ⇒ `[开始, 截止]`，只有一个 ⇒ **半截** `[开始]`，都没有 ⇒ `undefined`）；`initialValues` 的 `status_code` / `priority_code` / `visibility_code` 改成 `record?.xxx ?? (editing ? undefined : '<默认码>')`（planning / P3 / public）；`date_range: toDateRange(record?.start_date, record?.due_date)`；`toPayload()` 先 `const { date_range, tags, ...rest } = values` ⇒ `start_date: date_range?.[0] ?? ''` + `due_date: date_range?.[1] ?? ''` + `tags: serializeTagList(tags)`（`date_range` **不进提交体**）；`getProjectDetail` 回读状态（#436）与 `owner_id` 默认当前用户（#593）原样保留 |
-| （本单） | `frontend/src/components/pm/project/ProjectModalForm.test.tsx`：DICTS 的 `module_pm_visibility` 补 `公开/public`；「新增态：有『状态』下拉，且必填」改成断言必填标记（默认已选「规划中」⇒ 不再靠空提交报「请选择状态」）；新增 describe「项目弹窗：新增默认值 + 计划起止范围框（issue #626）」6 条（新增默认三个字段显示 规划中/低/公开 且仍是可选下拉 · 编辑不覆盖显示记录原值 · 只有一个日期控件且是范围框 · 编辑回填两日期 · 提交拆回 `start_date`/`due_date` 且 `date_range` 不漏进提交体 · 不选范围提交报「请选择计划起止日期」） |
-| （本单） | `frontend/src/components/pm/modalFormLayout.test.tsx`：④ 里「项目：计划开始日期→开始日期、计划截止日期→截止日期」改成「项目：两个日期框合成一个『计划起止』（issue #626）」（钉 `计划起止` 在、旧四 label 不在）；顶部注释同步 #622 / #626 |
-| （本单） | `scripts/e2e/modal-form-layout.static.cjs`：③ 项目 label 改成 `has: ['计划起止']` / `not: ['开始日期','截止日期','计划开始日期','计划截止日期']`；⑥ 的两条旧 rules 文案循环改成断言项目「请选择计划起止日期」在 + 旧两条不在；**新增第 ⑩ 组 13 条**（不再有 `ProFormDatePicker` · 有 `ProFormDateRangePicker name="date_range"` · label「计划起止」 · 占位文案 · 表单无 `start_date`/`due_date` 字段 · 回填走 `toDateRange` · 提交拆两字段 · `date_range` 不许漏进提交体 · 三个新增默认码各带 `editing ? undefined` 守卫 · `services/api/pm/project.ts` 零改动 + 两字段照旧）⇒ 89 → **103 项** |
-| （本单） | `frontend/e2e/pm-project.spec.ts`：新增项目那条打开弹窗后先断言默认值（状态 规划中 / 优先级 低 / 可见性 公开）；`pickToday(page,'开始日期')` + `pickToday(page,'截止日期')` → `pickTodayRange(page, '计划起止')`；import 从 `pickToday` 换成 `pickTodayRange` |
-| （本单） | `scripts/e2e/structure-refs.test.cjs`：③「开始日期」不再命中 `pm-project.spec.ts`（#626 后项目 e2e 也改按「计划起止」）⇒ 改断言命中 `modal-form-layout.static.cjs`；③b「计划起止」补断言命中 `pm-project.spec.ts` |
-| （本单） | 本 note + `docs/notes/INDEX.md` |
+| `60c13913` | `frontend/src/components/pm/project/ProjectModalForm.tsx`：`ProFormDatePicker` ×2 → **一个** `ProFormDateRangePicker name="date_range" label="计划起止"`（`placeholder: ['开始日期','截止日期']` · `style: MODAL_FORM_DATE_PICKER_STYLE` · 必填规则文案合成「请选择计划起止日期」）；`ProjectFormValues` 去掉 `start_date`/`due_date`、加 `date_range?: (string \| null \| undefined)[]`；新增 `toDateRange()`（照抄任务表单 / 里程碑：两个都有 ⇒ `[开始, 截止]`，只有一个 ⇒ **半截** `[开始]`，都没有 ⇒ `undefined`）；`initialValues` 的 `status_code` / `priority_code` / `visibility_code` 改成 `record?.xxx ?? (editing ? undefined : '<默认码>')`（planning / P3 / public）；`date_range: toDateRange(record?.start_date, record?.due_date)`；`toPayload()` 先 `const { date_range, tags, ...rest } = values` ⇒ `start_date: date_range?.[0] ?? ''` + `due_date: date_range?.[1] ?? ''` + `tags: serializeTagList(tags)`（`date_range` **不进提交体**）；`getProjectDetail` 回读状态（#436）与 `owner_id` 默认当前用户（#593）原样保留 |
+| `60c13913` | `frontend/src/components/pm/project/ProjectModalForm.test.tsx`：DICTS 的 `module_pm_visibility` 补 `公开/public`；「新增态：有『状态』下拉，且必填」改成断言必填标记（默认已选「规划中」⇒ 不再靠空提交报「请选择状态」）；新增 describe「项目弹窗：新增默认值 + 计划起止范围框（issue #626）」6 条（新增默认三个字段显示 规划中/低/公开 且仍是可选下拉 · 编辑不覆盖显示记录原值 · 只有一个日期控件且是范围框 · 编辑回填两日期 · 提交拆回 `start_date`/`due_date` 且 `date_range` 不漏进提交体 · 不选范围提交报「请选择计划起止日期」） |
+| `60c13913` | `frontend/src/components/pm/modalFormLayout.test.tsx`：④ 里「项目：计划开始日期→开始日期、计划截止日期→截止日期」改成「项目：两个日期框合成一个『计划起止』（issue #626）」（钉 `计划起止` 在、旧四 label 不在）；顶部注释同步 #622 / #626 |
+| `60c13913` | `scripts/e2e/modal-form-layout.static.cjs`：③ 项目 label 改成 `has: ['计划起止']` / `not: ['开始日期','截止日期','计划开始日期','计划截止日期']`；⑥ 的两条旧 rules 文案循环改成断言项目「请选择计划起止日期」在 + 旧两条不在；**新增第 ⑩ 组 13 条**（不再有 `ProFormDatePicker` · 有 `ProFormDateRangePicker name="date_range"` · label「计划起止」 · 占位文案 · 表单无 `start_date`/`due_date` 字段 · 回填走 `toDateRange` · 提交拆两字段 · `date_range` 不许漏进提交体 · 三个新增默认码各带 `editing ? undefined` 守卫 · `services/api/pm/project.ts` 零改动 + 两字段照旧）⇒ 89 → **103 项** |
+| `60c13913` | `frontend/e2e/pm-project.spec.ts`：新增项目那条打开弹窗后先断言默认值（状态 规划中 / 优先级 低 / 可见性 公开）；`pickToday(page,'开始日期')` + `pickToday(page,'截止日期')` → `pickTodayRange(page, '计划起止')`；import 从 `pickToday` 换成 `pickTodayRange` |
+| `60c13913` | `scripts/e2e/structure-refs.test.cjs`：③「开始日期」不再命中 `pm-project.spec.ts`（#626 后项目 e2e 也改按「计划起止」）⇒ 改断言命中 `modal-form-layout.static.cjs`；③b「计划起止」补断言命中 `pm-project.spec.ts` |
+| `60c13913` | 本 note + `docs/notes/INDEX.md` |
 
 **下一步（具体到文件与命令）**：
 
