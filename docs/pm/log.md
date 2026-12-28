@@ -4854,3 +4854,14 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | #618 | 里程碑弹窗：名称放左/所属项目放右同排 + 项目详情页签里新增/修改隐藏所属项目下拉框 | 🟢 ready |
 
 **⭐ 人 2026-12-24 原话**：「1、新增里程碑，把里程碑名称放到第一行，所属里程碑放到里程碑名称后面。2、现在里程碑管理有两种模式…在项目详情标签页里面打开，是只能看见当前项目的里程碑，在当前项目的里程碑里面，新增，修改都不应该有所属项目的下拉框，因为默认就是当前项目」⇒ brainstorming 确认：同一行名称左/所属项目右；隐藏时不加只读提示文字。
+
+
+### 2026-12-24 · **v3.5 #609 收工**（任务树视图展开/收起图标改 + / - 方框）
+
+**交付**：PR **#616**（squash `8b02f75`）· issue #609 已关闭。
+
+**落地的**：`TaskListView.tsx` 里 `TaskTreeTitleCell` 的展开/收起图标从 `RightOutlined` / `DownOutlined` 换成里程碑同款 **`+` / `-` 方框**（只换图标样式）⇒ 位置（标题列缩进之后）、缩进 24px、叶子行同宽占位、`task-tree-toggle` testid、点击展开/收起行为、三条边界提示、筛选、批量删除、树形不分页**全部不变**；里程碑展开行机制未动。
+
+**测试**：`TaskListView.test.tsx` 29/29（含新图标断言）· `scripts/e2e/task-view-switcher.static.cjs` 44 项全过 · e2e `pm-task-tree.spec.ts` 补用例。
+
+**PM 独立验收（main 上复跑）**：`task-view-switcher.static.cjs` 44 项全过 · `TaskListView.test.tsx` 29/29。
