@@ -9,18 +9,18 @@
 
 ## 状态
 
-进行中（本地已完成 + 测试全绿，待提交 / 提 PR）。
+**已合并**（2026-12-28 合并进 `main`，squash 提交 `b56929e8`；PR #629 · issue #622 已随之关闭）。
 
 ## 已完成
 
 | 提交 | 做了什么 |
 | ---- | -------- |
-| （本单） | `frontend/src/components/pm/milestone/MilestoneModalForm.tsx`：`ProFormDatePicker` ×2 → **一个** `ProFormDateRangePicker name="date_range" label="计划起止"`（`placeholder: ['开始日期','截止日期']` · `style: MODAL_FORM_DATE_PICKER_STYLE` · 必填规则文案合成「请选择计划起止日期」）；`MilestoneFormValues` 去掉 `start_date`/`due_date`、加 `date_range?: (string \| null \| undefined)[]`；新增 `toDateRange()`（照抄 `TaskModalForm.tsx`：两个都有 ⇒ `[开始, 截止]`，只有一个 ⇒ **半截** `[开始]`，都没有 ⇒ `undefined`）；`initialValues` 改为 `date_range: toDateRange(record?.start_date, record?.due_date)`；`onFinish` 先 `const { date_range, deliverables, ...rest } = values` ⇒ 提交体 `...rest` + `start_date: date_range?.[0] ?? ''` + `due_date: date_range?.[1] ?? ''`（`date_range` **不进提交体**） |
-| （本单） | `frontend/src/components/pm/milestone/MilestoneModalForm.test.tsx`：新增 `pickRangeToday()` 助手；新增 describe「计划起止是一个范围选择器（issue #622）」4 条（只有一个日期控件 · 编辑回填两日期 · 只有开始日期 ⇒ 半截回填 · 必填校验「请选择计划起止日期」）；既有 2 条提交用例补 `start_date`/`due_date` 断言与 `not.toHaveProperty('date_range')`（9 passed） |
-| （本单） | `frontend/src/components/pm/modalFormLayout.test.tsx`：④ 里「项目/里程碑」那条改成只剩「项目」（里程碑的日期已合成范围框）；新增「里程碑：两个日期框合成一个『计划起止』（issue #622）」（13 passed） |
-| （本单） | `scripts/e2e/modal-form-layout.static.cjs`：③ 里程碑 label 改成 `has: ['计划起止']` / `not: ['开始日期','截止日期','计划开始日期','计划截止日期']`；⑥ 的旧 rules 文案循环只留「项目」；**新增第 ⑨ 组 10 条**（不再有 `ProFormDatePicker` · 有 `ProFormDateRangePicker name="date_range"` · label「计划起止」 · 占位文案 · 表单无 `start_date`/`due_date` 字段 · 回填走 `toDateRange` · 提交拆两字段 · `date_range` 不许漏进提交体 · 必填文案「请选择计划起止日期」· `services/api/pm/milestone.ts` 零改动 + 两字段照旧）⇒ 79 → **89 项** |
-| （本单） | `frontend/e2e/pm-milestone.spec.ts`：新增里程碑那条的 `pickToday(page,'开始日期')` + `pickToday(page,'截止日期')` → `pickTodayRange(page, '计划起止')`（复用 #611 修过的定位器）；import 从 `pickToday` 换成 `pickTodayRange` |
-| （本单） | 本 note + `docs/notes/INDEX.md` |
+| `7e833dda` | `frontend/src/components/pm/milestone/MilestoneModalForm.tsx`：`ProFormDatePicker` ×2 → **一个** `ProFormDateRangePicker name="date_range" label="计划起止"`（`placeholder: ['开始日期','截止日期']` · `style: MODAL_FORM_DATE_PICKER_STYLE` · 必填规则文案合成「请选择计划起止日期」）；`MilestoneFormValues` 去掉 `start_date`/`due_date`、加 `date_range?: (string \| null \| undefined)[]`；新增 `toDateRange()`（照抄 `TaskModalForm.tsx`：两个都有 ⇒ `[开始, 截止]`，只有一个 ⇒ **半截** `[开始]`，都没有 ⇒ `undefined`）；`initialValues` 改为 `date_range: toDateRange(record?.start_date, record?.due_date)`；`onFinish` 先 `const { date_range, deliverables, ...rest } = values` ⇒ 提交体 `...rest` + `start_date: date_range?.[0] ?? ''` + `due_date: date_range?.[1] ?? ''`（`date_range` **不进提交体**） |
+| `7e833dda` | `frontend/src/components/pm/milestone/MilestoneModalForm.test.tsx`：新增 `pickRangeToday()` 助手；新增 describe「计划起止是一个范围选择器（issue #622）」4 条（只有一个日期控件 · 编辑回填两日期 · 只有开始日期 ⇒ 半截回填 · 必填校验「请选择计划起止日期」）；既有 2 条提交用例补 `start_date`/`due_date` 断言与 `not.toHaveProperty('date_range')`（9 passed） |
+| `7e833dda` | `frontend/src/components/pm/modalFormLayout.test.tsx`：④ 里「项目/里程碑」那条改成只剩「项目」（里程碑的日期已合成范围框）；新增「里程碑：两个日期框合成一个『计划起止』（issue #622）」（13 passed） |
+| `7e833dda` | `scripts/e2e/modal-form-layout.static.cjs`：③ 里程碑 label 改成 `has: ['计划起止']` / `not: ['开始日期','截止日期','计划开始日期','计划截止日期']`；⑥ 的旧 rules 文案循环只留「项目」；**新增第 ⑨ 组 10 条**（不再有 `ProFormDatePicker` · 有 `ProFormDateRangePicker name="date_range"` · label「计划起止」 · 占位文案 · 表单无 `start_date`/`due_date` 字段 · 回填走 `toDateRange` · 提交拆两字段 · `date_range` 不许漏进提交体 · 必填文案「请选择计划起止日期」· `services/api/pm/milestone.ts` 零改动 + 两字段照旧）⇒ 79 → **89 项** |
+| `7e833dda` | `frontend/e2e/pm-milestone.spec.ts`：新增里程碑那条的 `pickToday(page,'开始日期')` + `pickToday(page,'截止日期')` → `pickTodayRange(page, '计划起止')`（复用 #611 修过的定位器）；import 从 `pickToday` 换成 `pickTodayRange` |
+| `7e833dda` | 本 note + `docs/notes/INDEX.md` |
 
 **下一步（具体到文件与命令）**：
 
