@@ -4865,3 +4865,15 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **测试**：`TaskListView.test.tsx` 29/29（含新图标断言）· `scripts/e2e/task-view-switcher.static.cjs` 44 项全过 · e2e `pm-task-tree.spec.ts` 补用例。
 
 **PM 独立验收（main 上复跑）**：`task-view-switcher.static.cjs` 44 项全过 · `TaskListView.test.tsx` 29/29。
+
+
+### 2026-12-24 · **v3.5 追加 #621 / #622**（任务/风险弹窗隐藏所属项目 · 里程碑日期改范围选择框）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #621 | 项目详情页签里的任务/风险弹窗：新增/修改隐藏所属项目下拉框（口径同 #618） | 🟢 ready |
+| #622 | 里程碑弹窗：开始/截止日期合成一个范围选择框（参考任务「计划起止」· label 用「计划起止」） | 🟢 ready |
+
+**⭐ 人 2026-12-24 原话**：「新增/修改任务，新增/修改风险也是一样的逻辑，在项目详情页里面，默认就是当前项目，不应该再进行选择所属项目」「新增里程碑的开始和截止日期，参考新增任务的计划起止，使用一个时间范围选择框就行，不用两个」⇒ 确认：任务/风险口径同 #618（不加只读提示）· 里程碑日期 label 用「计划起止」与任务表单一致。

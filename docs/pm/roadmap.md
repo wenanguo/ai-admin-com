@@ -1997,6 +1997,8 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | #607 | **项目/任务的「标签」字段改为标签输入框**：项目 `tags` 与任务 `labels` 从 TextArea 手输 JSON 改成 antd `Select mode="tags"`（自由输入 + 回车创建 + 点 x 删除）· 表单值 `string[]`，打开回填解析 / 提交 `JSON.stringify` 回 JSON 字符串（请求体形状不变 · 后端不动）· trim 非空 + 去重 · ⛔ 不做已有标签候选聚合 | 小 | 低 | ✅ 已完成（PR #613 `d9939cf`） |
 | #609 | **任务树视图展开/收起图标改里程碑同款 `+`/`-` 方框**（只换图标样式 · 位置/缩进/树结构不变 · 叶子占位对齐不变）· ⛔ 不改里程碑展开行机制 · 其他三视图不动 | 小 | 低 | ✅ 已完成（PR #616 `8b02f75`） |
 | #618 | **里程碑弹窗两处优化**：① 里程碑名称放左、所属项目放右（同一行对调）② 项目详情「里程碑」页签（传 `projectId`）里新增/修改**隐藏所属项目下拉框**、`project_id` 自动用当前项目/记录自身；菜单页 `/pm/milestone` 不变 · ⛔ 不加只读提示文字 | 小 | 低 | 🟢 **ready** |
+| #621 | **项目详情页签里的任务/风险弹窗隐藏所属项目下拉框**：`TaskModalForm` / `RiskModalForm` 在项目详情（`projectId` 传了）里新增、修改都不渲染所属项目下拉框 ⇒ `project_id` 自动当前项目/记录自身 · 依赖 `project_id` 的里程碑/负责人候选照常 · 菜单页不变 · ⛔ 不加只读提示 | 小 | 低 | 🟢 **ready** |
+| #622 | **里程碑弹窗开始/截止日期合成一个范围选择框**（参考任务「计划起止」）：`ProFormDateRangePicker` name=`date_range` label「计划起止」· 编辑回填合并 / 提交拆 `start_date`/`due_date`（请求体不变）· 必填校验保留 · 后端不改 | 小 | 低 | 🟢 **ready** |
 
 ## 变更记录
 
@@ -2134,3 +2136,4 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2026-12-24 | **#607 收工**（PR #613 `d9939cf` · 补注 #614 `fe5f3e6`）⇒ 项目 `tags` / 任务 `labels` 改成 antd `Select mode="tags"`（`open: false` ⇒ 回车走 submit · 自动 trim 去重）· 表单值 `string[]`（`parseTagList`/`serializeTagList`）· 请求体仍是 JSON 字符串（后端/service 不动）· 无标签提交 `null`（项目侧原为 `""`，语义等价） |
 | 2026-12-24 | **v3.5 追加 #618**（里程碑弹窗：名称/所属项目顺序 + 项目详情页签隐藏所属项目下拉框） |
 | 2026-12-24 | **#609 收工**（PR #616 `8b02f75`）⇒ 任务树视图展开/收起图标换成里程碑同款 `+`/`-` 方框（只换样式 · 位置/缩进/树结构不变 · 叶子占位对齐不变） |
+| 2026-12-24 | **v3.5 追加 #621 / #622**（任务/风险弹窗隐藏所属项目 + 里程碑日期改范围选择框） |
