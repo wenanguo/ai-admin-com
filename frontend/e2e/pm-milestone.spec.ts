@@ -8,7 +8,7 @@ import {
   gotoModulePage,
   modalFormItem,
   pickInModal,
-  pickToday,
+  pickTodayRange,
   setupModulePage,
   tableRows,
 } from './helpers';
@@ -388,9 +388,8 @@ test.describe('里程碑管理页', () => {
 
     await modalFormItem(page, '里程碑名称').locator('input').fill('E2E 里程碑');
 
-    // 计划区间:两个日期都选今天(提交时序列化成 YYYY-MM-DD 字符串)
-    await pickToday(page, '开始日期');
-    await pickToday(page, '截止日期');
+    // 计划起止:一个范围选择框里选「今天 ~ 今天」（issue #622 · 与任务表单同款）
+    await pickTodayRange(page, '计划起止');
 
     // 状态:字典下拉,提交 dict_value
     await pickInModal(page, '状态', '进行中');

@@ -1,7 +1,7 @@
 import {
   ModalForm,
   ProForm,
-  ProFormDatePicker,
+  ProFormDateRangePicker,
   ProFormDigit,
   ProFormSelect,
   ProFormText,
@@ -49,9 +49,39 @@ export type MilestoneModalProps = {
  * 表单的值:交付物用 JSON 文本编辑(方便手写),
  * 提交前还原成后端要的 dict —— 后端是 JSON 列,不是字符串。
  */
-type MilestoneFormValues = Omit<MilestoneCreateParams, 'deliverables'> & {
+type MilestoneFormValues = Omit<
+  MilestoneCreateParams,
+  'deliverables' | 'start_date' | 'due_date'
+> & {
   deliverables?: string;
+  /**
+   * 计划起止日期（表单里是**一个**范围选择器，issue #622）。
+   *
+   * 形态：`[开始, 截止]`（两个 `YYYY-MM-DD` 字符串）。
+   * 只有开始日期时是**半截** `[开始]`（后端允许只有一个日期）。
+   * ⚠️ **这个字段只活在表单里** ⇒ 提交时拆成后端的 `start_date` / `due_date`
+   *   两个字段（见 `onFinish`）⇒ 后端契约一个字都不改。
+   */
+  date_range?: (string | null | undefined)[];
 };
+
+/**
+ * 行里的两个日期 → 表单里的**一个**范围数组（issue #622，照抄任务表单
+ * `TaskModalForm.tsx` 的 `toDateRange`，issue #327 同款口径）。
+ *
+ * - 两个都有 ⇒ `[开始, 截止]`
+ * - 只有一个有 ⇒ **半截** `[开始]`（后端允许只有一个日期；范围选择器只回填一半）
+ * - 都没有 ⇒ `undefined`（表单里就是空的）
+ *
+ * ⚠️ 半截数组**不许**被补成 `[开始, 开始]` —— 那会凭空造出一个截止日期。
+ */
+function toDateRange(
+  start?: string | null,
+  due?: string | null,
+): (string | undefined)[] | undefined {
+  if (!start && !due) return undefined;
+  return [start ?? undefined, due ?? undefined];
+}
 
 /** 是不是一个 JSON 对象(不是数组、不是 null) */
 function isJsonObject(value: unknown): value is Record<string, unknown> {
@@ -159,8 +189,8 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         project_id: fixedProjectId ?? undefined,
         name: record?.name ?? undefined,
         description: record?.description ?? undefined,
-        start_date: record?.start_date ?? undefined,
-        due_date: record?.due_date ?? undefined,
+        // 开始 / 截止两个日期合成一个范围（issue #622）
+        date_range: toDateRange(record?.start_date, record?.due_date),
         // 规则独占的状态不注册成表单字段(只读展示),这里也不回填
         status_code: ruleEngineStatus ? undefined : currentStatus,
         // 交付物存的是 dict,表单里编辑成 JSON 文本
@@ -185,8 +215,15 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
       onOpenChange={onOpenChange}
       onFinish={async (values) => {
         // 交付物:JSON 文本 → dict(后端是 JSON 列)
+        // date_range 是纯前端字段（issue #622）⇒ 不进提交体（后端不认识它）
+        const { date_range, deliverables, ...rest } = values;
         const payload: MilestoneCreateParams = {
-          ...values,
+          ...rest,
+          // ⚠️ **后端契约一个字都不改**：表单里是一个范围，这里**拆成两个字段**
+          //    （`YYYY-MM-DD` 字符串，与原来的两个单日期框完全一致）
+          //    必填规则（请选择计划起止日期）保证两者都有
+          start_date: date_range?.[0] ?? '',
+          due_date: date_range?.[1] ?? '',
           /*
             **项目详情页签模式**（issue #618）：没有「所属项目」下拉框 ⇒ 表单里
             没有这一项 ⇒ 提交时补上（整对象 PUT / Create 都必填 project_id）。
@@ -203,7 +240,7 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
             回传的是记录里那个值,不是人挑的值。
           */
           status_code: ruleEngineStatus ?? values.status_code,
-          deliverables: toDeliverables(values.deliverables),
+          deliverables: toDeliverables(deliverables),
         };
         // 成功提示由请求层统一弹(后端信封里的 msg),这里返回 true/false 决定是否关闭弹窗
         return onSubmit(payload);
@@ -261,19 +298,23 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         colProps={{ span: 24 }}
         fieldProps={{ rows: 3 }}
       />
-      {/* ModalForm 默认 dateFormatter='string',提交的就是 YYYY-MM-DD 字符串 */}
-      {/* ⚠️ label 缩短了（issue #312），但 `rules` 的文案**一字不动**（不许改校验规则） */}
-      <ProFormDatePicker
-        name="start_date"
-        label="开始日期"
-        rules={[{ required: true, message: '请选择计划开始日期' }]}
-        fieldProps={{ style: MODAL_FORM_DATE_PICKER_STYLE }}
-      />
-      <ProFormDatePicker
-        name="due_date"
-        label="截止日期"
-        rules={[{ required: true, message: '请选择计划截止日期' }]}
-        fieldProps={{ style: MODAL_FORM_DATE_PICKER_STYLE }}
+      {/*
+        计划起止：**一个**范围选择器（issue #622，照抄任务表单 issue #327 的做法）。
+        ⚠️ 表单里只有**一个**字段（`date_range`）⇒ 提交时在 `onFinish` 里
+        **拆成**后端的 `start_date` / `due_date` 两个字段
+        ⇒ 后端契约一个字都不改（`services/api/pm/milestone.ts` 零改动）。
+        ⚠️ ModalForm 默认 `dateFormatter='string'` ⇒ 提交的是 `YYYY-MM-DD` 字符串。
+        ⚠️ 必填校验保留（原来两个日期框都必填）⇒ 合成范围必填；
+        文案从「请选择计划开始/截止日期」合成一句「请选择计划起止日期」（issue #622）。
+      */}
+      <ProFormDateRangePicker
+        name="date_range"
+        label="计划起止"
+        rules={[{ required: true, message: '请选择计划起止日期' }]}
+        fieldProps={{
+          placeholder: ['开始日期', '截止日期'],
+          style: MODAL_FORM_DATE_PICKER_STYLE,
+        }}
       />
       {ruleEngineStatus ? (
         /*

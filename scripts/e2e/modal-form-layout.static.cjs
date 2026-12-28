@@ -10,6 +10,14 @@
  * （两个日期框合成一个「计划起止」）⇒ 并**新增 ⑦**（三列并排 + 范围框 +
  * 后端契约零改动）⇒ 其余各组**一条不许动**。
  *
+ * ⚠️ **issue #618 更新**：**里程碑**弹窗 ⇒ ③ 里「里程碑」那行 label 顺序不变，
+ * **新增 ⑧**（字段顺序 + 项目详情页签隐藏所属项目）。
+ *
+ * ⚠️ **issue #622 更新**：**里程碑**弹窗的日期也合成一个「计划起止」范围框
+ * （照抄任务表单 issue #327 的做法）⇒ ③ 里「里程碑」那一行改了（同任务）·
+ * ⑥ 的 rules 文案只留「项目」（里程碑的合成「请选择计划起止日期」）·
+ * **新增 ⑨**（范围框 + 回填合并 / 提交拆分 + 后端契约零改动）。
+ *
  * ## 为什么要有它
  *
  * 这次改的是**四个弹窗（任务 / 项目 / 里程碑 / 风险）**的表单布局。
@@ -199,9 +207,10 @@ console.log('③ 长 label：已缩短（旧的文案不许回来）');
       not: ['开始日期', '截止日期', '计划开始日期', '计划截止日期'],
     },
     项目: { has: ['开始日期', '截止日期'], not: ['计划开始日期', '计划截止日期'] },
+    // ⚠️ 里程碑弹窗的两个日期框也**合成一个**了（issue #622，照抄任务 #327）
     里程碑: {
-      has: ['开始日期', '截止日期'],
-      not: ['计划开始日期', '计划截止日期'],
+      has: ['计划起止'],
+      not: ['开始日期', '截止日期', '计划开始日期', '计划截止日期'],
     },
     风险: { has: ['缓解截止', '升级触发'], not: ['缓解措施截止', '升级触发时间'] },
   };
@@ -279,14 +288,12 @@ console.log('⑥ 不许动的东西：弹窗宽度 / 两列栅格 / 校验规则
   }
 
   // 校验规则的文案**一字不动**（label 改了，rules 没改 ⇒ 两边对不上是故意的）
-  for (const key of ['项目', '里程碑']) {
+  // ⚠️ issue #622：里程碑的日期合成范围框后，两条日期文案合成一句
+  //    「请选择计划起止日期」⇒ 这里只剩「项目」还是两条旧文案（里程碑见 ⑨）
+  for (const key of ['项目']) {
     const messages = messageValues(
       stripComments(
-        read(
-          key === '项目'
-            ? 'frontend/src/components/pm/project/ProjectModalForm.tsx'
-            : 'frontend/src/components/pm/milestone/MilestoneModalForm.tsx',
-        ),
+        read('frontend/src/components/pm/project/ProjectModalForm.tsx'),
       ),
     );
     check(
@@ -413,6 +420,76 @@ console.log('⑧ 里程碑弹窗：名称在左 / 所属项目在右 + 项目详
     'MilestoneListView：把 projectId 传给 MilestoneModalForm',
     /<MilestoneModalForm[\s\S]{0,400}?projectId=\{projectId\}/.test(listSource),
     '列表页没把 projectId 传下去 ⇒ 弹窗不知道自己在项目详情页签里',
+  );
+}
+
+// ─────────────── ⑨ 里程碑弹窗：计划起止一个范围框（issue #622） ───────────────
+console.log('⑨ 里程碑弹窗：开始/截止日期合成一个「计划起止」范围框（issue #622）');
+{
+  const MILESTONE_FILE =
+    'frontend/src/components/pm/milestone/MilestoneModalForm.tsx';
+  const source = stripComments(read(MILESTONE_FILE));
+
+  check(
+    '里程碑弹窗：不再有独立的 ProFormDatePicker（两个日期框已经合成一个）',
+    !source.includes('ProFormDatePicker'),
+    '还有 ProFormDatePicker ⇒ 开始/截止还是两个独立日期框',
+  );
+  check(
+    '里程碑弹窗：有一个 ProFormDateRangePicker（name="date_range"）',
+    /ProFormDateRangePicker[\s\S]{0,400}?name="date_range"/.test(source),
+    '没有范围选择器 ⇒ 不是「一个输入口选时间范围」',
+  );
+  check(
+    '里程碑弹窗：label 是「计划起止」（与任务表单一致）',
+    /label="计划起止"/.test(source),
+    'label 不是「计划起止」⇒ 与任务表单不一致',
+  );
+  check(
+    '里程碑弹窗：占位文案是 [开始日期, 截止日期]',
+    /placeholder:\s*\[\s*'开始日期',\s*'截止日期'\s*\]/.test(source),
+    '占位文案不对（要与任务表单一致）',
+  );
+  check(
+    '里程碑弹窗：表单里不再有 start_date / due_date 两个字段',
+    !/name="start_date"/.test(source) && !/name="due_date"/.test(source),
+    '表单里还有两个日期字段 ⇒ 还是两个输入口',
+  );
+  check(
+    '里程碑弹窗：编辑回填把两个日期合成一个范围（toDateRange）',
+    /date_range:\s*toDateRange\(/.test(source),
+    '回填没走 toDateRange ⇒ 编辑时范围框里是空的',
+  );
+  check(
+    '里程碑弹窗：提交时把范围**拆成**后端的 start_date / due_date 两个字段',
+    /start_date:\s*date_range\?\.\[0\]/.test(source) &&
+      /due_date:\s*date_range\?\.\[1\]/.test(source),
+    '提交没把范围拆成 start_date / due_date ⇒ 后端收不到日期',
+  );
+  check(
+    '里程碑弹窗：date_range 是纯前端字段，不许漏进提交体',
+    /const\s*\{[^}]*date_range[^}]*\.\.\.rest\s*\}\s*=\s*values/.test(
+      source,
+    ),
+    '提交体是 ...values ⇒ 会把 date_range 一起发给后端（后端不认识它）',
+  );
+  check(
+    '里程碑弹窗：必填校验保留（文案「请选择计划起止日期」）',
+    /请选择计划起止日期/.test(source),
+    '范围框没有必填规则 ⇒ 不选日期也能提交',
+  );
+
+  // ⭐ **后端契约零改动**（issue 不许改 services/api/pm/milestone.ts）
+  const service = read('frontend/src/services/api/pm/milestone.ts');
+  check(
+    '后端契约零改动：services/api/pm/milestone.ts 里没有 date_range',
+    !service.includes('date_range'),
+    'service 层出现了 date_range ⇒ 后端契约被改了（issue 明令不许改）',
+  );
+  check(
+    '后端契约零改动：start_date / due_date 两个字段照旧',
+    service.includes('start_date:') && service.includes('due_date:'),
+    'service 层的两个日期字段不见了',
   );
 }
 

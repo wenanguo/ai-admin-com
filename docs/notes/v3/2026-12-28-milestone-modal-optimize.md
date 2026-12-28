@@ -9,18 +9,18 @@
 
 ## 状态
 
-**已完成**（待合并）。
+**已合并**（2026-12-28 合并进 `main`，squash 提交 `93013088`；PR #624 · issue #618 已随之关闭）。
 
 ## 已完成
 
 | 提交 | 做了什么 |
 | ---- | -------- |
-| （本单） | `frontend/src/components/pm/milestone/MilestoneModalForm.tsx`：`name`（里程碑名称）挪到 `project_id`（所属项目）之前（同一行左右格对调）；新增 `projectId?: number` prop；`lockProject = projectId != null` 时**不渲染**「所属项目」`ProFormSelect`（不是 disabled，不加只读提示文字）；`fixedProjectId = record?.project_id ?? projectId` 用于 `initialValues.project_id` 与提交时补 `project_id`（`lockProject && fixedProjectId != null` 才补 —— 菜单页不覆盖用户选的） |
-| （本单） | `frontend/src/components/pm/milestone/MilestoneListView.tsx`：`<MilestoneModalForm … projectId={projectId} />` 把 `projectId` 传下去 |
-| （本单） | **新单测** `frontend/src/components/pm/milestone/MilestoneModalForm.test.tsx`（5 条）：字段顺序（名称在所属项目之前且紧挨着）· 详情模式新增无下拉且提交带当前 `project_id` · 详情模式编辑无下拉且提交带记录自身 `project_id` · 菜单模式仍有下拉且必填校验不变 · 菜单模式编辑回显项目名 |
-| （本单） | `frontend/src/components/pm/milestone/MilestoneListView.test.tsx`：新增 `MilestoneListView · 弹窗的所属项目（issue #618）` 两条（传 `projectId` ⇒ 新增弹窗无「所属项目」；不传 ⇒ 仍有） |
-| （本单） | `scripts/e2e/modal-form-layout.static.cjs`：新增第 ⑧ 组 8 条断言（label 有名称/所属项目 · 名称在所属项目之前 · 接 `projectId` prop · `lockProject ? null : (` 隐藏 · 隐藏时补 `project_id` · 不加只读提示文字 · 列表把 `projectId` 传给弹窗）⇒ 71 → 79 项 |
-| （本单） | 本 note + `docs/notes/INDEX.md` |
+| `c843802` | `frontend/src/components/pm/milestone/MilestoneModalForm.tsx`：`name`（里程碑名称）挪到 `project_id`（所属项目）之前（同一行左右格对调）；新增 `projectId?: number` prop；`lockProject = projectId != null` 时**不渲染**「所属项目」`ProFormSelect`（不是 disabled，不加只读提示文字）；`fixedProjectId = record?.project_id ?? projectId` 用于 `initialValues.project_id` 与提交时补 `project_id`（`lockProject && fixedProjectId != null` 才补 —— 菜单页不覆盖用户选的） |
+| `c843802` | `frontend/src/components/pm/milestone/MilestoneListView.tsx`：`<MilestoneModalForm … projectId={projectId} />` 把 `projectId` 传下去 |
+| `c843802` | **新单测** `frontend/src/components/pm/milestone/MilestoneModalForm.test.tsx`（5 条）：字段顺序（名称在所属项目之前且紧挨着）· 详情模式新增无下拉且提交带当前 `project_id` · 详情模式编辑无下拉且提交带记录自身 `project_id` · 菜单模式仍有下拉且必填校验不变 · 菜单模式编辑回显项目名 |
+| `c843802` | `frontend/src/components/pm/milestone/MilestoneListView.test.tsx`：新增 `MilestoneListView · 弹窗的所属项目（issue #618）` 两条（传 `projectId` ⇒ 新增弹窗无「所属项目」；不传 ⇒ 仍有） |
+| `c843802` | `scripts/e2e/modal-form-layout.static.cjs`：新增第 ⑧ 组 8 条断言（label 有名称/所属项目 · 名称在所属项目之前 · 接 `projectId` prop · `lockProject ? null : (` 隐藏 · 隐藏时补 `project_id` · 不加只读提示文字 · 列表把 `projectId` 传给弹窗）⇒ 71 → 79 项 |
+| `c843802` | 本 note + `docs/notes/INDEX.md` |
 
 **下一步（具体到文件与命令）**：
 
@@ -78,6 +78,8 @@ cd frontend && npm run build && npx playwright test e2e/pm-milestone.spec.ts e2e
 3. ⚠️ **antd v6 的下拉 / 日期面板要用 pointer 事件打开**：DOM 层的 `.click()` 打不开下拉 ⇒ 单测里派发 `pointerdown` + `mousedown` + `click`；日期面板有多个时取**最后一个可见的**（`visiblePickerToday()`）。
 4. ⚠️ **`ProFormSelect` 是字典 / 远程候选回来才渲染 `.ant-select`** ⇒ 断言前先 `vi.waitFor` 等 `.ant-select` 出现（`formItem('状态')?.querySelector('.ant-select')`）。
 5. ⛔ 不要动里程碑列表的列 / 展开子表 / 筛选 / 详情抽屉（issue #618 的「不做」栏）。
+6. ⚠️ **本 PR 的 CI e2e 曾红一次**（`user-management.spec.ts` 的 `page.waitForLoadState('networkidle')` 30s 超时）—— 与本单**无关**（里程碑弹窗没碰那个页面），同一 PR 的另一条 e2e run 是绿的 ⇒ 重跑即绿（`gh run rerun <runId> --failed`）。**下次看到 e2e 红先看是哪条用例**，别直接当自己的锅。
+7. ⚠️ **别并行跑两个 vitest 实例**（比如一边在主 checkout 跑全量、一边在工作区跑单文件）⇒ 抢 CPU ⇒ 既有 flaky（`PermissionModal`）随机红。工作区跑完再跑主 checkout 的基线。
 
 ## 关联
 

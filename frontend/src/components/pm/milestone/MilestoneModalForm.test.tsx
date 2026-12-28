@@ -1,13 +1,18 @@
 /**
- * **里程碑弹窗**的测试（issue #618）。
+ * **里程碑弹窗**的测试（issue #618 · #622）。
  *
- * 钉死三件事：
+ * issue #618 钉死三件事：
  *
  * 1. **字段顺序**：里程碑名称在前（左）· 所属项目紧随其后（右）—— 同一行；
  * 2. **项目详情「里程碑」页签模式**（传了 `projectId`）：新增 / 编辑都**不渲染**
  *    「所属项目」下拉框（DOM 里没有该表单项 · 不加只读提示文字）；
  *    `project_id` 自动用当前项目（新增）/ 记录自身的 `project_id`（编辑）并随提交发出；
  * 3. **菜单页模式**（不传 `projectId`）：所属项目下拉框照旧显示（必填校验不变）。
+ *
+ * issue #622 钉死「计划起止」：两个日期框合成一个范围选择器 ⇒
+ * 表单里只有一个日期控件（没有「开始日期」「截止日期」两个表单项）·
+ * 编辑回填把两个日期合成一个范围 · 提交拆回 `start_date` / `due_date` 两个字段
+ * （`date_range` 不许漏给后端）· 必填校验保留（「请选择计划起止日期」）。
  *
  * ⚠️ **为什么是浏览器模式**：要断言的是**真实 DOM**（表单项在不在 · 先后顺序）
  *    ⇒ 本仓的 vitest 跑 browser mode。
@@ -112,6 +117,51 @@ function visiblePickerToday(): HTMLElement | null {
   );
   const panel = panels[panels.length - 1];
   return panel?.querySelector<HTMLElement>('td.ant-picker-cell-today') ?? null;
+}
+
+/** 范围选择器的两个输入框（开始 / 截止） */
+function rangeInputs(): HTMLInputElement[] {
+  return Array.from(
+    document.querySelectorAll<HTMLInputElement>(
+      '.ant-modal .ant-picker-range input',
+    ),
+  );
+}
+
+/**
+ * 在「计划起止」范围选择器里选「今天 ~ 今天」（点日历格子，像真人那样）。
+ *
+ * ⚠️ 选完开始日期**面板不关**（在等结束日期）⇒ 再点同一格就是截止日期。
+ */
+async function pickRangeToday(): Promise<void> {
+  const inputs = rangeInputs();
+  expect(inputs.length, '范围选择器要有两个输入框').toBe(2);
+  inputs[0].click();
+  await vi.waitFor(
+    () => {
+      expect(visiblePickerToday(), '范围选择器的日期面板要打开').toBeTruthy();
+    },
+    { timeout: 10_000 },
+  );
+  visiblePickerToday()?.click();
+  await vi.waitFor(
+    () => {
+      expect(rangeInputs()[0].value, '开始日期要选中').toMatch(
+        /^\d{4}-\d{2}-\d{2}$/,
+      );
+    },
+    { timeout: 10_000 },
+  );
+  // 第二次点同一格 = 截止日期（同一天）
+  visiblePickerToday()?.click();
+  await vi.waitFor(
+    () => {
+      expect(rangeInputs()[1].value, '截止日期要选中').toMatch(
+        /^\d{4}-\d{2}-\d{2}$/,
+      );
+    },
+    { timeout: 10_000 },
+  );
 }
 
 /** 点弹窗里的「确定」 */
@@ -246,22 +296,8 @@ describe('里程碑弹窗（issue #618）', () => {
     expect(option, '下拉里要有「未开始」').toBeTruthy();
     (option as HTMLElement).click();
 
-    // 开始 / 截止日期：点开面板选「今天」那一格
-    for (const label of ['开始日期', '截止日期']) {
-      const picker = formItem(label)?.querySelector<HTMLElement>('.ant-picker');
-      expect(picker, `要有${label}选择器`).toBeTruthy();
-      (picker as HTMLElement).querySelector<HTMLElement>('input')?.click();
-      await vi.waitFor(
-        () => {
-          expect(
-            visiblePickerToday(),
-            `${label}的日期面板要打开`,
-          ).toBeTruthy();
-        },
-        { timeout: 10_000 },
-      );
-      visiblePickerToday()?.click();
-    }
+    // 计划起止：一个范围框里选「今天 ~ 今天」（issue #622）
+    await pickRangeToday();
 
     await clickSubmit();
     await vi.waitFor(
@@ -278,6 +314,11 @@ describe('里程碑弹窗（issue #618）', () => {
     expect(payload.project_id, 'project_id 自动用当前项目').toBe(7);
     expect(payload.name).toBe('新里程碑');
     expect(payload.status_code).toBe('upcoming');
+    // ⭐ issue #622：提交的是 start_date / due_date 两个字段（YYYY-MM-DD），
+    //    表单里的纯前端字段 date_range **不许**漏给后端
+    expect(payload.start_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(payload.due_date).toBe(payload.start_date);
+    expect(payload).not.toHaveProperty('date_range');
   });
 
   it('项目详情模式 · 编辑：没有「所属项目」下拉框，提交用记录自身的 project_id', async () => {
@@ -306,6 +347,10 @@ describe('里程碑弹窗（issue #618）', () => {
     expect(payload.project_id, 'project_id 用记录自身的').toBe(7);
     expect(payload.name).toBe('需求分析');
     expect(payload.status_code).toBe('in_progress');
+    // ⭐ issue #622：编辑提交也照旧拆成 start_date / due_date
+    expect(payload.start_date).toBe('2026-12-01');
+    expect(payload.due_date).toBe('2026-12-20');
+    expect(payload).not.toHaveProperty('date_range');
   });
 
   it('菜单页模式（不传 projectId）：所属项目下拉框照旧显示，且必填', async () => {
@@ -336,6 +381,76 @@ describe('里程碑弹窗（issue #618）', () => {
           formItem('所属项目')?.textContent ?? '',
           '下拉要把 project_id 回显成项目名',
         ).toContain('AIPM 核心项目');
+      },
+      { timeout: 10_000 },
+    );
+  });
+});
+
+describe('里程碑弹窗：计划起止是一个范围选择器（issue #622）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearDictOptionsCache();
+    mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
+      data: DICTS[dictType] ?? [],
+    }));
+    mocks.listProjects.mockResolvedValue({
+      data: {
+        items: [
+          { id: 7, name: 'AIPM 核心项目' },
+          { id: 8, name: '另一个项目' },
+        ],
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  it('表单里只有一个日期控件（范围选择器），不再有两个独立日期框', async () => {
+    await renderModal();
+
+    const pickers = document.querySelectorAll('.ant-modal .ant-picker');
+    expect(pickers.length, '弹窗里只该有一个日期控件').toBe(1);
+    expect(
+      pickers[0].classList.contains('ant-picker-range'),
+      '那个日期控件要是范围选择器',
+    ).toBe(true);
+
+    // 不再有「开始日期」「截止日期」两个独立的表单项
+    expect(formItem('开始日期')).toBeFalsy();
+    expect(formItem('截止日期')).toBeFalsy();
+    expect(formItem('计划起止'), '要有「计划起止」这一项').toBeTruthy();
+  });
+
+  it('编辑回填：两个日期都在 ⇒ 范围框里显示这两个日期', async () => {
+    await renderModal({ record: milestoneRow({ project_id: 7 }) });
+
+    const inputs = rangeInputs();
+    expect(inputs.length, '范围选择器要有两个输入框').toBe(2);
+    expect(inputs[0].value).toBe('2026-12-01');
+    expect(inputs[1].value).toBe('2026-12-20');
+  });
+
+  it('编辑回填：只有开始日期 ⇒ 半截回填（不丢开始日期、不造截止日期）', async () => {
+    await renderModal({
+      record: milestoneRow({ project_id: 7, due_date: null }),
+    });
+
+    const inputs = rangeInputs();
+    expect(inputs.length).toBe(2);
+    expect(inputs[0].value, '开始日期不许丢').toBe('2026-12-01');
+    expect(inputs[1].value, '没有截止日期就是空的').toBe('');
+  });
+
+  it('必填校验保留：不选计划起止 ⇒ 报「请选择计划起止日期」', async () => {
+    await renderModal({ projectId: 7 });
+
+    await clickSubmit();
+    await vi.waitFor(
+      () => {
+        expect(document.body.textContent ?? '').toContain('请选择计划起止日期');
       },
       { timeout: 10_000 },
     );
