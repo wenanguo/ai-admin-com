@@ -4890,3 +4890,16 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⭐ 人 2026-12-24 原话**：「项目管理 页面，新增填入默认值，状态为 规划中，优先级为低，可见性为 公开，开始日期和截止日期用一个时间范围选择框」
 
 **📌 PM 查到的字典码**（自 e2e fixture `frontend/e2e/pm-project-fixture.ts`）：状态 规划中 = `planning` · 优先级 低 = `P3`（`module_pm_priority` 与任务同一套 P0–P3）· 可见性 公开 = `public`。三个下拉框**照常显示**（只预选默认值）· 编辑态用记录原值不覆盖。
+
+
+### 2026-12-24 · **v3.5 追加 #628**（任务列表横向滚动固定 ID/任务标题两列）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #628 | 任务列表横向滚动时，「ID」「任务标题」两列固定在左侧不动 | 🟢 ready |
+
+**⭐ 人 2026-12-24 原话**：「任务列表中 向右滑动，固定ID 和 任务标题 两列不滑动」
+
+**📌 PM 查到的现状**：`components/pm/columns/task.tsx` 的 `ID`（width 80）与 `任务标题`（width 220）两列**都已有宽度** ⇒ antd `fixed: "left"` 可直接生效；表格已有 `scroll={{ x: "max-content" }}`（TaskListView.tsx 约 713 行）⇒ 横向滚动模式已具备。标题列的树形渲染（缩进 + 展开按钮）照旧 ⇒ 固定列里仍可展开/收起。
