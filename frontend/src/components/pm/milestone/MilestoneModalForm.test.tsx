@@ -17,9 +17,10 @@
  * ⚠️ **为什么是浏览器模式**：要断言的是**真实 DOM**（表单项在不在 · 先后顺序）
  *    ⇒ 本仓的 vitest 跑 browser mode。
  */
+
+import { waitForSubmitButtonReady } from '@root/tests/modal-submit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
-import { waitForSubmitButtonReady } from '@root/tests/modal-submit';
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
 import type {
   MilestoneCreateParams,
@@ -134,9 +135,14 @@ function rangeInputs(): HTMLInputElement[] {
  * ⚠️ 选完开始日期**面板不关**（在等结束日期）⇒ 再点同一格就是截止日期。
  */
 async function pickRangeToday(): Promise<void> {
-  const inputs = rangeInputs();
-  expect(inputs.length, '范围选择器要有两个输入框').toBe(2);
-  inputs[0].click();
+  // ⚠️ 等范围框真的挂上（字典/下拉重渲染的瞬间可能还查不到 ⇒ 直接断言会 flaky）
+  await vi.waitFor(
+    () => {
+      expect(rangeInputs().length, '范围选择器要有两个输入框').toBe(2);
+    },
+    { timeout: 10_000 },
+  );
+  rangeInputs()[0].click();
   await vi.waitFor(
     () => {
       expect(visiblePickerToday(), '范围选择器的日期面板要打开').toBeTruthy();
@@ -175,10 +181,9 @@ async function clickSubmit(): Promise<void> {
 }
 
 /** 渲染弹窗（不给 record = 新增） */
-async function renderModal(options: {
-  record?: MilestoneOut;
-  projectId?: number;
-} = {}) {
+async function renderModal(
+  options: { record?: MilestoneOut; projectId?: number } = {},
+) {
   const onSubmit = vi.fn(async (_values: MilestoneCreateParams) => true);
   const result = await render(
     <MilestoneModalForm
@@ -243,9 +248,9 @@ describe('里程碑弹窗（issue #618）', () => {
       '项目详情页签里新增里程碑不该出现「所属项目」下拉框',
     ).toBeFalsy();
     // ⛔ 不加只读提示文字
-    expect(document.querySelector('.ant-modal')?.textContent ?? '').not.toContain(
-      '当前项目',
-    );
+    expect(
+      document.querySelector('.ant-modal')?.textContent ?? '',
+    ).not.toContain('当前项目');
 
     // 填必填项（名称 + 状态 + 开始/截止日期）
     const nameInput = formItem('里程碑名称')?.querySelector('input');
@@ -266,9 +271,8 @@ describe('里程碑弹窗（issue #618）', () => {
       },
       { timeout: 10_000 },
     );
-    const statusSelect = formItem('状态')?.querySelector<HTMLElement>(
-      '.ant-select',
-    );
+    const statusSelect =
+      formItem('状态')?.querySelector<HTMLElement>('.ant-select');
     expect(statusSelect, '要有状态下拉').toBeTruthy();
     // ⚠️ antd v6 的下拉靠 pointer 事件打开（DOM 层的 .click() 打不开）
     const combo = formItem('状态')?.querySelector<HTMLElement>(
@@ -411,8 +415,16 @@ describe('里程碑弹窗：计划起止是一个范围选择器（issue #622）
   it('表单里只有一个日期控件（范围选择器），不再有两个独立日期框', async () => {
     await renderModal();
 
+    await vi.waitFor(
+      () => {
+        expect(
+          document.querySelectorAll('.ant-modal .ant-picker').length,
+          '弹窗里只该有一个日期控件',
+        ).toBe(1);
+      },
+      { timeout: 10_000 },
+    );
     const pickers = document.querySelectorAll('.ant-modal .ant-picker');
-    expect(pickers.length, '弹窗里只该有一个日期控件').toBe(1);
     expect(
       pickers[0].classList.contains('ant-picker-range'),
       '那个日期控件要是范围选择器',
@@ -427,8 +439,13 @@ describe('里程碑弹窗：计划起止是一个范围选择器（issue #622）
   it('编辑回填：两个日期都在 ⇒ 范围框里显示这两个日期', async () => {
     await renderModal({ record: milestoneRow({ project_id: 7 }) });
 
+    await vi.waitFor(
+      () => {
+        expect(rangeInputs().length, '范围选择器要有两个输入框').toBe(2);
+      },
+      { timeout: 10_000 },
+    );
     const inputs = rangeInputs();
-    expect(inputs.length, '范围选择器要有两个输入框').toBe(2);
     expect(inputs[0].value).toBe('2026-12-01');
     expect(inputs[1].value).toBe('2026-12-20');
   });
@@ -438,8 +455,13 @@ describe('里程碑弹窗：计划起止是一个范围选择器（issue #622）
       record: milestoneRow({ project_id: 7, due_date: null }),
     });
 
+    await vi.waitFor(
+      () => {
+        expect(rangeInputs().length, '范围选择器要有两个输入框').toBe(2);
+      },
+      { timeout: 10_000 },
+    );
     const inputs = rangeInputs();
-    expect(inputs.length).toBe(2);
     expect(inputs[0].value, '开始日期不许丢').toBe('2026-12-01');
     expect(inputs[1].value, '没有截止日期就是空的').toBe('');
   });
