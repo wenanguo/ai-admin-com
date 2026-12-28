@@ -277,8 +277,11 @@ async function pickChecked(
 async function pickTodayDateTime(page: Page, label: string): Promise<void> {
   await expect(page.locator('.ant-picker-dropdown:visible')).toHaveCount(0);
   await modalFormItem(page, label).locator('.ant-picker input').click();
+  // ⚠️ `ant-picker-cell-in-view` 不能少（详见 helpers.ts 的 TODAY_CELL_SELECTOR 注释）：
+  //   antd 的双面板（本月 + 下月）在**月末**会让下月面板的前置占位格也带上
+  //   `ant-picker-cell-today` ⇒ 不加 `in-view` 就会匹配到 2 个 ⇒ 严格模式报错。
   const todayCell = page.locator(
-    '.ant-picker-dropdown:visible .ant-picker-cell-today',
+    '.ant-picker-dropdown:visible .ant-picker-cell-in-view.ant-picker-cell-today',
   );
   await expect(todayCell).toBeVisible();
   await todayCell.click();

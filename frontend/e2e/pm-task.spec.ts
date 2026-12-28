@@ -799,6 +799,56 @@ test.describe('任务管理页', () => {
     expect(JSON.stringify(body)).not.toContain('待办');
   });
 
+  test('月末时选「今天」不歧义（回归 · antd 双面板重复 today 单元格）', async ({
+    page,
+  }) => {
+    /*
+     * 回归用例（2026-12-28 main 上 e2e 红的那两条的根因）。
+     *
+     * ## 现象
+     *   `.ant-picker-dropdown:visible .ant-picker-cell-today` **匹配到 2 个**
+     *   ⇒ Playwright 严格模式报错 ⇒ 「新增任务：默认值…（issue #365）」与
+     *   「任务表单提交全部必填字段」两条用例红。
+     *
+     * ## 根因（不是功能 bug，是**测试定位器**的 bug）
+     *   antd 的**范围选择器**下拉渲染**两个月份面板**（本月 + 下月），
+     *   而**下月面板的前置占位格**（上个月末尾那几天）**也会被标上
+     *   `ant-picker-cell-today`** —— 当「今天」正好落在**月末**那几天时。
+     *   实测 2026-12-28：下月面板（2027年1月）的首行前置格里就有一个
+     *   `title="2026-12-28"` 的 today 单元格 ⇒ 两个都带 today class。
+     *
+     * ## 为什么这个用例是**确定性**的
+     *   把时钟**固定**到 2026-12-28（月末窗口里）⇒ 不管哪天跑，
+     *   都会命中「下月前置格里也有今天」这个场景 ⇒ ⇒
+     *   **改回旧定位器（去掉 `in-view`）这个用例必红**。
+     */
+    // ⚠️ 固定时钟要在**打开弹窗之前**设好：面板渲染「今天」时读的就是 Date.now()
+    await page.clock.setFixedTime(new Date('2026-12-28T10:00:00Z'));
+    await setupTaskPage(page);
+    await gotoModulePage(
+      page,
+      TASK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('任务管理'),
+    );
+    await page.getByRole('button', { name: '新增' }).click();
+    await expect(page.locator('.ant-modal')).toBeVisible();
+
+    await pickChecked(page, '所属项目', 'AIPM 核心项目');
+    await modalFormItem(page, '任务标题').locator('input').fill('E2E 月末选今天');
+    // 计划起止：今天 ~ 今天 = **1 天** ⇒ 预估工时自动算成 **8**
+    await pickTodayRange(page, '计划起止');
+    const estimateInput = modalFormItem(page, '预估工时').locator('input');
+    await expect(estimateInput).toHaveValue('8');
+
+    // 面板里应该**只有一个**「今天」（本月面板里的那个）
+    await modalFormItem(page, '计划起止').locator('.ant-picker input').first().click();
+    await expect(
+      page.locator(
+        '.ant-picker-dropdown:visible .ant-picker-cell-in-view.ant-picker-cell-today',
+      ),
+    ).toHaveCount(1);
+  });
+
   test('任务表单提交全部必填字段', async ({ page }) => {
     /*
       这个用例最重:连开 6 个下拉(项目/里程碑/类型/状态/优先级/负责人)

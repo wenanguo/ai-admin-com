@@ -533,6 +533,27 @@ export async function pickInModal(
     .click();
 }
 
+/**
+ * 「今天」单元格的定位器。
+ *
+ * ⚠️ **为什么必须带 `ant-picker-cell-in-view`**（实测踩到 · 2026-12-28 月末）：
+ *   antd 的**范围选择器**（`ProFormDateRangePicker`）的下拉会渲染**两个月份面板**
+ *   （本月 + 下月，例：2026年12月 + 2027年1月）。
+ *   而**下月面板的前置占位格**（上个月末尾那几天）**也会被 antd 标上
+ *   `ant-picker-cell-today`**（当「今天」正好落在月末那几天时）——
+ *   实测 2026-12-28：2027年1月的首行前置格里就有一个 `title="2026-12-28"` 的
+ *   「今天」单元格 ⇒ ⇒ `.ant-picker-cell-today` **匹配到 2 个** ⇒ ⇒
+ *   Playwright **严格模式**直接报 strict-mode violation ⇒ 用例红。
+ *
+ * ✅ **正确写法**：加上 `ant-picker-cell-in-view`——
+ *   **本月面板里真正的「今天」**带这个 class（`in-view` = 该格子属于当前显示的月份），
+ *   **下月面板的占位格不带** ⇒ ⇒ 必然只匹配 1 个。
+ *   ⚠️ 这是**测试定位器**的问题，**不是功能 bug**（功能侧点哪个都是今天）。
+ *   ⚠️ 失效窗口 = **每月的最后几天**（今天落进下月前置格的那几天）。
+ */
+export const TODAY_CELL_SELECTOR =
+  '.ant-picker-dropdown:visible .ant-picker-cell-in-view.ant-picker-cell-today';
+
 /** 在弹窗的日期表单项里选「今天」(提交时序列化成 YYYY-MM-DD 字符串) */
 export async function pickToday(page: Page, label: string): Promise<void> {
   // 日期面板开合有动画:上一个面板还没关完(仍 display:block)就点下一个
@@ -540,9 +561,7 @@ export async function pickToday(page: Page, label: string): Promise<void> {
   // 它随后 display:none,点击永远等不到可见。所以先等旧面板关完再开新的。
   await expect(page.locator('.ant-picker-dropdown:visible')).toHaveCount(0);
   await modalFormItem(page, label).locator('.ant-picker input').click();
-  const todayCell = page.locator(
-    '.ant-picker-dropdown:visible .ant-picker-cell-today',
-  );
+  const todayCell = page.locator(TODAY_CELL_SELECTOR);
   await expect(todayCell).toBeVisible();
   await todayCell.click();
 }
@@ -564,9 +583,7 @@ export async function pickTodayRange(page: Page, label: string): Promise<void> {
   await expect(page.locator('.ant-picker-dropdown:visible')).toHaveCount(0);
   await modalFormItem(page, label).locator('.ant-picker input').first().click();
 
-  const todayCell = page.locator(
-    '.ant-picker-dropdown:visible .ant-picker-cell-today',
-  );
+  const todayCell = page.locator(TODAY_CELL_SELECTOR);
   await expect(todayCell).toBeVisible();
   // 第一次点 = 开始日期（面板还开着，在等结束日期）
   await todayCell.click();
