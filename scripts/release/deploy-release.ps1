@@ -30,6 +30,7 @@ param(
   [string]$User = 'root',
   [string]$RemoteRoot = '/var/www/pmdict',
   [string]$SubPath = '/',
+  [string]$RemoteDir = '',
   [string]$KeyFile = '',
   [string]$PasswordFile = '',
   [string]$RemoteTmp = '/tmp/aia-release',
@@ -66,7 +67,16 @@ $RemoteRoot = Un-Mangle $RemoteRoot
 if (-not $SubPath.StartsWith('/')) { $SubPath = "/$SubPath" }
 if (-not $SubPath.EndsWith('/')) { $SubPath = "$SubPath/" }
 if (-not $RemoteRoot.StartsWith('/')) { $RemoteRoot = "/$RemoteRoot" }
-$RemoteDir = ($RemoteRoot.TrimEnd('/') + $SubPath)
+# ⚠️ **-SubPath is the URL path** (what PUBLIC_PATH must be, e.g. /web2/)
+#    **-RemoteDir is the directory on the server** (e.g. .../web/dist2)
+#    => they are NOT the same thing (nginx serves it via `alias`).
+if ($RemoteDir) {
+  $RemoteDir = (Un-Mangle $RemoteDir)
+  if (-not $RemoteDir.StartsWith('/')) { $RemoteDir = "/$RemoteDir" }
+  $RemoteDir = $RemoteDir.TrimEnd('/')
+} else {
+  $RemoteDir = ($RemoteRoot.TrimEnd('/') + $SubPath).TrimEnd('/')
+}
 
 # --- artifact ---------------------------------------------------------------
 $Dist = Join-Path $RepoRoot 'frontend\dist'
@@ -139,6 +149,13 @@ if ($DryRun) {
   exit 0
 }
 
+# the remote temp dir must exist BEFORE the upload
+& ssh.exe @sshArgs $remote "mkdir -p '$RemoteTmp'"
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "[x] cannot create '$RemoteTmp' on the server (exit $LASTEXITCODE)"
+  exit $LASTEXITCODE
+}
+
 & scp.exe @scpArgs $tar "${remote}:$remoteTar"
 if ($LASTEXITCODE -ne 0) {
   Write-Host "[x] upload failed (exit $LASTEXITCODE)"
@@ -174,6 +191,6 @@ if ($askpass) {
 }
 
 Write-Host ''
-Write-Host '[OK] deployed to ' + $RemoteDir
-Write-Host '     remember: nginx needs  location ' + $SubPath + ' { ... try_files $uri $uri/ ' + $SubPath + 'index.html; }'
+Write-Host ('[OK] deployed to ' + $RemoteDir)
+Write-Host ('     remember: nginx needs  location ' + $SubPath + ' { ... try_files $uri $uri/ ' + $SubPath + 'index.html; }')
 exit 0
