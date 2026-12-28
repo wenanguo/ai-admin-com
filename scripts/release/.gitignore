@@ -1,0 +1,7 @@
+# Local secrets for the release scripts - NEVER commit them.
+#
+# The deploy script reads the password from this file (default path) and hands
+# it to OpenSSH via SSH_ASKPASS, so the password never appears on a command
+# line, in git history, or in the repository.
+.deploy-password.txt
+*.tar.gz
