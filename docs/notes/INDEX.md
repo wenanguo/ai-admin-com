@@ -1,6 +1,6 @@
 # 交接笔记总索引（`docs/notes/`）
 
-> 134 篇交接笔记按 **milestone 的「代」** 分在 6 个子目录里（`v0/` `v1/` `v2/` `v3/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
+> 135 篇交接笔记按 **milestone 的「代」** 分在 6 个子目录里（`v0/` `v1/` `v2/` `v3/` `v6/` `_未归档/`）⇒ 本文件是**总索引**。
 > ⚠️ **note 的正文一字未改**（只搬了家 + 改了链接）⇒ 摘要、决策记录、坑，都以 note 原文为准。
 
 ## 目录结构
@@ -10,7 +10,7 @@
 | [`v0/`](v0/) | 23 | v0.9 |
 | [`v1/`](v1/) | 26 | v1.0 / v1.1 / v1.2 / v1.3 / v1.4 |
 | [`v2/`](v2/) | 56 | v2.0 – v2.34（34 个） |
-| [`v3/`](v3/) | 32 | v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v3.5 |
+| [`v3/`](v3/) | 33 | v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v3.5 |
 | [`v6/`](v6/) | 3 | v6.1 |
 | [`_未归档/`](_未归档/) | 3 | 取不到 milestone 的（见下） |
 
@@ -365,6 +365,8 @@
 - **2026-12-28** · [main 上 e2e 月末红：antd 双面板让「今天」匹配到 2 个（issue #611）](v3/2026-12-28-e2e-picker-today-strict-mode.md) · issue #611 · PR （本单） —— main 的 e2e 必过检查在 **2026-12-28** 红了两条（`pm-task`）⇒ ⇒ 根因（**实测定位**）：antd 的**范围选择器**下拉渲染**两个月份面板**（2026年12月 + 2027年1月），而**下月面板的前置占位格**（上个月末尾那几天）**也被标上 `ant-picker-cell-today`** ⇒ ⇒ `.ant-picker-cell-today` **匹配到 2 个** ⇒ ⇒ **Playwright 严格模式**报错 ⇒ ⇒ **这是 e2e 定位器的 bug、不是功能 bug**（两个候选格子 `title` 都是 `2026-12-28` ⇒ 功能上点哪个都是今天）⇒ ⇒ ⚠️ **失效窗口 = 每月最后几天** ⇒ **每个月末都会复发**（别当偶发抖动 rerun 掉）⇒ ⇒ **修法**：定位器加 `ant-picker-cell-in-view`（**本月面板里的真「今天」带这个 class，下月的占位格不带** ⇒ 必然唯一）⇒ 改 `helpers.ts` 的 `pickToday`/`pickTodayRange`（提成常量 `TODAY_CELL_SELECTOR`）+ `pm-risk.spec.ts` 的 `pickTodayDateTime` ⇒ ⇒ ⭐ **确定性回归入库**：`page.clock.setFixedTime` 把时钟**钉到 2026-12-28**（不钉时钟 ⇒ 这条用例过了月末窗口就永远绿 ⇒ 变成假回归）⇒ 断言「今天~今天 ⇒ 预估工时 = 8」（断**行为**不是断「没报错」）⇒ ⇒ ⭐ **反证**：改回旧定位器 ⇒ 回归用例**必红**（strict mode violation）⇒ ⇒ 单测/守卫/e2e：pm-task 16 条 + pm-risk·pm-milestone·pm-project 54 条全绿 · `tsc` exit 0 · `lint` 无 error。
 
 - **2026-12-24** · [里程碑列表：行展开看任务子表（只读）（issue #602）](v3/2026-12-24-milestone-task-subtable.md) · issue #602 · PR （本单） —— 人 2026-12-24 原话：「我想优化里程碑这个界面，在现在的里程碑里面放入当前里程碑相关的任务（里程碑界面不支持任务的新增和修改，只能查看详情）」⇒ ⇒ ⭐ **① 里程碑行可展开**（ProTable `expandable` · **默认收起**）⇒ 展开后显示**该里程碑的任务子表** ⇒ ⇒ ⭐ **② 子表只读**（列 = 任务 `#id`+标题 · 状态 · 负责人 · 估时/实际 · 截止 · 标签 · 操作**只有「详情」**）⇒ 点「详情」打开**现有的** `TaskDetailDrawer`（只读查看 · #584 含评论）⇒ ⇒ ⭐ **③ 各自取数**（按 `milestone_id` 走 `listTasks` · 展开谁取谁 ⇒ **互不干扰**）⇒ 取数中 / 空（「暂无任务」）/ 失败**三态都有** ⇒ ⇒ ⛔ **子表里没有任何任务的新增 / 编辑 / 删除入口** · ⛔ **不做「依赖」列**（后端没有接口 · #499）· ⛔ **里程碑本身的列 / 筛选 / CRUD 一个字没动** ⇒ ⇒ 菜单页 `/pm/milestone` 与项目详情「里程碑」页签**两处都生效**（共用 `MilestoneListView`）⇒ ⇒ 实现：**子表是独立组件**（`MilestoneTaskTable.tsx` · 自己的取数状态）⇒ 断言同步：`MilestoneListView.test.tsx` **新增**三条（按 milestone_id 取数 / 子表只读 / 详情打开抽屉）· **新增** e2e `pm-milestone-task-subtable.spec.ts`（两条）⇒ 单测 55 条（里程碑域）+ `e2e:static` 40 条 + e2e 42 条全绿。
+
+- **2026-12-28** · [任务树形列表：展开 / 收起图标换成里程碑同款 `+` / `-` 方框（issue #609）](v3/2026-12-28-task-tree-toggle-icon.md) · issue #609 · PR #616 —— 人 2026-12-24 原话：「任务列表的树结构，样式参考里程碑里面的 + 号展开 进行优化」⇒ ⇒ ⭐ **只换图标样式**：`TaskTreeTitleCell` 的展开 / 收起按钮从 `RightOutlined` / `DownOutlined` 换成 **`PlusSquareOutlined`（折叠 = `+` 方框）/ `MinusSquareOutlined`（展开 = `-` 方框）**（里程碑列表用的 antd Table 展开图标同款观感）⇒ ⇒ ⛔ **位置 / 缩进（`INDENT_PX=24`）/ 树结构 / `task-tree-toggle` testid / `aria-label` / 点击行为 / 叶子行占位一个字没动** ⇒ ⇒ ⛔ **不改里程碑列表**（它是参照物）· 不改其他三视图 · 不改后端 ⇒ ⇒ 断言同步：`TaskListView.test.tsx` 新增 `toggleIconName()` + 钉住图标切换（`minus-square` ↔ `plus-square`）· `task-view-switcher.static.cjs` 新增两条（用方框图标 · 旧箭头图标不许回退 · 44 项）· e2e `pm-task-tree.spec.ts` 补图标断言（6 passed）⇒ 单测 1316 条 + `e2e:static` 41 个脚本全绿。
 
 ### v2.34 · 列表批量操作与仓库清理
 

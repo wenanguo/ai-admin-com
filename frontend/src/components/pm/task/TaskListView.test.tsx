@@ -772,6 +772,18 @@ function toggleOf(row: HTMLElement): HTMLElement | null {
   return row.querySelector<HTMLElement>('[data-testid="task-tree-toggle"]');
 }
 
+/**
+ * 某一行的展开 / 收起图标名（antd 图标自带的 `aria-label`，如 `plus-square` / `minus-square`）。
+ * ⚠️ 图标样式与里程碑列表的展开图标同款（issue #609）⇒ 折叠 `+` 方框 · 展开 `-` 方框。
+ */
+function toggleIconName(row: HTMLElement): string | null {
+  return (
+    row
+      .querySelector<HTMLElement>('[data-role="task-tree-toggle-icon"] .anticon')
+      ?.getAttribute('aria-label') ?? null
+  );
+}
+
 describe('TaskListView 的树形结构（issue #562）', () => {
   /** 造一条任务 */
   function task(
@@ -846,17 +858,22 @@ describe('TaskListView 的树形结构（issue #562）', () => {
     // 有子任务的行才有箭头
     const toggle = toggleOf(treeRows()[0]);
     expect(toggle, '有子任务的行没有展开 / 收起按钮').toBeTruthy();
+    // 默认全部展开 ⇒ 图标是 `-` 方框（与里程碑列表的展开图标同款）
+    expect(toggleIconName(treeRows()[0])).toBe('minus-square');
     toggle?.click();
 
     await vi.waitFor(() => {
       expect(treeRowTitles()).toEqual(['根任务']);
     });
+    // 收起 ⇒ 图标变成 `+` 方框
+    expect(toggleIconName(treeRows()[0])).toBe('plus-square');
 
     // 再点一下 ⇒ 展开回来
     toggleOf(treeRows()[0])?.click();
     await vi.waitFor(() => {
       expect(treeRowTitles()).toEqual(['根任务', '子任务']);
     });
+    expect(toggleIconName(treeRows()[0])).toBe('minus-square');
   });
 
   it('筛选先过滤、再组树 ⇒ 行集合 == 过滤后的任务集合（一条不少）', async () => {
