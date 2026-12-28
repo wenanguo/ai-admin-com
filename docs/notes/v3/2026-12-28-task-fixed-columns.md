@@ -4,23 +4,23 @@
 
 ## 目标
 
-- **关联**：issue #628 · PR #636（待填 PR 号）
+- **关联**：issue #628 · PR #638（已合并 · squash 提交 `509d49ca`）
 - **一句话**：任务列表**横向滚动**时，**「ID」与「任务标题」两列钉在左侧不动**（其余列照旧跟着滑）⇒ 人 2026-12-24 原话：「任务列表中 向右滑动，固定ID 和 任务标题 两列不滑动」。
 
 ## 状态
 
-**已完成**（待合并）。
+**已合并**（2026-12-28 合并进 `main`，squash 提交 `509d49ca`；PR #638 · issue #628 已随之关闭）。
 
 ## 已完成
 
 | 提交 | 做了什么 |
 | ---- | -------- |
-| （本单） | `frontend/src/components/pm/columns/task.tsx`：「ID」列与「任务标题」列各加 `fixed: 'left'`（两列**本来就有** `width` 80 / 220 ⇒ antd 的固定列生效）⇒ 其余列**一个都没动** |
-| （本单） | **新单测** `frontend/src/components/pm/columns/task.test.ts`（4 条）：ID 固定且有宽度 · 任务标题固定且有宽度 · **其余列一个都不固定**（`fixed` 的列恰好是这两列）· 列顺序没变 |
-| （本单） | **新守卫** `scripts/e2e/task-fixed-columns.static.cjs`（9 项）：两列 `fixed: 'left'` · 都有宽度 · **全仓只有这两处** `fixed: 'left'`（多余的列被钉住就红）· 没有 `fixed: 'right'` · 表格仍有 `scroll.x`（不横向滚 ⇒ 固定没意义）· 树形渲染与 `task-tree-toggle` testid 照旧 |
-| （本单） | **新 e2e** `frontend/e2e/task-fixed-columns.spec.ts`（2 条）：横向滚到最右，ID 与任务标题**仍钉在表格左缘**且滚动前后位置一样 · 其余列（「负责人」）**照旧跟着滑**（⇒ 不是整张表都钉住） |
-| （本单） | `frontend/e2e/pm-task-tree.spec.ts`：新增一条「横向滚动后：标题列（固定列）里的展开 / 收起按钮**仍能点**」⇒ 固定列里的树形按钮没被盖住 |
-| （本单） | 本 note + `docs/notes/INDEX.md` 一行 |
+| `849126c` | `frontend/src/components/pm/columns/task.tsx`：「ID」列与「任务标题」列各加 `fixed: 'left'`（两列**本来就有** `width` 80 / 220 ⇒ antd 的固定列生效）⇒ 其余列**一个都没动** |
+| `849126c` | **新单测** `frontend/src/components/pm/columns/task.test.ts`（4 条）：ID 固定且有宽度 · 任务标题固定且有宽度 · **其余列一个都不固定**（`fixed` 的列恰好是这两列）· 列顺序没变 |
+| `849126c` | **新守卫** `scripts/e2e/task-fixed-columns.static.cjs`（9 项）：两列 `fixed: 'left'` · 都有宽度 · **全仓只有这两处** `fixed: 'left'`（多余的列被钉住就红）· 没有 `fixed: 'right'` · 表格仍有 `scroll.x`（不横向滚 ⇒ 固定没意义）· 树形渲染与 `task-tree-toggle` testid 照旧 |
+| `849126c` | **新 e2e** `frontend/e2e/task-fixed-columns.spec.ts`（2 条）：横向滚到最右，ID 与任务标题**仍钉在表格左缘**且滚动前后位置一样 · 其余列（「负责人」）**照旧跟着滑**（⇒ 不是整张表都钉住） |
+| `849126c` | `frontend/e2e/pm-task-tree.spec.ts`：新增一条「横向滚动后：标题列（固定列）里的展开 / 收起按钮**仍能点**」⇒ 固定列里的树形按钮没被盖住 |
+| `849126c` | 本 note + `docs/notes/INDEX.md` 一行 |
 
 **下一步（具体到文件与命令）**：
 
