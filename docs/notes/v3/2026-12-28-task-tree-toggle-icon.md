@@ -9,22 +9,25 @@
 
 ## 状态
 
-已完成（待合并）。
+**已合并**（2026-12-28 合并进 `main`，squash 提交 `8b02f752`；PR #616 · issue #609 已随之关闭）。
 
 ## 已完成
 
 | 提交 | 做了什么 |
 | ---- | -------- |
-| （见本 PR） | `frontend/src/components/pm/task/TaskListView.tsx`：`TaskTreeTitleCell` 的图标换成 `PlusSquareOutlined`（折叠）/ `MinusSquareOutlined`（展开）；import 收掉 `RightOutlined` / `DownOutlined` |
-| （见本 PR） | `frontend/src/components/pm/task/TaskListView.test.tsx`：新增 `toggleIconName()` 助手 + 在「点箭头 ⇒ 收起 / 展开」那条里钉住图标切换（`minus-square` → `plus-square` → `minus-square`） |
-| （见本 PR） | `scripts/e2e/task-view-switcher.static.cjs`：新增两条断言（用 `+`/`-` 方框图标 · 旧箭头图标不许回退） |
-| （见本 PR） | `frontend/e2e/pm-task-tree.spec.ts`：「点箭头 ⇒ 收起 / 展开」那条补图标断言（`aria-label` = `minus-square` / `plus-square`） |
-| （见本 PR） | 本 note + `docs/notes/INDEX.md` 一行 |
+| `fba9077` | `frontend/src/components/pm/task/TaskListView.tsx`：`TaskTreeTitleCell` 的图标换成 `PlusSquareOutlined`（折叠）/ `MinusSquareOutlined`（展开）；import 收掉 `RightOutlined` / `DownOutlined` |
+| `fba9077` | `frontend/src/components/pm/task/TaskListView.test.tsx`：新增 `toggleIconName()` 助手 + 在「点箭头 ⇒ 收起 / 展开」那条里钉住图标切换（`minus-square` → `plus-square` → `minus-square`） |
+| `fba9077` | `scripts/e2e/task-view-switcher.static.cjs`：新增两条断言（用 `+`/`-` 方框图标 · 旧箭头图标不许回退） |
+| `fba9077` | `frontend/e2e/pm-task-tree.spec.ts`：「点箭头 ⇒ 收起 / 展开」那条补图标断言（`aria-label` = `minus-square` / `plus-square`） |
+| `fba9077` | 本 note + `docs/notes/INDEX.md` 一行 |
 
 **下一步（具体到文件与命令）**：
 
 ```
-合并后：确认 CI 五个必过 context 全绿 ⇒ node scripts/agent/merge-pr.cjs <PR号> --yes
+例：以后给别的树形 / 可展开视图换图标时，参照 TaskTreeTitleCell 的写法：
+    图标组件用 antd 公开的 PlusSquareOutlined / MinusSquareOutlined（别照抄 antd 内部 class），
+    断言取 .anticon 的 aria-label（plus-square / minus-square），
+    并在 scripts/e2e/task-view-switcher.static.cjs 里钉住旧图标不许回退
 ```
 
 ## 决策记录（★ 最值钱的部分）
