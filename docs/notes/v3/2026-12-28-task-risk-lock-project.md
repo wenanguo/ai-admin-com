@@ -4,26 +4,28 @@
 
 ## 目标
 
-- **关联**：issue #621 · PR #625（待填 PR 号）
+- **关联**：issue #621 · PR #631（已合并 · squash 提交 `6d6db2fc`）
 - **一句话**：**项目详情页**的「任务」页签 / 「风险」页签里，新增 / 修改**任务**和**风险**都**不渲染**「所属项目」下拉框（默认就是当前项目）⇒ `project_id` 自动用当前项目（新增）/ 记录自身的项目（编辑）并随提交发出；菜单页 `/pm/task` · `/pm/risk`（不传 `projectId`）**照旧显示**下拉框，行为不变。
 
 人 2026-12-24 原话：「新增/修改任务，新增/修改风险也是一样的逻辑，在项目详情页里面，默认就是当前项目，不应该再进行选择所属项目」。
 
 ## 状态
 
-**已完成**（待合并）。
+**已合并**（2026-12-28 合并进 `main`，squash 提交 `6d6db2fc`；PR #631 · issue #621 已随之关闭）。
+
+⚠️ **期间 CI 的 e2e 红过一次**：`task-form-defaults.spec.ts` 里 #365 那条「详情页签里『所属项目』显示当前项目」的断言 —— 它的口径**已被 #621 覆盖**（详情页签里压根没有这个下拉框）⇒ 那条断言改成「**没有**『所属项目』这一项」，其余（类型 / 状态 / 优先级 / 负责人 / 预估工时 / 评审人）**一个字没动**。
 
 ## 已完成
 
 | 提交 | 做了什么 |
 | ---- | -------- |
-| （本单） | `frontend/src/components/pm/task/TaskModalForm.tsx`：新增 `lockProject = projectId != null`；为真时**不渲染**「所属项目」`ProFormSelect`（不是 disabled，不加只读提示文字）；`fixedProjectId = record?.project_id ?? projectId` 用于 `onFinish` 里补 `project_id`（整对象 PUT / Create 都必填它 ⇒ 不补就 422） |
-| （本单） | `frontend/src/components/pm/risk/RiskModalForm.tsx`：同款（新增 `projectId?: number` prop + `lockProject` + `fixedProjectId` + 隐藏下拉框 + `initialValues.project_id` + 提交补 `project_id`） |
-| （本单） | `frontend/src/components/pm/risk/RiskListView.tsx`：`<RiskModalForm … projectId={projectId} />`（任务侧 `TaskListView` / `TaskGantt` **本来就传了** `projectId` ⇒ 只差弹窗里的隐藏逻辑） |
-| （本单） | **新单测** `frontend/src/components/pm/risk/RiskModalForm.test.tsx`（6 条）：详情模式新增/编辑无下拉框 · 详情模式提交带当前 / 记录自身的 `project_id` · 菜单模式仍有下拉框且必填校验不变 · 菜单模式编辑回显项目名 |
-| （本单） | `frontend/src/components/pm/task/TaskModalForm.test.tsx`：新增「项目详情页签隐藏「所属项目」（issue #621）」一组（6 条）；**改**了 #365 那条「新增时：所属项目默认是「当前项目」」⇒ 现在详情模式下**没有这个下拉框**（判据从「预填」改成「隐藏 + 自动用当前项目」） |
-| （本单） | **新守卫** `scripts/e2e/modal-project-lock.static.cjs`（22 项）：隐藏判据 · 提交补 `project_id` · 编辑用记录自身的 · 列表接线 · **菜单页不受影响** · 后端契约零改动 |
-| （本单） | 本 note + `docs/notes/INDEX.md` 一行 |
+| `302ce3d4` | `frontend/src/components/pm/task/TaskModalForm.tsx`：新增 `lockProject = projectId != null`；为真时**不渲染**「所属项目」`ProFormSelect`（不是 disabled，不加只读提示文字）；`fixedProjectId = record?.project_id ?? projectId` 用于 `onFinish` 里补 `project_id`（整对象 PUT / Create 都必填它 ⇒ 不补就 422） |
+| `302ce3d4` | `frontend/src/components/pm/risk/RiskModalForm.tsx`：同款（新增 `projectId?: number` prop + `lockProject` + `fixedProjectId` + 隐藏下拉框 + `initialValues.project_id` + 提交补 `project_id`） |
+| `302ce3d4` | `frontend/src/components/pm/risk/RiskListView.tsx`：`<RiskModalForm … projectId={projectId} />`（任务侧 `TaskListView` / `TaskGantt` **本来就传了** `projectId` ⇒ 只差弹窗里的隐藏逻辑） |
+| `302ce3d4` | **新单测** `frontend/src/components/pm/risk/RiskModalForm.test.tsx`（6 条）：详情模式新增/编辑无下拉框 · 详情模式提交带当前 / 记录自身的 `project_id` · 菜单模式仍有下拉框且必填校验不变 · 菜单模式编辑回显项目名 |
+| `302ce3d4` | `frontend/src/components/pm/task/TaskModalForm.test.tsx`：新增「项目详情页签隐藏「所属项目」（issue #621）」一组（6 条）；**改**了 #365 那条「新增时：所属项目默认是「当前项目」」⇒ 现在详情模式下**没有这个下拉框**（判据从「预填」改成「隐藏 + 自动用当前项目」） |
+| `302ce3d4` | **新守卫** `scripts/e2e/modal-project-lock.static.cjs`（22 项）：隐藏判据 · 提交补 `project_id` · 编辑用记录自身的 · 列表接线 · **菜单页不受影响** · 后端契约零改动 |
+| `302ce3d4` · `c1815e65` | 本 note + `docs/notes/INDEX.md` 一行 + e2e 那条断言跟着 #621 改 |
 
 **下一步（具体到文件与命令）**：
 
