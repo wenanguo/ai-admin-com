@@ -75,9 +75,13 @@ test('⛔ DSH_HOME 不许指向派活链路的 .scratch/dispatch/dsh-home', () =
 
 test('模型路由的缺省值', () => {
 	const config = loadConfig({});
-	assert.equal(config.model, 'deepseek-v4-flash');
+	assert.equal(config.model, 'deepseek-v4.1-flash');
 	assert.equal(config.provider, 'ppu');
 	assert.equal(config.profile, 'sdk');
 	assert.equal(config.apiKeyEnv, 'AI_LLM_API_KEY');
 	assert.equal(config.baseUrlEnv, 'AI_LLM_BASE_URL');
+});
+
+test('AI_MODEL 可配（切清单里的另一个模型）', () => {
+	assert.equal(loadConfig({ AI_MODEL: 'glm-5.2' }).model, 'glm-5.2');
 });

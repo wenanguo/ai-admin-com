@@ -36,7 +36,7 @@ AI_LLM_API_KEY=<key> AI_LLM_BASE_URL=<openai 兼容网关的 /v1> node ai/src/st
 | `AI_LLM_API_KEY` | —— | 模型 key（**只从环境变量读**） |
 | `AI_LLM_BASE_URL` | —— | OpenAI 兼容网关的根地址 |
 | `AI_LLM_API_KEY_ENV` / `AI_LLM_BASE_URL_ENV` | 上面的名字 | 换环境变量名用 |
-| `AI_MODEL` | `deepseek-v4-flash` | 模型 id |
+| `AI_MODEL` | `deepseek-v4.1-flash` | 模型 id（**必须在 provider 路由的模型清单里** ⇒ 不在 ⇒ 启动即失败 ⇒ 见 §4.1） |
 | `AI_PROVIDER` | `ppu` | provider 路由名（= 补丁里的那个） |
 | `AI_PROFILE` | `sdk` | dsh profile 名 |
 | `AI_DSH_BIN` | 本包 / 全局安装的 dsh | dsh 二进制（`lib/bin.js`） |
@@ -154,10 +154,36 @@ AI_LLM_API_KEY=<key> AI_LLM_BASE_URL=<openai 兼容网关的 /v1> node ai/src/st
         baseURL: !!js process.env.AI_LLM_BASE_URL
         api: openai-completions
         models:
-          - id: deepseek-v4-flash
+          - id: deepseek-v4.1-flash        # ← 缺省用的那个（AI_MODEL）
             contextWindow: 131072
             maxTokens: 8192
+          - id: glm-5.2
+            contextWindow: 131072
+            maxTokens: 8192
+          # …（清单见文件）
 ```
+
+### 4.1 ⭐ 模型清单与切换
+
+**模型清单的唯一出处 = 补丁 YAML 的 `models:` 段**（`provider.patch.yml`
+⇒ 声明式 ⇒ 可评审；`provider.insert.patch.yml` 是兜底变体 ⇒ **两份必须逐条一致** ⇒ 单测钉住）。
+
+| 想做什么 | 怎么做 |
+| -------- | ------ |
+| **切模型** | `AI_MODEL=<清单里的 id>`（例：`AI_MODEL=glm-5.2`）⇒ **不用改代码、不用改文件** |
+| **加一个网关上刚出现的模型** | 在**两份**补丁的 `models:` 里各加一条 `- id: <id>`（⛔ 不许只加一份 ⇒ 单测会红） |
+| **用清单外的模型** | ⛔ **启动即失败**（可读错误 + 列出清单）⇒ 见下 |
+
+为什么「启动即失败」：pi-ai **只认清单里声明过的模型** ⇒ 选一个没声明的 ⇒ 它在**模型调用时**
+抛 `provider "ppu" has no configured model "xxx"`（要等几秒、且长得像「模型不回答」）⇒ 难定位。
+⇒ 现在 `ai/src/models.mjs` 在**启动时**解析清单并校验 `AI_MODEL` ⇒ 不在 ⇒ **直接拒启动**：
+
+```
+AI_MODEL="no-such-model" 不在 provider 路由的模型清单里（清单：deepseek-v4.1-flash / glm-5.2 / …）
+修法：① 换 AI_MODEL=<清单里的某一个>；② 在 …\provider.patch.yml 的 models: 里加一条（id: no-such-model）
+```
+
+⚠️ `contextWindow` / `maxTokens` 是**我们声明的预算上限**（用于 token 预算），**不是厂商标称值**。
 
 ---
 
@@ -186,7 +212,7 @@ AI_LLM_API_KEY=<key> AI_LLM_BASE_URL=<openai 兼容网关的 /v1> node ai/src/st
 
 ```bash
 # 单测
-node --test ai/test/
+node --test ai/test/*.test.mjs      # ⚠️ 给文件 glob，不给目录（Node 24 不认目录）
 
 # 端到端（⭐ 真调模型 · 要凭据）
 node scripts/e2e/ai-chat-service.cjs
@@ -196,6 +222,20 @@ node scripts/e2e/ai-structured-service.cjs
 node scripts/e2e/ai-versions-lock.static.cjs
 node scripts/e2e/ai-no-secrets.static.cjs
 node scripts/e2e/ai-structured-schema.static.cjs
+```
+
+### 7.1 换模型验一把
+
+```bash
+# ① 启动日志里会打出「模型清单：…（当前：…）」⇒ 看一眼就知道在用哪个
+node ai/scripts/dev-route.mjs
+
+# ② 切一个清单里的另一个模型
+AI_MODEL=glm-5.2 node ai/scripts/dev-route.mjs
+
+# ③ 选一个清单外的模型 ⇒ 启动就拒（不等模型调用时才炸）
+AI_MODEL=no-such-model node ai/scripts/dev-route.mjs
+# ⇒ AI_MODEL="no-such-model" 不在 provider 路由的模型清单里（清单：…）
 ```
 
 ---
@@ -216,5 +256,9 @@ node scripts/e2e/ai-structured-schema.static.cjs
 
 ## 9. 不做（issue #483 的「不做」栏）
 
-SSE / 逐字流式 · 会话历史持久化 · 工具 / MCP / 审批 · 命令层 · 智能体 / 技能 / MCP 管理面 · 多模型切换 ·
+SSE / 逐字流式 · 会话历史持久化 · 工具 / MCP / 审批 · 命令层 · 智能体 / 技能 / MCP 管理面 ·
 ⛔ 不碰 `scripts/agent/` · ⛔ 不共用派活链路的 dsh profile · ⛔ 不动 `~/.dsh` · ⛔ 不改 `docker/`。
+
+⚠️ **「多模型切换」的现状**（issue #627 之后）：**启动期**切（`AI_MODEL=<清单里的 id>` ⇒ §4.1）
+⇒ 但**运行期**切（接口/UI 里改当前会话的模型）**仍不做** ⇒ 且**不做会话持久化** ⇒
+⇒ 「刷新即清空 + 重选模型」是当前口径。
