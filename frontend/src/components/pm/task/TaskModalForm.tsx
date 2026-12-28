@@ -56,6 +56,11 @@ export type TaskModalProps = {
    * ⚠️ **不传 = 独立任务页(`/pm/task`)⇒ 不预填**:
    *    独立页看的是**全部项目**,没有「当前项目」这回事
    *    ⇒ 一刀切预填会把任务挂到某个项目上(用户的本意是「还没定」)。
+   *
+   * ⭐ **issue #621**：传了它 ⇒ **项目详情页的「任务」页签视角** ⇒
+   *    **新增 / 修改都不渲染「所属项目」下拉框**(默认就是当前项目)；
+   *    不传（菜单页 `/pm/task`）⇒ 下拉框照旧显示。
+   *    —— 判据是「传没传 projectId」，不是 `embedded`（`embedded` 管的是布局）。
    */
   projectId?: number;
 };
@@ -475,6 +480,18 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
   const taskId = record?.id ?? null;
   const editing = taskId != null;
 
+  /*
+    **项目详情页签模式**（issue #621）：传了 `projectId` ⇒ 不渲染「所属项目」下拉框
+    ⇒ `project_id` 自动用**记录自身的**（编辑）/ 传进来的 projectId（新增）。
+    菜单页（不传 `projectId`）⇒ 下拉框照旧显示、必填校验照旧。
+
+    ⚠️ **判据是「传没传 projectId」**（与 #618 里程碑同款口径）：
+      `embedded` 管的是布局（不套白卡），`projectId` 管的是「当前是哪个项目」。
+  */
+  const lockProject = projectId != null;
+  /** 被锁定的项目 id（编辑优先用记录自身的 ⇒ 它才是事实）。 */
+  const fixedProjectId = record?.project_id ?? projectId;
+
   // 当前登录用户:新增任务的创建人(reporter_id)是后端的 NOT NULL 列,
   // 只能由前端带 —— 拿不到就不能提交(宁可报错也不发一个 null 上去)
   // ⚠️ useModel('@@initialState') 拿到的是**模型**(initialState / loading / …),
@@ -526,17 +543,29 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
       initialValues={initialValues}
       onOpenChange={onOpenChange}
       onFinish={async (values) => {
+        /*
+          **项目详情页签模式补回 `project_id`**（issue #621）：
+          下拉框不渲染 ⇒ 表单里没有这一项 ⇒ 提交时必须补上
+          （后端 Create / 整对象 PUT 都必填 `project_id`）。
+          菜单页不补 —— 用户在下拉里选的 `project_id` 原样提交。
+        */
+        const withProject = (payload: TaskCreateParams | TaskUpdateParams) =>
+          lockProject && fixedProjectId != null
+            ? { ...payload, project_id: fixedProjectId }
+            : payload;
         // 新增要带上后端 NOT NULL 的三列;更新一个都不带
         // (后端 `exclude_unset=True` ⇒ 库里的值原样保留)
         if (!editing) {
           // 拿不到当前登录用户就别提交(弹窗里已经给了错误提示)
           if (currentUserId == null) return false;
           // 成功提示由请求层统一弹(后端信封里的 msg),这里返回 true/false 决定是否关闭弹窗
-          return onSubmit(toCreatePayload(values, currentUserId));
+          return onSubmit(withProject(toCreatePayload(values, currentUserId)));
         }
         // ⚠️ 评审人字段已从弹窗里移除(issue #365)⇒ 这里把**行里的原值**带回去
         //   (不带就是 null ⇒ 编辑保存一次就把库里的评审人清空了)
-        return onSubmit(toBasePayload(values, record?.reviewers ?? null));
+        return onSubmit(
+          withProject(toBasePayload(values, record?.reviewers ?? null)),
+        );
       }}
     >
       {formReady ? (
@@ -548,18 +577,27 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
             colProps={FULL_WIDTH}
             rules={[{ required: true, message: '请输入任务标题' }]}
           />
-          <ProFormSelect
-            name="project_id"
-            label="所属项目"
-            showSearch
-            fieldProps={{
-              optionFilterProp: 'label',
-              placeholder: '选择所属项目',
-            }}
-            // 候选来自侧载的项目列表(页面已经拉过,不再单独发请求)
-            options={projectOptions}
-            rules={[{ required: true, message: '请选择所属项目' }]}
-          />
+          {/*
+            **项目详情页签模式不渲染「所属项目」下拉框**（issue #621）：
+            默认就是当前项目 ⇒ 不渲染（不是 disabled）· 也不加只读提示文字。
+
+            ⚠️ **不渲染 ⇒ 表单里没有这一项** ⇒ 提交时必须补 `project_id`
+            （见 onFinish）—— 后端整对象 PUT / Create 都必填它。
+          */}
+          {lockProject ? null : (
+            <ProFormSelect
+              name="project_id"
+              label="所属项目"
+              showSearch
+              fieldProps={{
+                optionFilterProp: 'label',
+                placeholder: '选择所属项目',
+              }}
+              // 候选来自侧载的项目列表(页面已经拉过,不再单独发请求)
+              options={projectOptions}
+              rules={[{ required: true, message: '请选择所属项目' }]}
+            />
+          )}
           {/*
             里程碑与父任务都跟着所选项目走(INV-02:不能跨项目)。
 

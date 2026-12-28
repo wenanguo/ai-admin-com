@@ -14,6 +14,13 @@ import { setupTaskPage } from './task-layout-fixture';
  *   优先级默认为低，负责人默认为当前登录用户，预估工时不用手工填写……
  *   评审人不要显示这个字段」
  *
+ * ## ① 那条断言后来被 issue #621 改了
+ *
+ * 「所属项目为当前项目」这条，在**项目详情页的页签**里现在是
+ * **「不渲染这个下拉框」**（默认就是当前项目）⇒ ⇒ 本文件第一条断言改成
+ * 「**没有**「所属项目」这一项」（原来断的是「显示成 AIPM 核心项目」）。
+ * ⇒ 类型 / 状态 / 优先级 / 负责人 / 预估工时 / 评审人那几条**一个字没动**。
+ *
  * ## 这里为什么用 `task-layout-fixture.ts`（而不是 `pm-task.spec.ts` 那套夹具）
  *
  * 因为「所属项目 = **当前项目**」这件事**只在项目详情页的页签里成立**
@@ -31,7 +38,7 @@ import { setupTaskPage } from './task-layout-fixture';
 const CURRENT_USER_URL = '**/api/v1/system/user/current/info';
 
 test.describe('任务弹窗的默认值（issue #365）', () => {
-  test('项目详情页的「任务」页签：所属项目默认当前项目，其余默认值也铺好了', async ({
+  test('项目详情页的「任务」页签：没有「所属项目」下拉框，其余默认值铺好了', async ({
     page,
   }) => {
     await setupTaskPage(page);
@@ -80,10 +87,9 @@ test.describe('任务弹窗的默认值（issue #365）', () => {
     await page.getByRole('button', { name: '新增' }).click();
     await expect(page.locator('.ant-modal')).toBeVisible();
 
-    // ① 所属项目 = **当前项目**（issue #365 的场景一：项目详情页的页签）
-    await expect(
-      modalFormItem(page, '所属项目').locator('.ant-select-content'),
-    ).toContainText('AIPM 核心项目');
+    // ① 所属项目：项目详情页的页签里**不渲染这个下拉框**（issue #621）
+    //    —— 默认就是当前项目 ⇒ 没有「所属项目」这一项（不是 disabled · 不加提示文字）
+    await expect(modalFormItem(page, '所属项目')).toHaveCount(0);
 
     // ② 类型/状态/优先级：默认值是**线上码**（不是中文）
     await expect(
