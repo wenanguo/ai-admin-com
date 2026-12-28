@@ -4803,3 +4803,16 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⭐ 人 2026-12-24 原话**：「我想优化里程碑这个界面，在现在的里程碑里面放入当前里程碑相关的任务（里程碑界面不支持任务的新增和修改，只能查看详情），可参考这个参考图」⇒ 确认：不做依赖列 · 不重做里程碑自身列 · 菜单页与项目详情里程碑页签两处生效。
 
 **📌 PM 查到**：`MilestoneListView.tsx` 是 ProTable（菜单页 `/pm/milestone` 与项目详情里程碑页签共用）；`listTasks` 支持 `milestone_id` 过滤；任务依赖接口本仓没有（#499）⇒ 不做「依赖」列；任务详情抽屉（含评论 · #584 起）可直接复用。
+
+
+### 2026-12-24 · **v3.5 追加 #607**（项目/任务「标签」字段改成标签输入框）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #607 | 项目 `tags` / 任务 `labels` 字段从「手输 JSON 数组」的 TextArea 改成 antd `Select mode="tags"`（自由输入 + 回车创建 + 点 x 删除） | 🟢 ready |
+
+**⭐ 人 2026-12-24 原话**：「现在项目管理和任务管理都有标签字段，但是现在是输入框输入要求json格式，对用户不友好，这个地方优化成标签输入框，可以参考antd 的 tag 组建」⇒ 确认：自由输入 + 回车创建 + 点 x 删除；不做已有标签候选聚合。
+
+**📌 PM 查到**：项目 `ProjectModalForm.tsx` 的 `tags`（含 `validateTags`）· 任务 `TaskModalForm.tsx` 的 `labels`（含 `validateLabels`）现在都是 TextArea + JSON 数组占位符；后端要求 JSON 字符串 ⇒ 表单层解析/序列化，**service 层与后端都不动**。
