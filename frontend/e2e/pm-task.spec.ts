@@ -13,6 +13,7 @@ import {
   pickTodayRange,
   setupModulePage,
   tableRows,
+  typeTagsInModal,
 } from './helpers';
 
 /**
@@ -913,10 +914,9 @@ test.describe('任务管理页', () => {
     // ⚠️ **issue #365**：「评审人」这个字段**已从弹窗里去掉** ⇒ 弹窗里没有这一项
     await expect(modalFormItem(page, '评审人')).toHaveCount(0);
 
-    // 标签是 JSON 数组字符串(不是数组)
-    await modalFormItem(page, '标签')
-      .locator('textarea')
-      .fill('["财务","合规"]');
+    // 标签:标签输入框(issue #607)—— 输入文字按回车 ⇒ 出一个 chip
+    // ⚠️ 提交给后端的仍是 **JSON 数组字符串**(形状与改动前完全一致)
+    await typeTagsInModal(page, '标签', ['财务', '合规']);
 
     // ⭐ 计划起止：今天 ~ 今天 = **1 天** ⇒ 预估工时自动算成 **8**
     await pickTodayRange(page, '计划起止');
