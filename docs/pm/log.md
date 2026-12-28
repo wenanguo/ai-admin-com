@@ -4843,3 +4843,14 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **容错与清理**：坏 JSON 一律当空数组（不抛错）；`validateTags` / `validateLabels` 删除；列表/详情/卡片标签展示不动。
 
 **PM 独立验收（main 上复跑）**：`node scripts/e2e/tag-input.static.cjs` ⇒ **22 项全过** · `tagInput.test.ts` 12/12 · `ProjectModalForm.test.tsx` + `TaskModalForm.test.tsx` 44/44 · 代码里已无「JSON 数组」占位符（只剩一条注释说明后端字段语义）。
+
+
+### 2026-12-24 · **v3.5 追加 #618**（里程碑弹窗：名称/所属项目顺序 + 项目详情页签隐藏所属项目下拉框）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #618 | 里程碑弹窗：名称放左/所属项目放右同排 + 项目详情页签里新增/修改隐藏所属项目下拉框 | 🟢 ready |
+
+**⭐ 人 2026-12-24 原话**：「1、新增里程碑，把里程碑名称放到第一行，所属里程碑放到里程碑名称后面。2、现在里程碑管理有两种模式…在项目详情标签页里面打开，是只能看见当前项目的里程碑，在当前项目的里程碑里面，新增，修改都不应该有所属项目的下拉框，因为默认就是当前项目」⇒ brainstorming 确认：同一行名称左/所属项目右；隐藏时不加只读提示文字。
