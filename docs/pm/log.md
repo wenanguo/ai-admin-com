@@ -4827,3 +4827,19 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | #609 | 任务树视图展开/收起图标改成里程碑同款 `+`/`-` 方框（只换样式） | 🟢 ready |
 
 **⭐ 人 2026-12-24 原话**：「任务列表的树结构，样式参考里程碑里面的 + 号展开 进行优化」⇒ 确认选 A：只换图标样式（`RightOutlined`/`DownOutlined` ⇒ `+`/`-` 方框），位置/缩进/树形结构都不变。
+
+
+### 2026-12-24 · **v3.5 #607 收工**（项目/任务标签字段改成 antd 标签输入框）
+
+**交付**：PR **#613**（squash `d9939cf`）+ 补注 PR **#614**（`fe5f3e6`）· issue #607 已关闭。
+
+**落地的**：项目 `tags` / 任务 `labels` 从「手输 JSON 数组的 TextArea」⇒ **antd `Select mode="tags"`**（回车建 chip · 点 `x` 删 · 可多个）⇒ 表单值 `string[]`（进表单 `parseTagList` 解析 / 出表单 `serializeTagList` 序列化）⇒ **请求体形状不变**（后端与 service 层零改动）⇒ placeholder 改「输入标签后按回车添加」，页面不再出现「JSON 数组」字样。
+
+**⭐ 三条关键实现决定**：
+1. **`open: false`（不开下拉）** ⇒ 回车走 rc-select 的 submit 路径 ⇒ **自动 trim + 自动去重**（正好是验收口径）；开着下拉时回车会命中「候选项」⇒ 重复输入同一标签反而会取消选中。
+2. **规范化放在 `getValueFromEvent`**（值进表单 store 之前）—— antd 本身不 trim/去重。
+3. **空值口径：无标签 ⇒ `null`**（⛔ 不是 `"[]"` / `""`）⇒ ⚠️ 项目侧改动前发 `""`，本单统一 `null`（后端把 NULL 与 `""` 都当没有标签 ⇒ 语义等价）；任务侧本来就是 `null`。
+
+**容错与清理**：坏 JSON 一律当空数组（不抛错）；`validateTags` / `validateLabels` 删除；列表/详情/卡片标签展示不动。
+
+**PM 独立验收（main 上复跑）**：`node scripts/e2e/tag-input.static.cjs` ⇒ **22 项全过** · `tagInput.test.ts` 12/12 · `ProjectModalForm.test.tsx` + `TaskModalForm.test.tsx` 44/44 · 代码里已无「JSON 数组」占位符（只剩一条注释说明后端字段语义）。
