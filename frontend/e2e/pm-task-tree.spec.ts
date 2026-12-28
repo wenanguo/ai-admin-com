@@ -295,4 +295,44 @@ test.describe('任务列表的树形结构（issue #562）', () => {
 
     await expect(page.getByTestId('task-tree-orphan-warning')).toBeVisible();
   });
+
+  test('横向滚动后：标题列（固定列）里的展开/收起按钮仍能点', async ({
+    page,
+  }) => {
+    /*
+      ⚠️ **issue #628**：「ID」与「任务标题」两列固定在左侧 ⇒
+      「任务标题」列里的**展开 / 收起按钮**落在**固定列**里 ⇒
+      ⇒ 横向滚动之后它还得**看得见、点得动**（不是被盖住 / 不是点不到）。
+
+      ⇒ 视口故意弄窄（表格撑得比容器宽 ⇒ 真的会横向滚）。
+    */
+    await page.setViewportSize({ width: 900, height: 900 });
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+
+    await expect.poll(async () => (await rowTitles(page)).length).toBe(4);
+
+    // 滚到最右
+    const scrolled = await page.evaluate(() => {
+      const table = document.querySelector('.ant-table');
+      const scroller = table
+        ? [
+            ...table.querySelectorAll('*'),
+          ].find((element) => element.scrollWidth > element.clientWidth + 10)
+        : undefined;
+      if (!scroller) return null;
+      scroller.scrollLeft = scroller.scrollWidth;
+      return { scrollLeft: scroller.scrollLeft };
+    });
+    expect(scrolled, '表格应该能横向滚动').not.toBeNull();
+
+    // 固定列里的展开 / 收起按钮**还在**（固定列跟着滚动容器走 ⇒ 位置不变）
+    const toggle = page.locator('[data-testid="task-tree-toggle"]').first();
+    await expect(toggle).toBeVisible();
+
+    // 且**点得动**（点完子任务收起来）
+    await toggle.click();
+    await expect
+      .poll(async () => (await rowTitles(page)).join('|'))
+      .toBe('根任务|孤儿任务');
+  });
 });
