@@ -4946,3 +4946,29 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⛔ 不做**：运行期切模型（接口/UI）· 会话持久化 / 模型切换的后端需求（仍是 #499 的 B25/B26）· 不碰 `scripts/agent/` · 不碰前端 · 不改 `docker/` · 不把清单挪出 YAML。
 
 **PM 动作**：新建 milestone **#62「v3.6 · AI 模型清单与切换」** 并挂上 #635（此前该 issue 无 milestone ⇒ 队列巡检报不合规）。
+
+
+### 2026-12-28 · **v3.7 开单 #647**（CI 提速 C 档：e2e 只在前端有改动时跑）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #647 | CI 提速（C 档）：e2e 只在 `frontend/**` 有改动时跑（docs-only PR 秒绿） | 🟢 ready |
+
+**人 2026-12-28 拍板**：CI 提速取 **C 档** ⇒ 新建 milestone **#63「v3.7 · CI 提速线」**。
+
+**📌 PM 实测的 PR 路径耗时**（`gh api` 查各 run 的 job 时间）：
+
+| 检查 | 耗时 | 必过? |
+| ---- | ---- | ---- |
+| `e2e CI` → e2e | **~6.1min** | ✅（branch protection 实查 required contexts = `body-check`/`tsc`/`lint`/`e2e`/`build`） |
+| `coverage CI` → build | ~3.4min | ✅ |
+| `body-check` | 42s | ✅ |
+| `tsc` / `lint` | 各 ~60s | ✅ |
+| `build (24, windows/macOS)` | ~90s / 常见 pending 十几分钟 | ❌ |
+| `docker compose` / `docker web` | ~2min / ~1.5min | ❌ |
+
+⇒ **PR 上最长的一条就是 e2e** ⇒ ⇒ 纯 `docs/` PR（PM 开单/回写）白等 6 分钟 ⇒ ⇒ 本条就是去掉这份等待。
+
+**⚠️ 本条最容易踩的坑（PM 特别标注）**：**不许用 workflow 级 `paths:` 过滤** —— 那样 `e2e` 这个 context 在 docs-only PR 上**永远不出现** ⇒ PR 会卡在「等待检查」直到过期 ⇒ ⇒ 做法必须是 **job 内部条件判定**（job 名仍叫 `e2e` ⇒ context 不变 ⇒ 无前端变更时秒绿）。
