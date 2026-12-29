@@ -34,6 +34,7 @@ import type {
 } from '@/services/api/pm/task';
 import { listTasks } from '@/services/api/pm/task';
 import { listUsers } from '@/services/api/system/user';
+import LockedProjectSelect from '@/components/pm/LockedProjectSelect';
 
 export type TaskModalProps = {
   open: boolean;
@@ -63,6 +64,12 @@ export type TaskModalProps = {
    *    —— 判据是「传没传 projectId」，不是 `embedded`（`embedded` 管的是布局）。
    */
   projectId?: number;
+  /**
+   * 当前项目的**名字**（issue #659）—— 项目详情页把它顺着 props 传下来。
+   *
+   * ⛔ **只用于显示**（下拉里显示项目名，不是裸 id）⇒ 表单值仍是 `project_id`（id）。
+   */
+  projectName?: string | null;
 };
 
 /**
@@ -475,15 +482,17 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
   projectOptions,
   optionsLoading,
   projectId,
+  projectName,
 }) => {
   // 编辑对象的 id(新增时是 null)
   const taskId = record?.id ?? null;
   const editing = taskId != null;
 
   /*
-    **项目详情页签模式**（issue #621）：传了 `projectId` ⇒ 不渲染「所属项目」下拉框
+    **项目详情页签模式**（issue #621）：传了 `projectId` ⇒ 「所属项目」**显示但不可操作**
     ⇒ `project_id` 自动用**记录自身的**（编辑）/ 传进来的 projectId（新增）。
     菜单页（不传 `projectId`）⇒ 下拉框照旧显示、必填校验照旧。
+    （issue #659：原先是「**不渲染**」⇒ 下面的输入框顶上来 ⇒ 行位置不固定。）
 
     ⚠️ **判据是「传没传 projectId」**（与 #618 里程碑同款口径）：
       `embedded` 管的是布局（不套白卡），`projectId` 管的是「当前是哪个项目」。
@@ -578,13 +587,19 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
             rules={[{ required: true, message: '请输入任务标题' }]}
           />
           {/*
-            **项目详情页签模式不渲染「所属项目」下拉框**（issue #621）：
-            默认就是当前项目 ⇒ 不渲染（不是 disabled）· 也不加只读提示文字。
+            **项目详情页签模式：「所属项目」显示但不可操作**（issue #659）——
+            默认就是当前项目 ⇒ **渲染出来**（行位置与菜单页完全一致）· 但**用户动不了**
+            （disabled ⇒ 灰底、点不开、搜不了）· 显示的是**当前项目名**。
 
-            ⚠️ **不渲染 ⇒ 表单里没有这一项** ⇒ 提交时必须补 `project_id`
-            （见 onFinish）—— 后端整对象 PUT / Create 都必填它。
+            ⚠️ 表单里这一项的值**仍是 `project_id`**（那个 id）⇒ 提交形状不变；
+            onFinish 里那层「补 project_id」的兜底也保留（见上）。
           */}
-          {lockProject ? null : (
+          {lockProject ? (
+            <LockedProjectSelect
+              projectId={fixedProjectId ?? projectId ?? 0}
+              projectName={projectName}
+            />
+          ) : (
             <ProFormSelect
               name="project_id"
               label="所属项目"

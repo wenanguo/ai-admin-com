@@ -301,8 +301,13 @@ function plusDays(title: string, days: number): string {
  * @param record 编辑用的行（不给就是新增）
  * @param projectId **当前项目**（issue #365：新增时「所属项目」的默认值；
  *   不给 = 独立任务页 ⇒ **不预填**）
+ * @param projectName 当前项目名（issue #659：项目详情页签里「所属项目」显示它）
  */
-async function renderTask(record?: TaskOut, projectId?: number) {
+async function renderTask(
+  record?: TaskOut,
+  projectId?: number,
+  projectName?: string | null,
+) {
   const onSubmit = vi.fn(
     async (_values: TaskCreateParams | TaskUpdateParams) => true,
   );
@@ -315,10 +320,21 @@ async function renderTask(record?: TaskOut, projectId?: number) {
       optionsLoading={false}
       record={record}
       projectId={projectId}
+      projectName={projectName}
     />,
   );
   await waitForModal();
   return { ...result, onSubmit };
+}
+
+/**
+ * 「所属项目」是不是**不可操作**（issue #659）。
+ *
+ * antd 的 disabled Select 根节点上有 `ant-select-disabled` 类 ⇒ 用它判。
+ */
+function isProjectSelectDisabled(): boolean {
+  const select = formItem('所属项目')?.querySelector('.ant-select');
+  return Boolean(select?.classList.contains('ant-select-disabled'));
 }
 
 /** 一条「编辑用」的任务行。 */
@@ -634,15 +650,17 @@ describe('任务弹窗：默认值 + 预估工时自动算 + 评审人移除（i
     expect(selectText('负责人'), '负责人默认是当前登录用户').toBe('当前用户');
   });
 
-  it('新增时（项目详情页签模式 · issue #621）：**没有**「所属项目」下拉框', async () => {
-    // ⚠️ **issue #621**：传了 projectId = 项目详情页的页签视角
-    //    ⇒ 弹窗**不渲染**「所属项目」下拉框（默认就是当前项目）
-    await renderTask(undefined, 1);
+  it('新增时（项目详情页签模式 · issue #659）：「所属项目」显示当前项目名', async () => {
+    // ⚠️ **issue #659**：传了 projectId = 项目详情页的页签视角
+    //    ⇒ 弹窗**渲染**「所属项目」（行位置固定）· 显示当前项目名 · 不可操作
+    await renderTask(undefined, 1, 'AIPM 核心项目');
 
-    expect(
-      formItem('所属项目'),
-      '项目详情页签里不该出现「所属项目」下拉框',
-    ).toBeFalsy();
+    await vi.waitFor(() => {
+      expect(
+        formItem('所属项目')?.textContent ?? '',
+        '「所属项目」要显示当前项目名',
+      ).toContain('AIPM 核心项目');
+    });
   });
 
   it('独立任务页（没有当前项目）：所属项目不预填，其余默认值照样有', async () => {
@@ -831,26 +849,50 @@ describe('任务弹窗：项目详情页签隐藏「所属项目」（issue #621
     await cleanup();
   });
 
-  it('项目详情模式 · 新增：没有「所属项目」下拉框', async () => {
-    await renderTask(undefined, 1);
+  it('项目详情模式 · 新增：「所属项目」显示但不可操作', async () => {
+    await renderTask(undefined, 1, 'AIPM 核心项目');
 
+    // ⭐ issue #659：**显示出来但不可操作**（不是「不渲染」）
     expect(
       formItem('所属项目'),
-      '项目详情页签里新增任务不该出现「所属项目」下拉框',
-    ).toBeFalsy();
+      '项目详情页签里新增任务要显示「所属项目」这一行（行位置固定）',
+    ).toBeTruthy();
+    // ⭐ 不可操作（disabled ⇒ 灰底、点不开、搜不了）
+    await vi.waitFor(
+      () => {
+        expect(
+          isProjectSelectDisabled(),
+          '「所属项目」要不可操作（disabled ⇒ 灰底、点不开、搜不了）',
+        ).toBe(true);
+      },
+      { timeout: 10_000 },
+    );
+    expect(
+      formItem('所属项目')?.textContent ?? '',
+      '「所属项目」要显示当前项目的名字',
+    ).toContain('AIPM 核心项目');
     // ⛔ 不加只读提示文字
     expect(document.querySelector('.ant-modal')?.textContent ?? '').not.toContain(
       '当前项目',
     );
   });
 
-  it('项目详情模式 · 编辑：没有「所属项目」下拉框', async () => {
-    await renderTask(taskRow({ project_id: 1 }), 1);
+  it('项目详情模式 · 编辑：「所属项目」显示但不可操作', async () => {
+    await renderTask(taskRow({ project_id: 1 }), 1, 'AIPM 核心项目');
 
     expect(
       formItem('所属项目'),
-      '项目详情页签里编辑任务不该出现「所属项目」下拉框',
-    ).toBeFalsy();
+      '项目详情页签里编辑任务要显示「所属项目」这一行（行位置固定）',
+    ).toBeTruthy();
+    await vi.waitFor(
+      () => {
+        expect(
+          isProjectSelectDisabled(),
+          '「所属项目」要不可操作（disabled）',
+        ).toBe(true);
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it('菜单页模式（不传 projectId）：所属项目下拉框照旧显示', async () => {

@@ -11,7 +11,10 @@
  * 后端契约零改动）⇒ 其余各组**一条不许动**。
  *
  * ⚠️ **issue #618 更新**：**里程碑**弹窗 ⇒ ③ 里「里程碑」那行 label 顺序不变，
- * **新增 ⑧**（字段顺序 + 项目详情页签隐藏所属项目）。
+ * **新增 ⑧**（字段顺序 + 项目详情页签的所属项目）。
+ *
+ * ⚠️ **issue #659 更新**：⑧ 里「项目详情页签隐藏所属项目」的口径改成
+ * 「**显示但 disabled**」（原先「不渲染」⇒ 下面的输入框顶上来 ⇒ 行位置不固定）。
  *
  * ⚠️ **issue #622 更新**：**里程碑**弹窗的日期也合成一个「计划起止」范围框
  * （照抄任务表单 issue #327 的做法）⇒ ③ 里「里程碑」那一行改了（同任务）·
@@ -378,8 +381,8 @@ console.log('⑦ 任务弹窗：类型/状态/优先级一行三列 + 计划起�
   );
 }
 
-// ─────────────── ⑧ 里程碑弹窗：字段顺序 + 项目详情页签隐藏所属项目（issue #618） ───────────────
-console.log('⑧ 里程碑弹窗：名称在左 / 所属项目在右 + 项目详情页签隐藏所属项目（issue #618）');
+// ─────────────── ⑧ 里程碑弹窗：字段顺序 + 项目详情页签的所属项目（issue #618 · #659） ───────────────
+console.log('⑧ 里程碑弹窗：名称在左 / 所属项目在右 + 项目详情页签的所属项目（issue #618 · #659）');
 {
   const MILESTONE_FILE =
     'frontend/src/components/pm/milestone/MilestoneModalForm.tsx';
@@ -410,17 +413,22 @@ console.log('⑧ 里程碑弹窗：名称在左 / 所属项目在右 + 项目详
     '弹窗不接 projectId ⇒ 没法知道当前是哪个项目',
   );
   check(
-    '里程碑弹窗：传了 projectId 就不渲染「所属项目」下拉框（不是 disabled）',
-    /lockProject\s*\?\s*null\s*:\s*\(/.test(source),
-    '没有按 projectId 隐藏所属项目下拉框',
+    '里程碑弹窗：传了 projectId 就把「所属项目」渲染成 disabled（不是不渲染）',
+    /lockProject\s*\?\s*\(/.test(source) && /LockedProjectSelect/.test(source),
+    '没有按 projectId 锁定所属项目下拉框（issue #659：要显示但不可操作）',
   );
   check(
-    '里程碑弹窗：隐藏时提交补 project_id（新增用当前项目 / 编辑用记录自身的）',
+    '里程碑弹窗：接 projectName prop（显示当前项目名，不是裸 id）',
+    /projectName\??:\s*string\s*\|\s*null/.test(source),
+    '弹窗不接 projectName ⇒ 「所属项目」只能显示裸 id',
+  );
+  check(
+    '里程碑弹窗：锁定时提交补 project_id（新增用当前项目 / 编辑用记录自身的）',
     /project_id:\s*fixedProjectId/.test(source),
-    '隐藏下拉框后提交载荷里没有 project_id ⇒ 后端 422',
+    '锁定下拉框后提交载荷里没有 project_id ⇒ 后端 422',
   );
   check(
-    '里程碑弹窗：隐藏时**不加**只读提示文字',
+    '里程碑弹窗：锁定时**不加**只读提示文字',
     !source.includes('当前项目') && !source.includes('不可修改'),
     '加了只读提示文字（issue 明确不要）',
   );

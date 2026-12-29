@@ -71,6 +71,12 @@ export interface TaskWorkspaceProps {
    */
   projectId?: number;
   /**
+   * 当前项目的**名字**（issue #659）—— 项目详情页把它顺着 props 传下来。
+   *
+   * ⛔ **只用于显示**（「所属项目」那一栏显示项目名，不是裸 id）。
+   */
+  projectName?: string | null;
+  /**
    * **嵌在项目详情页的页签里**（issue #336）。
    *
    * ⚠️ **判据是这个显式标记，不是「有没有 projectId」**——
@@ -102,6 +108,7 @@ export interface TaskWorkspaceProps {
  */
 export function TaskWorkspace({
   projectId,
+  projectName,
   embedded,
 }: TaskWorkspaceProps): React.ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -189,6 +196,7 @@ export function TaskWorkspace({
         {view === 'list' ? (
           <TaskListView
             projectId={projectId}
+            projectName={projectName}
             view={view}
             onViewChange={changeView}
             embedded={embedded}
@@ -206,6 +214,7 @@ export function TaskWorkspace({
         {view === 'gantt' ? (
           <TaskGantt
             projectId={projectId}
+            projectName={projectName}
             view={view}
             onViewChange={changeView}
             embedded={embedded}

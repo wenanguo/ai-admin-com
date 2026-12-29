@@ -86,6 +86,12 @@ export interface TaskListViewProps {
    */
   projectId?: number;
   /**
+   * 当前项目的**名字**（issue #659）—— 项目详情页把它顺着 props 传下来。
+   *
+   * ⛔ **只用于显示**（「所属项目」那一栏显示项目名，不是裸 id）。
+   */
+  projectName?: string | null;
+  /**
    * 当前是哪个视图（列表 / 看板 / 甘特）。
    *
    * ⚠️ **切换器搬进工具栏行了**（issue #282）⇒ 列表视图自带切换器
@@ -133,6 +139,7 @@ export interface TaskListViewProps {
  */
 export function TaskListView({
   projectId,
+  projectName,
   view,
   onViewChange,
   embedded,
@@ -796,6 +803,8 @@ export function TaskListView({
         // ⚠️ **当前项目**（issue #365）：新增任务时「所属项目」默认填它
         // ⇒ 独立任务页（`/pm/task`）不传 ⇒ **不预填**（那里看的是全部项目）
         projectId={projectId}
+        // ⚠️ **当前项目名**（issue #659）：项目详情页签里「所属项目」显示它
+        projectName={projectName}
       />
       {/*
         **只读详情抽屉**（issue #359）⇒ 数据来自**列表行**，不请求 detail 接口。
