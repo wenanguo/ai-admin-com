@@ -2001,6 +2001,7 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | #622 | **里程碑弹窗开始/截止日期合成一个范围选择框**（参考任务「计划起止」）：`ProFormDateRangePicker` name=`date_range` label「计划起止」· 编辑回填合并 / 提交拆 `start_date`/`due_date`（请求体不变）· 必填校验保留 · 后端不改 | 小 | 低 | 🟢 **ready** |
 | #626 | **项目弹窗新增默认值 + 日期改范围选择框**：新增时预选 状态=规划中(`planning`) / 优先级=低(`P3`) / 可见性=公开(`public`)（编辑态用记录原值）· 开始/截止日期合成一个 `ProFormDateRangePicker` name=`date_range` label「计划起止」· 编辑回填合并 / 提交拆 `start_date`/`due_date`（请求体不变） | 小 | 低 | 🟢 **ready** |
 | #628 | **任务列表横向滚动时固定「ID」「任务标题」两列**（antd `fixed: "left"` · 两列已有 width）· 标题列树形渲染不变（缩进+展开按钮仍可点）· ⛔ 其它列不固定 · 看板/甘特不动 | 小 | 低 | 🟢 **ready** |
+| #644 | **风险弹窗**：新增时默认 分类=进度(`schedule`) / 概率=1 / 影响=1 / 状态=已识别(`identified`) / 负责人=当前登录用户（下拉可改 · 编辑用记录原值）· 「风险描述」挪到最后一行（在「升级触发」之后）· 提交 payload 不变 | 小 | 低 | 🟢 **ready** |
 
 ## 变更记录
 
@@ -2141,3 +2142,4 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2026-12-24 | **v3.5 追加 #621 / #622**（任务/风险弹窗隐藏所属项目 + 里程碑日期改范围选择框） |
 | 2026-12-24 | **v3.5 追加 #626**（项目弹窗新增默认值 + 日期改范围选择框） |
 | 2026-12-24 | **v3.5 追加 #628**（任务列表固定 ID/任务标题两列） |
+| 2026-12-24 | **v3.5 追加 #644**（风险新增默认值 + 描述最后一行） |
