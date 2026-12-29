@@ -46,6 +46,15 @@ export type MilestoneModalProps = {
 };
 
 /**
+ * **新增里程碑时的默认状态**（issue #642）—— 字典 `module_pm_milestone_status`
+ * 里的 `upcoming`（「未开始」）。
+ *
+ * ⚠️ **只影响新增**：编辑时用记录原值，不被这个默认值覆盖。
+ * ⚠️ 规则独占的状态（`at_risk`/`missed`）不在下拉候选里 ⇒ 碰不到这里。
+ */
+const DEFAULT_NEW_STATUS = 'upcoming';
+
+/**
  * 表单的值:交付物用 JSON 文本编辑(方便手写),
  * 提交前还原成后端要的 dict —— 后端是 JSON 列,不是字符串。
  */
@@ -191,8 +200,14 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         description: record?.description ?? undefined,
         // 开始 / 截止两个日期合成一个范围（issue #622）
         date_range: toDateRange(record?.start_date, record?.due_date),
-        // 规则独占的状态不注册成表单字段(只读展示),这里也不回填
-        status_code: ruleEngineStatus ? undefined : currentStatus,
+        /*
+          规则独占的状态不注册成表单字段(只读展示),这里也不回填。
+          ⭐ **新增时默认「未开始」**（issue #642）—— 下拉照常显示、用户可改；
+          **编辑时用记录原值**，不被默认值覆盖。
+        */
+        status_code: ruleEngineStatus
+          ? undefined
+          : (currentStatus ?? (record?.id ? undefined : DEFAULT_NEW_STATUS)),
         // 交付物存的是 dict,表单里编辑成 JSON 文本
         deliverables: record?.deliverables
           ? JSON.stringify(record.deliverables, null, 2)
@@ -292,12 +307,6 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
           }}
         />
       )}
-      <ProFormTextArea
-        name="description"
-        label="里程碑描述"
-        colProps={{ span: 24 }}
-        fieldProps={{ rows: 3 }}
-      />
       {/*
         计划起止：**一个**范围选择器（issue #622，照抄任务表单 issue #327 的做法）。
         ⚠️ 表单里只有**一个**字段（`date_range`）⇒ 提交时在 `onFinish` 里
@@ -382,6 +391,16 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         width={MODAL_FORM_NUMERIC_WIDTH}
         fieldProps={{ placeholder: '越小越靠前' }}
         rules={[{ required: true, message: '请输入显示排序' }]}
+      />
+      {/*
+        ⭐ **「里程碑描述」挪到最后一项**（issue #642）：字段本身
+        （ProFormTextArea · label · colProps · rows）**一字不改**，只是位置变了。
+      */}
+      <ProFormTextArea
+        name="description"
+        label="里程碑描述"
+        colProps={{ span: 24 }}
+        fieldProps={{ rows: 3 }}
       />
     </ModalForm>
   );

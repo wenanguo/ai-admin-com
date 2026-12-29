@@ -391,6 +391,102 @@ describe('里程碑弹窗（issue #618）', () => {
   });
 });
 
+describe('里程碑弹窗：新增默认状态「未开始」+ 描述挪到最后（issue #642）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearDictOptionsCache();
+    mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
+      data: DICTS[dictType] ?? [],
+    }));
+    mocks.listProjects.mockResolvedValue({
+      data: {
+        items: [
+          { id: 7, name: 'AIPM 核心项目' },
+          { id: 8, name: '另一个项目' },
+        ],
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  /**
+   * 状态下拉里**已选中**的那一项的文案（预选值的显示）。
+   *
+   * ⚠️ antd v6 的单选下拉把选中项渲染成 `.ant-select-content-value`
+   *    （不是老版本的 `.ant-select-selection-item`）⇒ 定位要用这个类。
+   */
+  function selectedStatusText(): string {
+    return (
+      formItem('状态')
+        ?.querySelector('.ant-select-content-value')
+        ?.textContent?.trim() ?? ''
+    );
+  }
+
+  it('新增时状态已预选「未开始」（upcoming）', async () => {
+    const { onSubmit } = await renderModal({ projectId: 7 });
+
+    await vi.waitFor(
+      () => {
+        expect(
+          selectedStatusText(),
+          '状态下拉要渲染出来（字典异步加载）',
+        ).not.toBe('');
+      },
+      { timeout: 10_000 },
+    );
+    expect(selectedStatusText(), '新增时状态默认是「未开始」').toBe('未开始');
+
+    // ⭐ 默认值要**真的进提交体**（不点状态下拉也能提交）
+    const nameInput = formItem('里程碑名称')?.querySelector('input');
+    expect(nameInput, '要有里程碑名称输入框').toBeTruthy();
+    setInputValue(nameInput as HTMLInputElement, '新里程碑');
+    await pickRangeToday();
+
+    await clickSubmit();
+    await vi.waitFor(
+      () => {
+        expect(onSubmit).toHaveBeenCalled();
+      },
+      { timeout: 10_000 },
+    );
+    const payload = onSubmit.mock.calls[0][0] as unknown as Record<
+      string,
+      unknown
+    >;
+    expect(payload.status_code, '没动状态 ⇒ 提交的就是默认值').toBe('upcoming');
+  });
+
+  it('编辑时状态显示记录原值（不被默认值覆盖）', async () => {
+    await renderModal({
+      record: milestoneRow({ project_id: 7, status_code: 'in_progress' }),
+      projectId: 7,
+    });
+
+    await vi.waitFor(
+      () => {
+        expect(selectedStatusText(), '状态下拉要渲染出来').not.toBe('');
+      },
+      { timeout: 10_000 },
+    );
+    expect(selectedStatusText(), '编辑时状态是记录原值').toBe('进行中');
+  });
+
+  it('「里程碑描述」在最后一项', async () => {
+    await renderModal({ projectId: 7 });
+
+    const labels = formLabels();
+    expect(labels, '要有「里程碑描述」').toContain('里程碑描述');
+    expect(
+      labels[labels.length - 1],
+      '「里程碑描述」必须是最后一项',
+    ).toBe('里程碑描述');
+  });
+});
+
 describe('里程碑弹窗：计划起止是一个范围选择器（issue #622）', () => {
   beforeEach(() => {
     vi.clearAllMocks();
