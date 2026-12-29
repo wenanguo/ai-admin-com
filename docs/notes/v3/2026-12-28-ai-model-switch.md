@@ -9,7 +9,19 @@
 
 ## 状态
 
-**已完成**（实现 + 单测 + 实跑验证全绿；PR 只开不合并 ⇒ 等人合并）。
+**已合并**（2026-12-29 合并进 `main`，squash 提交 `ecdef109`；PR #636 · issue #635 已随之关闭）。
+
+⚠️ 合并时踩的两个坑（**下一棒提 PR 前先看**）：
+
+1. **PR 正文缺两栏 ⇒ `body-check` 红了** ⇒ CI 门禁不过 ⇒ PR 卡住。
+   ⇒ `.github/PULL_REQUEST_TEMPLATE.md` 的四栏（做了什么 / 怎么验 / 影响面 / **高风险**）**都要有**；
+   ⇒ `body-check` 要求**行首独立成行**的 `高风险：…`（写「高风险：无」也算）与正文里的 `Closes #<号>`；
+   ⇒ 补正文后 workflow 会自动重跑（`pull_request` 的 `edited` 事件）⇒ 不用重新推代码。
+2. **macOS job 被取消（cancelled）⇒ 合并脚本误判「CI 失败」** ⇒
+   `scripts/agent/merge-pr.cjs` 按**同名 check 里 `completed_at` 最新的一条**判成败
+   ⇒ 同一个 SHA 上「push 事件那次 success」+「PR 事件那次 cancelled」撞名 ⇒ 取到 cancelled。
+   ⇒ 修法：`gh run rerun <run-id> --failed`（macOS runner 排队慢，**可能要重试两三次**）。
+   ⇒ ⚠️ **别把 cancelled 当真失败去改代码** —— 那不是代码问题。
 
 ## 已完成
 
