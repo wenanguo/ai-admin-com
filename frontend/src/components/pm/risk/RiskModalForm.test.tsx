@@ -19,6 +19,18 @@ import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
 import type { RiskCreateParams, RiskOut } from '@/services/api/pm/risk';
 import RiskModalForm from './RiskModalForm';
 
+/** 当前登录用户（issue #644：新增时负责人默认是「我」） */
+const CURRENT_USER_ID = 9;
+const CURRENT_USER_NAME = '我自己';
+
+vi.mock('@umijs/max', () => ({
+  useModel: () => ({
+    initialState: {
+      currentUser: { id: CURRENT_USER_ID, name: CURRENT_USER_NAME },
+    },
+  }),
+}));
+
 const mocks = vi.hoisted(() => ({
   listProjects: vi.fn(),
   getDictDataByType: vi.fn(),
@@ -338,7 +350,150 @@ describe('风险弹窗（issue #621）', () => {
       unknown
     >;
     expect(payload.project_id, 'project_id 用记录自身的').toBe(7);
-    expect(payload.title).toBe('第三方接口交付延期');
-    expect(payload.category_code).toBe('schedule');
+    expect(payload.title, '标题用记录原值').toBe('第三方接口交付延期');
+    expect(payload.category_code, '分类用记录原值').toBe('schedule');
+  });
+});
+
+describe('风险弹窗：新增默认值 + 描述挪到最后（issue #644）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearDictOptionsCache();
+    mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
+      data: DICTS[dictType] ?? [],
+    }));
+    mocks.listProjects.mockResolvedValue({
+      data: {
+        items: [
+          { id: 7, name: 'AIPM 核心项目' },
+          { id: 8, name: '另一个项目' },
+        ],
+      },
+    });
+    mocks.listUsers.mockResolvedValue({
+      data: { items: [{ id: 2, name: '李四', username: 'lisi' }] },
+    });
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  /**
+   * 下拉里**已选中**的那一项的文案（预选值的显示）。
+   *
+   * ⚠️ antd v6 的单选下拉把选中项渲染成 `.ant-select-content-value`
+   *    （不是老版本的 `.ant-select-selection-item`）⇒ 定位要用这个类。
+   */
+  function selectedText(label: string): string {
+    return (
+      formItem(label)
+        ?.querySelector('.ant-select-content-value')
+        ?.textContent?.trim() ?? ''
+    );
+  }
+
+  /** 弹窗里的表单项 label 文案（按 DOM 顺序） */
+  function formLabels(): string[] {
+    return formItems().map(
+      (item) => item.querySelector('label')?.textContent?.trim() ?? '',
+    );
+  }
+
+  it('新增时五个默认值已预选（分类 进度 / 概率 1 / 影响 1 / 状态 已识别 / 负责人 我自己）', async () => {
+    await renderModal({ projectId: 7 });
+
+    // 字典驱动的两个下拉要等字典回来
+    await vi.waitFor(
+      () => {
+        expect(selectedText('分类'), '分类下拉要渲染出来').not.toBe('');
+      },
+      { timeout: 10_000 },
+    );
+
+    expect(selectedText('分类'), '新增时分类默认是「进度风险」').toBe('进度风险');
+    expect(selectedText('概率'), '新增时概率默认是 1').toBe('1');
+    expect(selectedText('影响'), '新增时影响默认是 1').toBe('1');
+    expect(selectedText('状态'), '新增时状态默认是「已识别」').toBe('已识别');
+    await vi.waitFor(
+      () => {
+        expect(selectedText('负责人'), '负责人下拉要渲染出来').not.toBe('');
+      },
+      { timeout: 10_000 },
+    );
+    expect(selectedText('负责人'), '新增时负责人默认是当前登录用户').toBe(
+      CURRENT_USER_NAME,
+    );
+  });
+
+  it('新增时默认值真的进提交体（不点下拉也能提交）', async () => {
+    const { onSubmit } = await renderModal({ projectId: 7 });
+
+    const titleInput = formItem('风险标题')?.querySelector('input');
+    expect(titleInput, '要有风险标题输入框').toBeTruthy();
+    setInputValue(titleInput as HTMLInputElement, '新风险');
+
+    await clickSubmit();
+    await vi.waitFor(
+      () => {
+        expect(onSubmit).toHaveBeenCalled();
+      },
+      { timeout: 10_000 },
+    );
+
+    const payload = onSubmit.mock.calls[0][0] as unknown as Record<
+      string,
+      unknown
+    >;
+    expect(payload.category_code, '分类默认 进度').toBe('schedule');
+    expect(payload.probability, '概率默认 1').toBe(1);
+    expect(payload.impact, '影响默认 1').toBe(1);
+    expect(payload.status_code, '状态默认 已识别').toBe('identified');
+    expect(payload.owner_id, '负责人默认当前登录用户').toBe(CURRENT_USER_ID);
+    // score = 概率 × 影响（前端算）
+    expect(payload.score).toBe(1);
+  });
+
+  it('编辑时五个字段显示记录原值（不被默认值覆盖）', async () => {
+    await renderModal({
+      record: riskRow({
+        project_id: 7,
+        category_code: 'compliance',
+        probability: 3,
+        impact: 5,
+        status_code: 'mitigating',
+        owner_id: 2,
+      }),
+      projectId: 7,
+    });
+
+    await vi.waitFor(
+      () => {
+        expect(selectedText('分类'), '分类下拉要渲染出来').not.toBe('');
+      },
+      { timeout: 10_000 },
+    );
+
+    expect(selectedText('分类'), '分类是记录原值').toBe('合规风险');
+    expect(selectedText('概率'), '概率是记录原值').toBe('3');
+    expect(selectedText('影响'), '影响是记录原值').toBe('5');
+    expect(selectedText('状态'), '状态是记录原值').toBe('缓解中');
+    await vi.waitFor(
+      () => {
+        expect(selectedText('负责人'), '负责人下拉要渲染出来').not.toBe('');
+      },
+      { timeout: 10_000 },
+    );
+    expect(selectedText('负责人'), '负责人是记录原值（不是我）').toBe('李四');
+  });
+
+  it('「风险描述」在最后一项', async () => {
+    await renderModal({ projectId: 7 });
+
+    const labels = formLabels();
+    expect(labels, '要有「风险描述」').toContain('风险描述');
+    expect(labels[labels.length - 1], '「风险描述」必须是最后一项').toBe(
+      '风险描述',
+    );
   });
 });

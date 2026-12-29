@@ -701,6 +701,71 @@ test.describe('风险登记册页', () => {
     await expect(modalFormItem(page, '影响')).toHaveCount(1);
   });
 
+  test('新增时默认值已预选（分类 进度 / 概率 1 / 影响 1 / 状态 已识别 / 负责人 当前用户），且「风险描述」是最后一项（issue #644）', async ({
+    page,
+  }) => {
+    const createRequests: unknown[] = [];
+
+    await setupRiskPage(page);
+
+    await page.route(RISK_CREATE_URL, (route) => {
+      createRequests.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(okResponse),
+      });
+    });
+
+    await gotoModulePage(
+      page,
+      RISK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('风险登记册'),
+    );
+
+    await page.getByRole('button', { name: '新增' }).click();
+    await expect(page.locator('.ant-modal')).toBeVisible();
+
+    // 五个下拉**都显示**（用户可改），只是**已预选**默认值
+    await expect(
+      modalFormItem(page, '分类').locator('.ant-select-content-value'),
+    ).toHaveText('进度');
+    await expect(
+      modalFormItem(page, '概率').locator('.ant-select-content-value'),
+    ).toHaveText('1');
+    await expect(
+      modalFormItem(page, '影响').locator('.ant-select-content-value'),
+    ).toHaveText('1');
+    await expect(
+      modalFormItem(page, '状态').locator('.ant-select-content-value'),
+    ).toHaveText('已识别');
+    // 负责人 = 当前登录用户（e2e 的当前用户 id = 1 ⇒ 候选里是「张三」）
+    await expect(
+      modalFormItem(page, '负责人').locator('.ant-select-content-value'),
+    ).toHaveText('张三');
+
+    // 「风险描述」挪到了最后一项
+    const labels = (
+      await page.locator('.ant-modal .ant-form-item label').allTextContents()
+    ).map((text) => text.trim());
+    expect(labels[labels.length - 1], '「风险描述」要排在最后').toBe('风险描述');
+
+    // 默认值真的进提交体（不点下拉也能提交）
+    await pickChecked(page, '所属项目', 'AIPM 核心项目');
+    await modalFormItem(page, '风险标题').locator('input').fill('E2E 默认值');
+    await page.locator('.ant-modal-footer button.ant-btn-primary').click();
+
+    await expect.poll(() => createRequests.length).toBe(1);
+    expect(createRequests[0]).toMatchObject({
+      category_code: 'schedule',
+      probability: 1,
+      impact: 1,
+      status_code: 'identified',
+      owner_id: 1,
+      score: 1,
+    });
+  });
+
   test('热力图按格子显示风险数', async ({ page }) => {
     await setupRiskPage(page);
 
