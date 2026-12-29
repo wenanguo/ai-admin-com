@@ -8,7 +8,8 @@
  * 3. 读凭据（**只从环境变量**）；
  * 4. **自举 profile**（建 profile ⇒ `pnpm add` provider 适配包 ⇒ 校验可解析）⇒ **幂等**；
  * 5. 探测 patch 模式（改已有条目 / `insert`）⇒ 选仓里的 YAML；
- * 6. 起 HTTP 服务（`127.0.0.1:<port>`）。
+ * 6. **校验模型在清单里**（`AI_MODEL` 不在 provider 路由的 `models:` 里 ⇒ 启动即失败）；
+ * 7. 起 HTTP 服务（`127.0.0.1:<port>`）。
  *
  * ⚠️ 本文件不含任何凭据。
  */
@@ -16,6 +17,7 @@ import { DEFAULTS, loadConfig } from './config.mjs';
 import { resolveCredentials } from './credentials.mjs';
 import { resolveDshBin, readDshVersion } from './dsh-bin.mjs';
 import { detectPatchMode, ensureDshHome, ensureProfile, pickPatchFile } from './bootstrap.mjs';
+import { assertModelDeclared, formatModelIds, readDeclaredModels } from './models.mjs';
 import { createChat } from './chat.mjs';
 import { createServer } from './server.mjs';
 import { createStructured } from './structured.mjs';
@@ -56,6 +58,13 @@ export async function start(env = process.env) {
 	});
 	const patchFile = pickPatchFile(mode);
 	console.log(`▶ provider 路由补丁：${patchFile}（模式：${mode}）`);
+
+	// ④ 模型必须在 provider 路由的清单里 ⇒ 不在 ⇒ **启动即失败**（而不是等模型调用时炸）。
+	const declaredModels = readDeclaredModels(patchFile);
+	assertModelDeclared(declaredModels, config.model, patchFile);
+	console.log(
+		`▶ 模型清单：${formatModelIds(declaredModels)}（当前：${config.model}）`,
+	);
 
 	const chat = createChat({ config, credentials, dshBin, patchFile });
 	const structured = createStructured({

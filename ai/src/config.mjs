@@ -34,7 +34,14 @@ export const DEFAULTS = {
 	host: '127.0.0.1',
 	port: 3100,
 	profile: 'sdk',
-	model: 'deepseek-v4-flash',
+	/**
+	 * 缺省的模型 id。
+	 *
+	 * ⚠️ **它必须在 provider 补丁的 `models:` 清单里**（`ai/profiles/provider.patch.yml`
+	 * ⇒ 清单的唯一出处）⇒ 否则启动即失败（`ai/src/models.mjs` 的校验）⇒
+	 * ⇒ 换模型 = 改这里 / 改 `AI_MODEL` 环境变量（清单里挑一个）。
+	 */
+	model: 'deepseek-v4.1-flash',
 	provider: 'ppu',
 	apiKeyEnv: 'AI_LLM_API_KEY',
 	baseUrlEnv: 'AI_LLM_BASE_URL',

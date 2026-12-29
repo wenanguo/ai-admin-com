@@ -25,6 +25,9 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { DEFAULTS } from '../src/config.mjs';
+import { formatModelIds, readDeclaredModels } from '../src/models.mjs';
+
 /** `ai/` 的根目录。 */
 const AI_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -73,8 +76,23 @@ export async function main() {
 		[apiKeyEnv]: route.apiKey,
 		[baseUrlEnv]: route.baseUrl,
 	};
-	if (!env.AI_MODEL && route.models.includes('deepseek-v4-flash')) {
-		env.AI_MODEL = 'deepseek-v4-flash';
+	// ⭐ 选模型：**网关目录 ∩ provider 路由清单**（两边都有 ⇒ 才真能调通）。
+	//   - `AI_MODEL` 已经给了 ⇒ 原样留着（`start.mjs` 会校验它在清单里 ⇒ 不在就拒启动）；
+	//   - 否则优先用缺省模型 ⇒ 再退到「交集里的第一个」；
+	//   - 一个都没有 ⇒ **不设** ⇒ 让 `start.mjs` 抛可读错误（清单 vs 网关目录）。
+	if (!env.AI_MODEL) {
+		const declared = readDeclaredModels(join(AI_ROOT, 'profiles', 'provider.patch.yml'));
+		const usable = declared.filter((model) => route.models.includes(model.id));
+		if (usable.some((model) => model.id === DEFAULTS.model)) {
+			env.AI_MODEL = DEFAULTS.model;
+		} else if (usable.length > 0) {
+			env.AI_MODEL = usable[0].id;
+		}
+		console.log(
+			`▶ 模型清单：${formatModelIds(declared)}\n` +
+				`▶ 网关目录：${route.models.join(' / ')}\n` +
+				`▶ 选用：${env.AI_MODEL ?? '（无交集 ⇒ 启动会拒）'}`,
+		);
 	}
 
 	// ⛔ 不打印 key ⇒ 只说「从哪个 provider 拿到的」。

@@ -74,7 +74,7 @@ export function createChat(options) {
 		const reply = (result?.finalResponse ?? '').trim();
 		if (!reply) {
 			throw new Error(
-				`模型没有回复（provider=${config.provider} · model=${config.model}）⇒ 看看 dsh 的 stderr（模型路由没生效？）`,
+				`模型没有回复（provider=${config.provider} · model=${config.model}）⇒ ① 看 dsh 的 stderr（模型路由没生效？）· ② 网关超时（408）⇒ 换清单里的另一个模型（AI_MODEL=…，清单见 ai/profiles/provider.patch.yml）`,
 			);
 		}
 		return {
