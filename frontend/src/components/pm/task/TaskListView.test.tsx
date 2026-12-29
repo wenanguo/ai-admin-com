@@ -280,15 +280,16 @@ describe('TaskListView 的标题', () => {
 });
 
 /**
- * **视图切换器的位置**（issue #282）。
+ * **视图切换器的位置**（issue #282 · **#661 改成新口径**）。
  *
  * 人 2026-12-04 的原话：「把列表 看板 甘特 的切换按钮放到查询/新增 按钮一行里面，放最右边」。
+ * 人 2026-12-29 补充：列表视图的切换器要挪到**刷新/密度/列设置三个图标的右边**。
  *
- * ⇒ 断言的是**结构**（工具栏行的右半边 · 在「新增」之后）
+ * ⇒ 断言的是**结构**（工具栏行的右半边 · 在「新增」之后 · 在那三个默认图标之后）
  *    ⇒ 不依赖窗口宽度 ⇒ 窄屏下也不 flaky。
  */
-describe('TaskListView 的视图切换器（issue #282）', () => {
-  it('切换器在「查询/新增」那一行里，且在最右（齿轮左边）', async () => {
+describe('TaskListView 的视图切换器（issue #282 · #661）', () => {
+  it('切换器在「查询/新增」那一行里，且在那三个默认图标的右边（真正最右）', async () => {
     setup();
     const { getByTestId } = await renderList();
 
@@ -304,7 +305,6 @@ describe('TaskListView 的视图切换器（issue #282）', () => {
     ).toBeTruthy();
 
     // **最右**：在「新增」按钮**之后**
-    //（ProTable 的齿轮固定在最右 ⇒ 切换器最多到「齿轮左边」）
     const createButton = Array.from(
       right?.querySelectorAll('button') ?? [],
     ).find((button) => button.textContent?.trim() === '新增');
@@ -317,6 +317,33 @@ describe('TaskListView 的视图切换器（issue #282）', () => {
             Node.DOCUMENT_POSITION_FOLLOWING,
       ),
       '切换器不在「新增」之后 ⇒ 它不在最右',
+    ).toBe(true);
+
+    // ⭐ issue #661：切换器在**最右容器**里、且在那三个默认图标的**右边**
+    const settingItems = Array.from(
+      document.querySelectorAll('.ant-pro-table-list-toolbar-setting-item'),
+    );
+    const iconItems = settingItems.filter(
+      (item) => !item.querySelector('.ant-segmented'),
+    );
+    const switcherItem = settingItems.find((item) =>
+      item.querySelector('.ant-segmented'),
+    );
+    expect(
+      iconItems.length,
+      '默认的三个图标（刷新/密度/列设置）不在了 ⇒ 「贴右」的口径变了',
+    ).toBe(3);
+    expect(switcherItem, '切换器不在最右容器里').toBeTruthy();
+    expect(
+      Boolean(
+        iconItems[iconItems.length - 1] &&
+          switcherItem &&
+          iconItems[iconItems.length - 1].compareDocumentPosition(
+            switcherItem,
+          ) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+      '切换器不在那三个默认图标的右边 ⇒ 它又回到 #358 的旧位置（齿轮左边）',
     ).toBe(true);
 
     // 选中项 = 当前视图

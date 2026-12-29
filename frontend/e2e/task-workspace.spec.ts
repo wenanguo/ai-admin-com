@@ -557,23 +557,25 @@ test.describe('任务页的「任务管理」标题', () => {
 });
 
 /**
- * **视图切换器（列表 / 看板 / 甘特）的位置**（issue #282）。
+ * **视图切换器（列表 / 看板 / 甘特）的位置**（issue #282 · **#661 改口径**）。
  *
  * 人 2026-12-04 的原话：「把列表 看板 甘特 的切换按钮放到查询/新增 按钮一行里面，放最右边」。
+ * 人 2026-12-29 补充：「列表视图切换按钮在刷新的左边，看板和甘特视图在最右边，
+ * 能不能把列表视图的视图切换按钮改到**刷新这三个按钮的右边**，这样就统一了。」
  *
  * 钉死三件事：
  * 1. **列表视图**：切换器在 ProTable 的**工具栏行**里（与搜索框 / 查询 / 筛选 / 新增**同一行**），
- *    且在**「新增」之后** ⇒ 视觉上最右
- *    （⚠️ ProTable 的**齿轮（列设置）固定在最右** ⇒ 切换器最多到「齿轮左边」
- *    ⇒ 放弃齿轮不可接受 ⇒ 断言按「齿轮左边」写）；
+ *    且在**那三个默认图标（⟳ 刷新 · ⚙ 密度 · ⚙ 列设置）的右边** ⇒ **真正贴到最右**
+ *    （⭐ issue #661：用 `optionsRender` 把切换器追加在 `defaultDom` 之后
+ *    ⇒ **#358 的旧口径「齿轮左边」已作废**）；
  * 2. **看板 / 甘特**：切换器**仍然可见可点** ⇒ **切过去回得来**（不许出现「回不来」）；
  * 3. 页面上**只有一个**切换器（工作台那个已经搬走了 ⇒ 不许两个）。
  *
  * ⚠️ **断言用 DOM 顺序，不用像素坐标** —— 工具栏行在窄屏下会换行
  *    ⇒ 判「同一行」靠**同一个容器**（工具栏行的右半边）⇒ 不 flaky。
  */
-test.describe('任务页的视图切换器（issue #282）', () => {
-  test('列表视图：切换器在「查询/新增」那一行里，且在最右（齿轮左边）', async ({
+test.describe('任务页的视图切换器（issue #282 · #661）', () => {
+  test('列表视图：切换器在「查询/新增」那一行里，且在那三个默认图标的右边（真正最右）', async ({
     page,
   }) => {
     await setupWorkspace(page);
@@ -593,12 +595,13 @@ test.describe('任务页的视图切换器（issue #282）', () => {
       right.locator('[data-testid="task-search-input"]'),
     ).toBeVisible();
 
-    // **最右**：切换器在「新增」按钮**之后**、在齿轮（列设置）**之前**
+    // **最右**：切换器在「新增」按钮**之后**、且在三个默认图标的**右边**
     const order = await right.evaluate((element) => {
       const segmented = element.querySelector('.ant-segmented');
       const create = Array.from(element.querySelectorAll('button')).find(
         (button) => button.textContent?.trim() === '新增',
       );
+      // ⭐ 那三个默认图标各自被包在一个 `.setting-item` 里 ⇒ 取**第一个**（⟳ 刷新）
       const gear = element.querySelector(
         '.ant-pro-table-list-toolbar-setting-item',
       );
@@ -611,19 +614,22 @@ test.describe('任务页的视图切换器（issue #282）', () => {
         hasCreate: Boolean(create),
         hasGear: Boolean(gear),
         segmentedAfterCreate: comesAfter(create, segmented),
-        segmentedBeforeGear: comesAfter(segmented, gear),
+        segmentedAfterGear: comesAfter(gear, segmented),
       };
     });
     expect(order.hasSegmented, '工具栏行里没有切换器').toBe(true);
     expect(order.hasCreate, '工具栏行里没有「新增」按钮').toBe(true);
-    expect(order.hasGear, '工具栏行里没有齿轮（列设置）').toBe(true);
+    expect(order.hasGear, '工具栏行里没有默认图标（刷新/密度/列设置）').toBe(
+      true,
+    );
     expect(
       order.segmentedAfterCreate,
       '切换器不在「新增」之后 ⇒ 它不在最右',
     ).toBe(true);
-    expect(order.segmentedBeforeGear, '切换器不在齿轮左边 ⇒ 它不是最右').toBe(
-      true,
-    );
+    expect(
+      order.segmentedAfterGear,
+      '切换器不在那三个默认图标的右边 ⇒ 它又回到 #358 的旧位置（齿轮左边）',
+    ).toBe(true);
   });
 
   test('看板 / 甘特：切换器仍然可见可点 ⇒ 切过去回得来', async ({ page }) => {
@@ -666,31 +672,33 @@ test.describe('任务页的视图切换器（issue #282）', () => {
 });
 
 /**
- * **「切换器贴右」的口径**（issue #358）—— **实测像素**。
+ * **「切换器贴右」的口径**（issue #358 · **#661 改成新口径**）—— **实测像素**。
  *
  * ## 为什么要有它
  *
- * issue #282 留在 `TaskListView.tsx` 里那句「视觉上就是那一行的**最右**」是**错的**：
+ * issue #282 留在 `TaskListView.tsx` 里那句「视觉上就是那一行的**最右**」当时被当成**做不到**：
  * ProTable 工具栏行**最右固定是 3 个图标**
  * （⟳ 刷新 · ⚙ 表格密度 · ⚙ 列设置 ⇒ 合计约 **88px**）
- * ⇒ ⇒ 切换器在**那 3 个图标的左边** ⇒ **它不是绝对最右**。
+ * ⇒ ⇒ #358 把「最右」钉成「**齿轮左边**」（≈ 88px 量级）。
  *
- * ⇒ 「最右」在本仓的准确含义 = **齿轮左边** ⇒ 用像素把这句话**钉死**
- * （谁动了那 3 个图标、或动了切换器的位置 ⇒ 断言会红 ⇒ 不会悄悄跑偏）。
+ * ⇒ ⇒ **#661 推翻了这条**：ProTable 的 **`optionsRender`** 口子可以把切换器
+ * **追加在那三个默认图标之后** ⇒ ⇒ 「最右」现在是**真的最右**
+ * ⇒ ⇒ 像素口径改成「切换器右边缘 → 工具栏行右边缘 **≤ 24px**」。
  *
  * ## 量法（**量像素**，不是看类名）
  *
  * | 量 | 含义 |
  * | -- | ---- |
- * | `gapToRowRight` | **切换器右边缘 → 工具栏行右边缘** = 最右那 3 个图标占的位置 |
- * | `gapToIcons` | **切换器右边缘 → 那 3 个图标的左边缘** = 中间的间隔（应当只有一点） |
+ * | `gapToRowRight` | **切换器右边缘 → 工具栏行右边缘** = 新口径的核心（≤ 24px） |
+ * | `gapToIcons` | **那三个图标的右边缘 → 切换器左边缘** = 中间的间隔（应当只有一点） |
  * | `iconsWidth` | **那 3 个图标自己的宽度**（⟳ + ⚙ + ⚙） |
+ * | `switcherFlushRight` | **工具栏行右边缘 → 切换器右边缘** = 0 ⇒ 切换器真的贴着右边 |
  *
- * ⚠️ **断言写带容差的量级**（60~120px）：ProComponents 升级可能改那几个图标的尺寸
+ * ⚠️ **断言写带容差的量级**：ProComponents 升级可能改那几个图标的尺寸
  *    ⇒ 变太多就红 ⇒ 那说明 ProTable 变了 ⇒ **要重新评估口径**（而不是默默放过）。
  */
-test.describe('任务页的视图切换器「贴右」口径（issue #358）', () => {
-  test('切换器贴右、但不是绝对最右：它右边是那 3 个图标（刷新/密度/列设置）', async ({
+test.describe('任务页的视图切换器「贴右」口径（issue #358 · #661 新口径）', () => {
+  test('切换器真正贴右：它在三个默认图标的右边、离工具栏行右边缘 ≤ 24px', async ({
     page,
   }) => {
     await setupWorkspace(page);
@@ -710,7 +718,7 @@ test.describe('任务页的视图切换器「贴右」口径（issue #358）', (
       const icons = document.querySelector<HTMLElement>(
         '.ant-pro-table-list-toolbar-setting-items',
       );
-      const iconItems = document.querySelectorAll(
+      const allItems = document.querySelectorAll(
         '.ant-pro-table-list-toolbar-setting-item',
       );
       if (!row || !right || !segmented || !icons) {
@@ -721,47 +729,58 @@ test.describe('任务页的视图切换器「贴右」口径（issue #358）', (
 
       const rowRight = row.getBoundingClientRect().right;
       const switcherRight = segmented.getBoundingClientRect().right;
-      const iconsLeft = icons.getBoundingClientRect().left;
-      const iconsRight = icons.getBoundingClientRect().right;
+      const switcherLeft = segmented.getBoundingClientRect().left;
+
+      /*
+        ⚠️ **切换器也在一个 `.setting-item` 里**（`optionsRender` 的每一项都被包一层）
+        ⇒ ⇒ 「那三个默认图标」= **不含切换器**的那些 `.setting-item`
+        ⇒ ⇒ 它们的跨度要**自己**算（不能直接量整个容器 ⇒ 容器里现在还有切换器）。
+      */
+      const iconItems = Array.from(allItems).filter(
+        (item) => !item.querySelector('.ant-segmented'),
+      );
+      const iconRects = iconItems.map((item) => item.getBoundingClientRect());
+      const iconsLeft = Math.min(...iconRects.map((rect) => rect.left));
+      const iconsRight = Math.max(...iconRects.map((rect) => rect.right));
 
       return {
         iconCount: iconItems.length,
         /** 切换器右边缘 → 工具栏行右边缘 */
         gapToRowRight: Math.round(rowRight - switcherRight),
-        /** 切换器右边缘 → 那 3 个图标的左边缘 */
-        gapToIcons: Math.round(iconsLeft - switcherRight),
+        /** 那三个图标的右边缘 → 切换器左边缘（中间只隔一点） */
+        gapToIcons: Math.round(switcherLeft - iconsRight),
         /** 那 3 个图标自己的宽度 */
         iconsWidth: Math.round(iconsRight - iconsLeft),
-        /** 工具栏行右边缘与图标右边缘的差（应当是 0 ⇒ 图标是贴着右边的） */
-        iconsFlushRight: Math.round(rowRight - iconsRight),
+        /** 工具栏行右边缘 → 切换器右边缘（= 0 ⇒ 切换器真的贴着右边） */
+        switcherFlushRight: Math.round(rowRight - switcherRight),
       };
     });
 
     // 把实测数字打出来（PR 正文引的就是它）
     console.log(
-      `[issue #358] 切换器右边：到工具栏行右边缘 ${measure.gapToRowRight}px` +
-        ` · 到那 3 个图标 ${measure.gapToIcons}px` +
+      `[issue #661] 切换器右边：到工具栏行右边缘 ${measure.gapToRowRight}px` +
+        ` · 与那 3 个图标间隔 ${measure.gapToIcons}px` +
         ` · 那 3 个图标自己 ${measure.iconsWidth}px` +
-        ` · 图标贴着右边（差 ${measure.iconsFlushRight}px）`,
+        ` · 切换器贴着右边（差 ${measure.switcherFlushRight}px）`,
     );
 
-    // ① 那 3 个图标都在（⟳ 刷新 · ⚙ 表格密度 · ⚙ 列设置）
+    // ① 那 3 个默认图标都在（⟳ 刷新 · ⚙ 表格密度 · ⚙ 列设置）
     //    ⇒ 「最右」的上限没被拆掉（有人改 ProTable 的 options ⇒ 这里会红）
     expect(
       measure.iconCount,
-      '工具栏行最右的图标不是 3 个 ⇒ ProTable 的 options 被改了 ⇒ 口径要重新评估',
+      '工具栏行最右的默认图标不是 3 个 ⇒ ProTable 的 options 被改了 ⇒ 口径要重新评估',
     ).toBe(3);
 
-    // ② 切换器右边缘 → 工具栏行右边缘 ≈ 88px 量级（带容差 60~120px）
+    // ② ⭐ **新口径**：切换器离工具栏行右边缘 **≤ 24px**（旧口径是 60~120px 的「88px 量级」）
     expect(
       measure.gapToRowRight,
-      `切换器离工具栏行右边缘 ${measure.gapToRowRight}px ⇒ 不在「88px 量级」上了` +
+      `切换器离工具栏行右边缘 ${measure.gapToRowRight}px ⇒ 不在「≤24px」上了` +
         '（要么切换器挪了位，要么最右那几个图标变了）',
-    ).toBeGreaterThanOrEqual(60);
+    ).toBeLessThanOrEqual(24);
     expect(
       measure.gapToRowRight,
-      `切换器离工具栏行右边缘 ${measure.gapToRowRight}px ⇒ 不在「88px 量级」上了`,
-    ).toBeLessThanOrEqual(120);
+      `切换器离工具栏行右边缘 ${measure.gapToRowRight}px ⇒ 它跑到行外去了`,
+    ).toBeGreaterThanOrEqual(-1);
 
     // ③ 那 3 个图标自己的宽度也在同一个量级（≈88px）
     expect(
@@ -776,14 +795,18 @@ test.describe('任务页的视图切换器「贴右」口径（issue #358）', (
     // ④ 切换器**紧挨着**那 3 个图标（中间只有一点间隔 ⇒ 它才是「贴右」）
     expect(
       measure.gapToIcons,
-      `切换器离那 3 个图标 ${measure.gapToIcons}px ⇒ 中间夹了别的东西 ⇒ 它不贴右`,
-    ).toBeLessThanOrEqual(16);
-
-    // ⑤ 那 3 个图标是**贴着工具栏行右边**的（⇒ 「最右」= 它们的右边缘）
+      `切换器与那 3 个图标间隔 ${measure.gapToIcons}px ⇒ 中间夹了别的东西 ⇒ 它不贴右`,
+    ).toBeLessThanOrEqual(24);
     expect(
-      Math.abs(measure.iconsFlushRight),
-      `那 3 个图标的右边缘离工具栏行右边缘 ${measure.iconsFlushRight}px ⇒ 它们不是最右`,
-    ).toBeLessThanOrEqual(1);
+      measure.gapToIcons,
+      `切换器与那 3 个图标间隔 ${measure.gapToIcons}px ⇒ 图标跑到切换器右边去了`,
+    ).toBeGreaterThanOrEqual(-1);
+
+    // ⑤ 切换器**是那一行最靠右的东西**（右边只剩容器自己的内边距 ⇒ ≤ 24px）
+    expect(
+      Math.abs(measure.switcherFlushRight),
+      `切换器右边缘离工具栏行右边缘 ${measure.switcherFlushRight}px ⇒ 它不是最右`,
+    ).toBeLessThanOrEqual(24);
   });
 });
 

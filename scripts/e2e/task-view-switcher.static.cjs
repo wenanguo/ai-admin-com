@@ -12,10 +12,9 @@
  *
  * 1. **切换器只有一处实现**（`TaskViewSwitcher`）
  *    ⇒ 三个视图共用一份选项与图标 ⇒ 不会一个改了另一个没改；
- * 2. **列表视图**：切换器在 **`toolBarRender` 的末尾**（= 「新增」按钮之后）
- *    ⇒ 与搜索框 / 查询 / 筛选 / 新增**同一行**，且在**那 3 个图标的左边**
- *    ⇒ ⚠️ **「最右」在本仓的准确含义 =「齿轮左边」**（**不是绝对最右**）——
- *    实测见下面的「物理上限」那一段；
+ * 2. **列表视图**：切换器在 **`optionsRender` 里、且排在 `defaultDom` 之后**
+ *    ⇒ 与搜索框 / 查询 / 筛选 / 新增**同一行**，且在**那 3 个默认图标的右边**
+ *    ⇒ ⇒ **真正贴到那一行的最右**（与看板 / 甘特同侧）；
  * 3. **看板 / 甘特**：切换器在 **`ProCard` 的 `extra`**（标题行右侧）
  *    ⇒ **切过去还能切回来**（不许出现「回不来」）；
  * 4. **工作台不再自己渲染切换器**
@@ -25,17 +24,24 @@
  *    ⇒ 下面把「**只有三个选项**」「**没有 `tree`**」「**列表视图是树形表格**」
  *    **钉住**（**改断言，不许删断言**）。
  *
- * ⚠️ **「最右」有个物理上限**（issue #358 · 实测更正）：
- *    ProTable 工具栏行**最右固定是 3 个图标**
- *    （⟳ 刷新 · ⚙ 表格密度 · ⚙ 列设置 ⇒ 合计约 **88px**）
- *    ⇒ `toolBarRender` 的内容渲染在**那 3 个图标的左边**
- *    ⇒ ⇒ **字面意义的「绝对最右」做不到**（除非放弃那 3 个图标 ⇒ 不可接受）
- *    ⇒ ⇒ 断言按「**齿轮左边**」写（⚠️ 不许写成「视觉上就是那一行的最右」）。
+ * ⚠️ **issue #661：「最右」的物理上限被推翻了**（#358 的旧口径作废）
  *
- *    ⚠️ **像素口径**（issue #358 钉死）：切换器右边缘 → 工具栏行右边缘的差
- *    **≈ 88px 量级**（实测含间隔约 96px ⇒ 断言写**带容差的量级** 60~120px）
+ *    #358 当年说：「ProTable 工具栏行最右固定是 3 个图标（⟳ 刷新 · ⚙ 表格密度 ·
+ *    ⚙ 列设置 ⇒ 合计约 **88px**）⇒ `toolBarRender` 的内容渲染在**那 3 个图标的左边**
+ *    ⇒ ⇒ **字面意义的「绝对最右」做不到**」——
+ *    ⇒ ⇒ **那是错的**：当时没找到 **`optionsRender`** 这个口子。
+ *
+ *    ⇒ 现在用 **`optionsRender`**（ProTable 提供的口子）：`defaultDom` = 那三个默认图标
+ *    ⇒ 把切换器**追加在它们之后** ⇒ **既保留三个图标、又真正贴到最右**。
+ *    ⇒ ⇒ 所以本组断言改成钉「**切换器在 `optionsRender` 里、且排在 `defaultDom` 之后**」。
+ *
+ *    ⚠️ **像素口径**（issue #661 改成新口径）：切换器右边缘 → 工具栏行右边缘的差
+ *    **≤ 24px**（旧口径是 60~120px · #358 钉的「齿轮左边 ≈ 88px」**已作废**）
  *    ⇒ 实测像素由 `frontend/e2e/task-workspace.spec.ts`（真浏览器）量
  *    —— 本脚本只钉**结构**（不联网、不装浏览器 ⇒ CI 的 agent-scripts job 每次都跑）。
+ *
+ *    ⚠️ **三个默认图标不许关掉**（⛔ 不许改 ProTable 的 `options`）：
+ *    关掉哪一个 ⇒ 「贴右」的上限就变了 ⇒ 口径要重新评估。
  *
  * ## issue #336 追加的：**按场景区分**（详情页 vs 独立页）
  *
@@ -157,69 +163,74 @@ console.log('① 切换器：三个视图共用一个组件（TaskViewSwitcher�
   );
 }
 
-// ───────────────────── ② 列表视图：切换器在工具栏行末尾 ─────────────────────
+// ───────────────────── ② 列表视图：切换器在 `optionsRender` 里、排在 `defaultDom` 之后 ─────────────────────
 console.log(
-  '② 列表视图：切换器在「查询/新增」那一行里，贴右（= 齿轮左边 · 不是绝对最右）',
+  '② 列表视图：切换器在工具栏行的**最右容器**里（= 那三个默认图标的右边 · 真正最右）',
 );
 {
   const list = stripComments(read(FILES.list));
   const toolbar = functionBody(list, 'toolBarRender=');
+  const optionsRender = functionBody(list, 'optionsRender=');
   check(
     'TaskListView：工具栏行还在（toolBarRender）',
     toolbar !== null,
-    'toolBarRender 不见了 ⇒ 切换器没有落点',
+    'toolBarRender 不见了 ⇒ 工具栏行（搜索/查询/筛选/新增）没了',
   );
   check(
-    'TaskListView：工具栏行里渲染了 <TaskViewSwitcher',
-    toolbar !== null && toolbar.includes('<TaskViewSwitcher'),
-    '工具栏行里没有切换器 ⇒ 又跑回工作台上那一行了',
+    'TaskListView：工具栏行里**不再**渲染 <TaskViewSwitcher（它挪到 optionsRender 了）',
+    toolbar !== null && !toolbar.includes('<TaskViewSwitcher'),
+    '切换器还在 toolBarRender 里 ⇒ 它被顶在那三个默认图标的左边 ⇒ 又回到 #358 的旧位置',
   );
-  if (toolbar !== null) {
-    const createIndex = toolbar.indexOf('key="create"');
-    const switcherIndex = toolbar.indexOf('<TaskViewSwitcher');
+  check(
+    'TaskListView：optionsRender 在（切换器的新落点）',
+    optionsRender !== null,
+    'optionsRender 不见了 ⇒ 切换器没有落点 ⇒ 页面上一个切换器都没有',
+  );
+  if (optionsRender !== null) {
     check(
-      'TaskListView：切换器在「新增」按钮**之后**（= 那一行里最靠右 · 齿轮左边）',
-      createIndex !== -1 && switcherIndex > createIndex,
-      '切换器不在「新增」之后 ⇒ 它不是「贴右」（ProTable 的 3 个图标固定在最右，只能到它左边）',
+      'TaskListView：optionsRender 里渲染了 <TaskViewSwitcher',
+      optionsRender.includes('<TaskViewSwitcher'),
+      'optionsRender 里没有切换器 ⇒ 又跑回工作台上那一行了',
+    );
+    /*
+      ⭐ **顺序**：切换器必须排在 `defaultDom`（那三个默认图标）**之后**
+      ⇒ ⇒ 「刷新 / 密度 / 列设置」三个图标**都还在**，切换器**在它们右边**。
+    */
+    const defaultDomAt = optionsRender.indexOf('...defaultDom');
+    const switcherAt = optionsRender.indexOf('<TaskViewSwitcher');
+    check(
+      'TaskListView：切换器排在 `defaultDom`（那三个默认图标）**之后**',
+      defaultDomAt !== -1 && switcherAt > defaultDomAt,
+      '切换器不在 defaultDom 之后 ⇒ 它在那三个图标的左边 ⇒ 又回到 #358 的旧位置',
     );
     check(
       'TaskListView：切换器拿到了当前视图与切视图的回调',
-      toolbar.includes('value={view}') && toolbar.includes('onChange={onViewChange}'),
+      optionsRender.includes('value={view}') &&
+        optionsRender.includes('onChange={onViewChange}'),
       '切换器没接上 view / onViewChange ⇒ 选中项不对 / 点了没反应',
     );
     /*
-      ⚠️ **#358 追加**：「贴右」的**前提**是切换器**紧挨着**最右那 3 个图标
-      ⇒ ⇒ 它必须是 `toolBarRender` 里的**最后一个**（后面再挂别的 ⇒ 它就不贴右了）。
-    */
-    const afterSwitcher = toolbar.slice(switcherIndex);
-    // 找切换器这个元素的**结尾**（自闭合 `/>` 或显式闭合 `</TaskViewSwitcher>`）
-    const selfClose = afterSwitcher.indexOf('/>');
-    const closeTag = afterSwitcher.indexOf('</TaskViewSwitcher>');
-    let restAfterSwitcher = afterSwitcher;
-    if (selfClose !== -1 && (closeTag === -1 || selfClose < closeTag)) {
-      restAfterSwitcher = afterSwitcher.slice(selfClose + 2);
-    } else if (closeTag !== -1) {
-      restAfterSwitcher = afterSwitcher.slice(
-        closeTag + '</TaskViewSwitcher>'.length,
-      );
-    }
-    check(
-      'TaskListView：切换器是工具栏行里的**最后一个**（紧挨着最右那 3 个图标）',
-      !restAfterSwitcher.includes('<'),
-      '切换器后面还挂着别的元素 ⇒ 它不紧挨着那 3 个图标 ⇒ 贴右的口径变了',
-    );
-    /*
-      ⚠️ **#358 追加**：那 3 个图标（⟳ 刷新 · ⚙ 表格密度 · ⚙ 列设置 ≈ 88px）
-      是 ProTable `options` 的**默认值** ⇒ ⇒ 不许在本页改 `options`
-      （关掉哪一个 ⇒ 「最右」的上限就变了 ⇒ 口径要重新评估）。
-      ⚠️ 只认 **JSX 属性**的写法 `options={…}`（普通变量的 `options = …` 不算）。
+      ⚠️ **#661 追加**：`optionsRender` 的返回值**必须是数组**
+      （ProTable 内部按 `settings.length` 判存在、按 `settings.map` 渲染
+      ⇒ 返回非数组 ⇒ 整块不渲染 ⇒ 切换器会**凭空消失**）。
     */
     check(
-      'TaskListView：没有改 ProTable 的 options（那 3 个默认图标还在 ⇒ 「贴右」的上限还在）',
-      !/\boptions\s*=\s*\{/.test(list),
-      '改了 ProTable 的 options ⇒ 工具栏行最右那几个图标变了 ⇒ 「齿轮左边 ≈ 88px」的口径要重新评估',
+      'TaskListView：optionsRender 返回的是**数组**（`[...defaultDom, …]`）',
+      /\[\s*\.\.\.\s*defaultDom/.test(optionsRender),
+      'optionsRender 不是数组形式 ⇒ ProTable 整块不渲染 ⇒ 切换器会凭空消失',
     );
   }
+  /*
+    ⚠️ **#358 追加**：那 3 个图标（⟳ 刷新 · ⚙ 表格密度 · ⚙ 列设置）
+    是 ProTable `options` 的**默认值** ⇒ ⇒ 不许在本页改 `options`
+    （关掉哪一个 ⇒ 「贴右」的上限就变了 ⇒ 口径要重新评估）。
+    ⚠️ 只认 **JSX 属性**的写法 `options={…}`（普通变量的 `options = …` 不算）。
+  */
+  check(
+    'TaskListView：没有改 ProTable 的 options（那 3 个默认图标还在 ⇒ 「贴右」的上限还在）',
+    !/\boptions\s*=\s*\{/.test(list),
+    '改了 ProTable 的 options ⇒ 工具栏行最右那几个图标变了 ⇒ 「贴右」的口径要重新评估',
+  );
 }
 
 /**
