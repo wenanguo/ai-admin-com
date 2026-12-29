@@ -2001,6 +2001,7 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | #622 | **里程碑弹窗开始/截止日期合成一个范围选择框**（参考任务「计划起止」）：`ProFormDateRangePicker` name=`date_range` label「计划起止」· 编辑回填合并 / 提交拆 `start_date`/`due_date`（请求体不变）· 必填校验保留 · 后端不改 | 小 | 低 | 🟢 **ready** |
 | #626 | **项目弹窗新增默认值 + 日期改范围选择框**：新增时预选 状态=规划中(`planning`) / 优先级=低(`P3`) / 可见性=公开(`public`)（编辑态用记录原值）· 开始/截止日期合成一个 `ProFormDateRangePicker` name=`date_range` label「计划起止」· 编辑回填合并 / 提交拆 `start_date`/`due_date`（请求体不变） | 小 | 低 | 🟢 **ready** |
 | #628 | **任务列表横向滚动时固定「ID」「任务标题」两列**（antd `fixed: "left"` · 两列已有 width）· 标题列树形渲染不变（缩进+展开按钮仍可点）· ⛔ 其它列不固定 · 看板/甘特不动 | 小 | 低 | 🟢 **ready** |
+| #654 | **评论区删掉评论卡片的「编辑」按钮**（留言不能编辑）· 根评论与回复里都没有 ⇒ 底部只剩「回复 · 删除」· ⛔ **只断入口**：编辑态提示 / `comment-save` / `useCommentPanel` 的编辑态与 `updateComment` service **全部保留** · 静态守卫去掉 `comment-edit` testid（`comment-editor`/`comment-save`/`comment-editing-hint` 保留）+ 加「不许有编辑按钮」正向断言 · ⛔ 任务/里程碑/风险/项目的弹窗「编辑」按钮不动 | 小 | 低 | 🟢 **ready** |
 | #642 | **里程碑弹窗**：新增时状态默认「未开始」(`upcoming`，下拉可改 · 编辑用记录原值 · 规则独占态仍只读) + 「里程碑描述」字段挪到最后一行（在「显示排序」之后）· 字段内容与校验不改 | 小 | 低 | 🟢 **ready** |
 | #644 | **风险弹窗**：新增时默认 分类=进度(`schedule`) / 概率=1 / 影响=1 / 状态=已识别(`identified`) / 负责人=当前登录用户（下拉可改 · 编辑用记录原值）· 「风险描述」挪到最后一行（在「升级触发」之后）· 提交 payload 不变 | 小 | 低 | 🟢 **ready** |
 
@@ -2161,3 +2162,4 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | -- | ---- | ---- | ---- | ---- |
 | #647 | **CI 提速（C 档）：e2e 只在前端有改动时跑** —— `e2e` job 内部按「与 base 分支的 diff 是否含 `frontend/**`」判定：无前端变更 ⇒ 跳过安装与用例、**秒绿**（context 仍报出）；有变更 ⇒ 照常全跑 · ⚠️ **不许用 workflow 级 `paths:`**（会让必过 context 消失 ⇒ docs-only PR 永远卡在「等待检查」）· 分支保护五名单不动 · 补一条静态守卫（钉住「不许 workflow 级 paths」+「必须有条件判定」）+ 反向验证 | 小 | 中 | 🟢 **ready** |
 | 2026-12-28 | **v3.7 开单 #647**（CI 提速 C 档：e2e 只在前端有改动时跑）· 新建 milestone #63「v3.7 · CI 提速线」 |
+| 2026-12-28 | **v3.5 追加 #654**（评论区删掉「编辑」按钮 · 只断入口不清理链路） |

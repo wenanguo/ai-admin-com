@@ -4972,3 +4972,18 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 ⇒ **PR 上最长的一条就是 e2e** ⇒ ⇒ 纯 `docs/` PR（PM 开单/回写）白等 6 分钟 ⇒ ⇒ 本条就是去掉这份等待。
 
 **⚠️ 本条最容易踩的坑（PM 特别标注）**：**不许用 workflow 级 `paths:` 过滤** —— 那样 `e2e` 这个 context 在 docs-only PR 上**永远不出现** ⇒ PR 会卡在「等待检查」直到过期 ⇒ ⇒ 做法必须是 **job 内部条件判定**（job 名仍叫 `e2e` ⇒ context 不变 ⇒ 无前端变更时秒绿）。
+
+
+### 2026-12-28 · **v3.5 追加 #654**（评论区删掉评论卡片的「编辑」按钮）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #654 | 评论区：删掉评论卡片的「编辑」按钮（留言不能编辑） | 🟢 ready |
+
+**⭐ 人 2026-12-28 原话**：「留言现在有编辑按钮，留言是不能编辑的，把这个按钮删除」+ 明确口径「**只删除按钮，编辑链路留着**」⇒ ⇒ 编辑态提示 / `comment-save` / `useCommentPanel` 的编辑态与 `updateComment` service **全部保留**，只断入口。
+
+**📌 PM 查到的现状**：`CommentCard.tsx` 的 `CommentCardActions`（约 573–626 行）底部是「回复 · 编辑 · 删除」⇒「编辑」条件是 `isOwn && canUpdate && !editing`（自己的评论 + 有 update 权限）⇒ **根评论与回复共用这一个组件** ⇒ 一处改动两处生效。
+
+**⚠️ 连带要改的**：静态守卫 `scripts/e2e/comments-panel-card.static.cjs` 的「既有 testid 必留」清单里 **`comment-edit` 要去掉**（否则守卫恒红）⇒ 而 `comment-editor` / `comment-save` / `comment-editing-hint` **要保留**（链路留着 ⇒ testid 还在）⇒ ⇒ 并补一条正向断言「评论卡片里不许再出现编辑按钮」+ 反向验证。
