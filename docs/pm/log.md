@@ -5025,3 +5025,62 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⭐ 关键设计（PM 特别标注的坑）**：**没有**用 workflow 级 `paths:` —— 那会让 `e2e` 这个必过 context 在 docs-only PR 上永远不出现 ⇒ PR 卡在「等待检查」直到过期 ⇒ ⇒ 只能 job 内判定。
 
 **PM 独立验收（main 上复跑）**：`node scripts/e2e/e2e-fast-path.static.cjs` ⇒ **11 项全过**（含「四个重步骤都带 `if: should_run == "true"`」·「判定同时认 base.sha 与 event.before」·「判定看的是 `frontend/` 前缀」·「checkout 带 `fetch-depth: 0`」·「checkout 仍是固定版本」）。
+
+### 2026-12-29 · **v3.5 追加 #661**（任务页三个视图：视图切换器统一贴到最右）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #661 | 任务页三个视图：视图切换器统一贴到最右（列表视图挪到刷新/密度/列设置三个图标右边） | 🟢 ready |
+
+**人 2026-12-29 原话**：「现在任务管理界面，三个视图切换的过程中，切换按钮位置不一样，列表视图切换按钮在刷新的左边，看板和甘特视图在最右边，看看能不能把列表视图的视图切换按钮改到 刷新这三个按钮的右边，这样就统一了。」
+
+**⭐ PM 实查到的现状（根因）**：
+
+| 视图 | 切换器落在哪 | 那一行右边还有什么 |
+| ---- | ---- | ---- |
+| 列表 | `TaskListView.tsx` 的 `toolBarRender` **末尾**（≈720–780 行，「新增」之后） | ⟳刷新 · ⚙密度 · ⚙列设置**三个图标固定钉在最右** ⇒ 切换器被顶到它们**左边** |
+| 看板 / 甘特 | `TaskBoard.tsx` / `TaskGantt.tsx` 的 `ProCard` 的 `extra`（独立页）或自己那一行（详情页 `embedded`） | **什么都没有** ⇒ 它就是最右 |
+
+⇒ 「位置不一样」的根因 = **ProTable 自带那三个图标钉在最右**，而看板/甘特那一行压根没有它们。
+
+**⭐ 一个推翻旧结论的发现**：`@ant-design/pro-components` 的 ProTable 有 **`optionsRender(toolbarProps, defaultDom)`** ⇒ `defaultDom` 就是默认那三个图标（顺序 `reload` → `density` → `setting`）且渲染在**最右容器**里（排在 `toolBarRender` 内容之后）⇒ ⇒ **在 `defaultDom` 后面追加切换器 ⇒ 既保留三个图标、又真正贴到最右** ⇒ ⇒ **#358 当年断言的「绝对最右做不到，最多到齿轮左边 ≈ 88px」是错的**（那时没找到这个口子）⇒ 本单更正该口径（连带改守卫/e2e/单测三处断言，⚠️ **改断言不许删断言**）。
+⚠️ 实现注意：`optionsRender` 的返回值**必须是数组**（ProTable 内部按 `settings.length` 判存在、按 `settings.map` 渲染 ⇒ 返回非数组 ⇒ 整块不渲染 ⇒ 切换器会凭空消失）。
+
+**做法（人 2026-12-29 拍板：方案 B）**：列表视图把 `<TaskViewSwitcher>` 从 `toolBarRender` 末尾**移出**，改挂 `optionsRender`（`[...defaultDom, <TaskViewSwitcher/>]`）⇒ 只改 `TaskListView` 一处、三个图标全保留、与看板/甘特同侧最右。
+
+**⛔ 不做**：不动看板/甘特的位置 · 不关掉那三个图标 · 不做「三个视图都改成标题行右侧」（方案 A 已否决）· 不改 `TaskWorkspace` · 不碰后端 / `AiAdmin` 仓 / `scripts/agent/` / `ai/`。
+
+**📌 连带要改的断言**（`node scripts/e2e/structure-refs.cjs 切换器 toolBarRender 齿轮` 的输出）：`scripts/e2e/task-view-switcher.static.cjs`（第②组全部）· `frontend/e2e/task-workspace.spec.ts`（DOM 顺序 + #358 像素两组）· `frontend/src/components/pm/task/TaskListView.test.tsx`（一条）· `scripts/e2e/task-page-title.static.cjs`（只钉「工作台不再渲染切换器」⇒ 大概率不用改）。
+
+**PM 动作**：新建 issue **#661**（标题 `[agent] 任务页三个视图：视图切换器统一贴到最右（列表视图挪到刷新/密度/列设置三个图标右边）` · 标签 `agent-task` + `ready` · 挂 milestone **#61「v3.5 · 界面细节打磨」**）· 草稿存 `docs/pm/drafts/2026-12-29-视图切换器统一贴最右.md`。
+
+
+### 2026-12-29 · **v3.5 追加 #663**（甘特图视图：状态/优先级两列显示中文）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #663 | 甘特图视图：状态/优先级两列显示中文（不再显示 `todo`/`P3` 线上码） | 🟢 ready |
+
+**人 2026-12-29 原话**：「现在甘特图视图下，状态和优先级显示todo和P3这种，应该是跟其他视图一样显示中文对应的状态和优先级」。
+
+**⭐ 根因（PM 实查代码得出 · 不是「没接字典」，是「接晚了没生效」）**：
+
+1. 字典**是接了的** —— `TaskGantt.tsx:213-241` 用 `useDictOptions('module_pm_task_status')` / `('module_pm_priority')` 拼出 `labels`（线上码 → 中文）；
+2. `GanttChart.tsx:1181` 的 `text(kind, code)` 查 `labels` ⇒ **查不到才回退线上码**；
+3. ⚠️ **问题在时序**：字典**异步**拉 ⇒ 甘特图挂载那一刻 `labels` 还是**空字典** ⇒ `GanttChart.tsx:566` 在 dhtmlx **init 时**调 `buildColumns(labelsRef.current, …)` ⇒ **列模板把当时的空 labels 闭包固化了** ⇒ 字典后到时（`:846-852`）只做了 `inst.render()` ⇒ **只重画单元格、没有重建列模板** ⇒ 模板里那张空字典一直在 ⇒ **永远显示线上码**。
+
+⇒ 列表 / 看板没这问题，是因为它们走 **React 重渲染**（`DictTag` 拿到新 options 就重画）⇒ 天然跟得上（`DictTag.tsx:58` 也是同样的「查不到 ⇒ 显示线上码」降级）。
+
+**⭐ 10 秒验证根因的预测**：**刷新页面 → 直接进甘特** ⇒ 看到 `todo`/`P3`；**刷新页面 → 先在列表页停两秒（字典已缓存）→ 再切甘特** ⇒ 显示**中文**。（若两种情况都显示线上码 ⇒ 不是本条根因 ⇒ 回来找 PM 重新定位。）
+
+**修法（人 2026-12-29 拍板：B 为主 + A 兜底）**：**B** = `labels` 变化时**重建列模板**（`inst.config.columns = buildColumns(labels, …)` 再 `render()`/`setSizes()`）；⚠️ 该文件自己的注释写着「dhtmlx 在 init 时建网格，**之后再改 columns 会被忽略**」⇒ **必须实测**（可能要 `setConfig` 或重建实例）⇒ **不许想当然**。**A** = 字典**还在 loading** 时那两列显示「-」（**不是**线上码 ⇒ 避免一闪而过的 `todo`/`P3` 被当成真值）。
+
+**⛔ 不做**：不动列表/看板的显示 · 不改字典接口与后端 · 不改甘特的列结构/列宽/配色/拖拽/操作入口 · 不做「字典失败也显示中文」（失败时沿用列表口径回退线上码）· 不碰 **#661**（并行 · 改的文件不重叠）。
+
+**📌 连带要补的用例（现在一条都没钉 ⇒ 才漏过去）**：e2e `frontend/e2e/pm-task-gantt.spec.ts` 加一条（状态/优先级是中文、不是 `todo`/`P3`）· `frontend/src/components/pm/gantt/GanttChart.test.tsx` 加一条（**先传空 labels、后传真 labels** ⇒ 后者渲染中文；现有用例都是同步就位 ⇒ 测不出这条时序）。
+
+**PM 动作**：新建 issue **#663**（标题 `[agent] 甘特图视图：状态/优先级两列显示中文（不再显示 todo/P3 线上码）` · 标签 `agent-task` + `ready` · 挂 milestone **#61「v3.5 · 界面细节打磨」**）· 草稿存 `docs/pm/drafts/2026-12-29-甘特图状态优先级显示中文.md`。
