@@ -584,6 +584,35 @@ test.describe('里程碑管理页', () => {
     // 请求根本没发出去
     expect(createRequests).toHaveLength(0);
   });
+
+  test('新增时状态预选「未开始」,且「里程碑描述」是最后一项(issue #642)', async ({
+    page,
+  }) => {
+    await setupMilestonePage(page);
+
+    await gotoModulePage(
+      page,
+      MILESTONE_PAGE_PATH,
+      page.locator('.ant-menu').getByText('里程碑管理'),
+    );
+
+    await page.getByRole('button', { name: '新增' }).click();
+    await expect(page.locator('.ant-modal')).toBeVisible();
+
+    // 状态：新增时**已预选**「未开始」(字典码 upcoming)
+    await expect(
+      modalFormItem(page, '状态').locator('.ant-select-content-value'),
+      '新增时状态下拉要预选「未开始」',
+    ).toHaveText('未开始');
+
+    // 「里程碑描述」挪到了最后一项
+    const labels = (
+      await page.locator('.ant-modal .ant-form-item label').allTextContents()
+    ).map((text) => text.trim());
+    expect(labels[labels.length - 1], '「里程碑描述」要排在最后').toBe(
+      '里程碑描述',
+    );
+  });
 });
 
 /**
