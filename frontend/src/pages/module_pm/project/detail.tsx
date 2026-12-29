@@ -366,17 +366,35 @@ const ProjectDetail: React.FC = () => {
               ⇒ 表格直接贴在 Card body 里（左右留白 12px，而不是再套 24px）。
               ⇒ 独立页（`/pm/milestone`）**不传** ⇒ 保持现状（仍有白卡）。
             */
-            children: <MilestoneListView projectId={projectId} embedded />,
+            children: (
+              <MilestoneListView
+                projectId={projectId}
+                projectName={project?.name ?? null}
+                embedded
+              />
+            ),
           },
           {
             key: 'tasks',
             label: '任务',
-            children: <TaskWorkspace projectId={projectId} embedded />,
+            children: (
+              <TaskWorkspace
+                projectId={projectId}
+                projectName={project?.name ?? null}
+                embedded
+              />
+            ),
           },
           {
             key: 'risks',
             label: '风险',
-            children: <RiskListView projectId={projectId} embedded />,
+            children: (
+              <RiskListView
+                projectId={projectId}
+                projectName={project?.name ?? null}
+                embedded
+              />
+            ),
           },
           {
             /*

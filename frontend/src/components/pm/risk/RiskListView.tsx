@@ -157,6 +157,12 @@ export interface RiskListViewProps {
    */
   projectId?: number;
   /**
+   * 当前项目的**名字**（issue #659）—— 项目详情页把它顺着 props 传下来。
+   *
+   * ⛔ **只用于显示**（「所属项目」那一栏显示项目名，不是裸 id）。
+   */
+  projectName?: string | null;
+  /**
    * **嵌在项目详情页的页签里**（issue #336）。
    *
    * ⚠️ **判据是这个显式标记，不是「有没有 projectId」**——
@@ -196,6 +202,7 @@ export interface RiskListViewProps {
  */
 export function RiskListView({
   projectId,
+  projectName,
   embedded,
   initialFilters,
   onAppliedChange,
@@ -528,10 +535,12 @@ export function RiskListView({
         onOpenChange={crud.closeModal}
         /*
           ⚠️ **当前项目**（issue #621）：项目详情页的「风险」页签传了 projectId
-          ⇒ 弹窗隐藏「所属项目」下拉框（自动用当前项目）；
+          ⇒ 弹窗**显示**「所属项目」但**不可操作**（issue #659：原先是
+          「不渲染」⇒ 下面的输入框顶上来 ⇒ 行位置不固定）；
           菜单页 `/pm/risk` 不传 ⇒ 下拉框照旧显示。
         */
         projectId={projectId}
+        projectName={projectName}
         onSubmit={async (values) => {
           const ok = await crud.handleSubmit(values);
           // 热力图统计的是全量风险,写操作之后要重新拉一次

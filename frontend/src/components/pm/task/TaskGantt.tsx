@@ -119,6 +119,12 @@ export interface TaskGanttProps {
   /** 限定到某个项目（项目详情页的任务页签用） */
   projectId?: number;
   /**
+   * 当前项目的**名字**（issue #659）—— 项目详情页把它顺着 props 传下来。
+   *
+   * ⛔ **只用于显示**（「所属项目」那一栏显示项目名，不是裸 id）。
+   */
+  projectName?: string | null;
+  /**
    * 当前是哪个视图（列表 / 看板 / 甘特）。
    *
    * ⚠️ **切换器住在甘特的卡片标题行右侧**（issue #282）⇒ 它得知道当前视图。
@@ -148,6 +154,7 @@ export interface TaskGanttProps {
  */
 export function TaskGantt({
   projectId,
+  projectName,
   view,
   onViewChange,
   embedded,
@@ -602,6 +609,8 @@ export function TaskGantt({
         // ⚠️ **当前项目**（issue #365）：与列表视图同一口径
         // ⇒ 项目详情页的页签里预填、独立页（`/pm/task`）不预填
         projectId={projectId}
+        // ⚠️ **当前项目名**（issue #659）：项目详情页签里「所属项目」显示它
+        projectName={projectName}
       />
     </>
   );

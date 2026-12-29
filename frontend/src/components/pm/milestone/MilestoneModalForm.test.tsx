@@ -182,7 +182,11 @@ async function clickSubmit(): Promise<void> {
 
 /** 渲染弹窗（不给 record = 新增） */
 async function renderModal(
-  options: { record?: MilestoneOut; projectId?: number } = {},
+  options: {
+    record?: MilestoneOut;
+    projectId?: number;
+    projectName?: string | null;
+  } = {},
 ) {
   const onSubmit = vi.fn(async (_values: MilestoneCreateParams) => true);
   const result = await render(
@@ -190,12 +194,23 @@ async function renderModal(
       open
       record={options.record}
       projectId={options.projectId}
+      projectName={options.projectName}
       onOpenChange={() => {}}
       onSubmit={onSubmit}
     />,
   );
   await waitForModal();
   return { ...result, onSubmit };
+}
+
+/**
+ * 「所属项目」是不是**不可操作**（issue #659）。
+ *
+ * antd 的 disabled Select 根节点上有 `ant-select-disabled` 类 ⇒ 用它判。
+ */
+function isProjectSelectDisabled(): boolean {
+  const select = formItem('所属项目')?.querySelector('.ant-select');
+  return Boolean(select?.classList.contains('ant-select-disabled'));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -240,13 +255,32 @@ describe('里程碑弹窗（issue #618）', () => {
     expect(projectAt).toBe(nameAt + 1);
   });
 
-  it('项目详情模式 · 新增：没有「所属项目」下拉框，提交带当前 project_id', async () => {
-    const { onSubmit } = await renderModal({ projectId: 7 });
+  it('项目详情模式 · 新增：「所属项目」显示但不可操作，提交带当前 project_id', async () => {
+    const { onSubmit } = await renderModal({
+      projectId: 7,
+      projectName: 'AIPM 核心项目',
+    });
 
+    // ⭐ issue #659：**显示出来但不可操作**（不是「不渲染」）
     expect(
       formItem('所属项目'),
-      '项目详情页签里新增里程碑不该出现「所属项目」下拉框',
-    ).toBeFalsy();
+      '项目详情页签里新增里程碑要显示「所属项目」这一行（行位置固定）',
+    ).toBeTruthy();
+    // ⭐ 不可操作（disabled ⇒ 灰底、点不开、搜不了）
+    await vi.waitFor(
+      () => {
+        expect(
+          isProjectSelectDisabled(),
+          '「所属项目」要不可操作（disabled ⇒ 灰底、点不开、搜不了）',
+        ).toBe(true);
+      },
+      { timeout: 10_000 },
+    );
+    // 显示的是**项目名**（不是裸 id）
+    expect(
+      formItem('所属项目')?.textContent ?? '',
+      '「所属项目」要显示当前项目的名字',
+    ).toContain('AIPM 核心项目');
     // ⛔ 不加只读提示文字
     expect(
       document.querySelector('.ant-modal')?.textContent ?? '',
@@ -325,16 +359,21 @@ describe('里程碑弹窗（issue #618）', () => {
     expect(payload).not.toHaveProperty('date_range');
   });
 
-  it('项目详情模式 · 编辑：没有「所属项目」下拉框，提交用记录自身的 project_id', async () => {
+  it('项目详情模式 · 编辑：「所属项目」显示但不可操作，提交用记录自身的 project_id', async () => {
     const { onSubmit } = await renderModal({
       record: milestoneRow({ project_id: 7 }),
       projectId: 7,
+      projectName: 'AIPM 核心项目',
     });
 
     expect(
       formItem('所属项目'),
-      '项目详情页签里编辑里程碑不该出现「所属项目」下拉框',
-    ).toBeFalsy();
+      '项目详情页签里编辑里程碑要显示「所属项目」这一行（行位置固定）',
+    ).toBeTruthy();
+    expect(
+      isProjectSelectDisabled(),
+      '「所属项目」要不可操作（disabled）',
+    ).toBe(true);
 
     await clickSubmit();
     await vi.waitFor(

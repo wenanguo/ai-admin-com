@@ -194,6 +194,7 @@ async function clickSubmit(): Promise<void> {
 async function renderModal(options: {
   record?: RiskOut;
   projectId?: number;
+  projectName?: string | null;
 } = {}) {
   const onSubmit = vi.fn(async (_values: RiskCreateParams) => true);
   const result = await render(
@@ -201,12 +202,23 @@ async function renderModal(options: {
       open
       record={options.record}
       projectId={options.projectId}
+      projectName={options.projectName}
       onOpenChange={() => {}}
       onSubmit={onSubmit}
     />,
   );
   await waitForModal();
   return { ...result, onSubmit };
+}
+
+/**
+ * 「所属项目」是不是**不可操作**（issue #659）。
+ *
+ * antd 的 disabled Select 根节点上有 `ant-select-disabled` 类 ⇒ 用它判。
+ */
+function isProjectSelectDisabled(): boolean {
+  const select = formItem('所属项目')?.querySelector('.ant-select');
+  return Boolean(select?.classList.contains('ant-select-disabled'));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -237,26 +249,54 @@ describe('风险弹窗（issue #621）', () => {
     await cleanup();
   });
 
-  it('项目详情模式 · 新增：没有「所属项目」下拉框', async () => {
-    await renderModal({ projectId: 7 });
+  it('项目详情模式 · 新增：「所属项目」显示但不可操作', async () => {
+    await renderModal({ projectId: 7, projectName: 'AIPM 核心项目' });
 
+    // ⭐ issue #659：**显示出来但不可操作**（不是「不渲染」）
     expect(
       formItem('所属项目'),
-      '项目详情页签里新增风险不该出现「所属项目」下拉框',
-    ).toBeFalsy();
+      '项目详情页签里新增风险要显示「所属项目」这一行（行位置固定）',
+    ).toBeTruthy();
+    // ⭐ 不可操作（disabled ⇒ 灰底、点不开、搜不了）
+    await vi.waitFor(
+      () => {
+        expect(
+          isProjectSelectDisabled(),
+          '「所属项目」要不可操作（disabled ⇒ 灰底、点不开、搜不了）',
+        ).toBe(true);
+      },
+      { timeout: 10_000 },
+    );
+    expect(
+      formItem('所属项目')?.textContent ?? '',
+      '「所属项目」要显示当前项目的名字',
+    ).toContain('AIPM 核心项目');
     // ⛔ 不加只读提示文字
     expect(document.querySelector('.ant-modal')?.textContent ?? '').not.toContain(
       '当前项目',
     );
   });
 
-  it('项目详情模式 · 编辑：没有「所属项目」下拉框', async () => {
-    await renderModal({ record: riskRow({ project_id: 7 }), projectId: 7 });
+  it('项目详情模式 · 编辑：「所属项目」显示但不可操作', async () => {
+    await renderModal({
+      record: riskRow({ project_id: 7 }),
+      projectId: 7,
+      projectName: 'AIPM 核心项目',
+    });
 
     expect(
       formItem('所属项目'),
-      '项目详情页签里编辑风险不该出现「所属项目」下拉框',
-    ).toBeFalsy();
+      '项目详情页签里编辑风险要显示「所属项目」这一行（行位置固定）',
+    ).toBeTruthy();
+    await vi.waitFor(
+      () => {
+        expect(
+          isProjectSelectDisabled(),
+          '「所属项目」要不可操作（disabled）',
+        ).toBe(true);
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it('菜单页模式（不传 projectId）：所属项目下拉框照旧显示，且必填', async () => {

@@ -150,7 +150,11 @@ function setup() {
   clearDictOptionsCache();
 }
 
-async function renderList(props?: { projectId?: number; embedded?: boolean }) {
+async function renderList(props?: {
+  projectId?: number;
+  projectName?: string | null;
+  embedded?: boolean;
+}) {
   return render(<MilestoneListView {...props} />);
 }
 
@@ -693,6 +697,24 @@ describe('MilestoneListView · 弹窗的所属项目（issue #618）', () => {
     );
   }
 
+  /** 「所属项目」是不是不可操作（issue #659） */
+  function isProjectSelectDisabled(): boolean {
+    const select = document.querySelector<HTMLElement>(
+      '.ant-modal .ant-form-item .ant-select',
+    );
+    return Boolean(select?.classList.contains('ant-select-disabled'));
+  }
+
+  /** 「所属项目」那一项的文本 */
+  function projectFormText(): string {
+    const item = Array.from(
+      document.querySelectorAll<HTMLElement>('.ant-modal .ant-form-item'),
+    ).find(
+      (el) => el.querySelector('label')?.textContent?.trim() === '所属项目',
+    );
+    return item?.textContent ?? '';
+  }
+
   /** 等弹窗挂上 */
   async function waitForModal(): Promise<void> {
     await vi.waitFor(
@@ -705,17 +727,34 @@ describe('MilestoneListView · 弹窗的所属项目（issue #618）', () => {
     );
   }
 
-  it('传了 projectId（详情页签）：新增弹窗里没有「所属项目」', async () => {
+  it('传了 projectId（详情页签）：新增弹窗里「所属项目」显示但不可操作', async () => {
     setup();
-    const { getByText } = await renderList({ projectId: 7, embedded: true });
+    const { getByText } = await renderList({
+      projectId: 7,
+      projectName: 'AIPM 核心项目',
+      embedded: true,
+    });
 
     (getByText('新增').element() as HTMLElement).click();
     await waitForModal();
 
     expect(
       hasProjectFormItem(),
-      '详情页签里新增里程碑不该出现「所属项目」下拉框',
-    ).toBe(false);
+      '详情页签里新增里程碑要显示「所属项目」这一行（行位置固定）',
+    ).toBe(true);
+    await vi.waitFor(
+      () => {
+        expect(
+          isProjectSelectDisabled(),
+          '详情页签里「所属项目」要不可操作（disabled）',
+        ).toBe(true);
+      },
+      { timeout: 10_000 },
+    );
+    expect(
+      projectFormText(),
+      '详情页签里「所属项目」要显示当前项目名',
+    ).toContain('AIPM 核心项目');
   });
 
   it('不传 projectId（菜单页）：新增弹窗里仍有「所属项目」', async () => {

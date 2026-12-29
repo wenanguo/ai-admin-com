@@ -10,6 +10,7 @@ import {
 import { Col, Tooltip } from 'antd';
 import type React from 'react';
 import { DictTag } from '@/components/pm/DictTag';
+import LockedProjectSelect from '@/components/pm/LockedProjectSelect';
 import {
   MODAL_FORM_DATE_PICKER_STYLE,
   MODAL_FORM_LABEL_COL,
@@ -37,10 +38,17 @@ export type MilestoneModalProps = {
    *    `embedded` 管的是布局（不套白卡 · issue #336），
    *    `projectId` 管的是「哪个项目的里程碑」⇒ 两件事分开。
    *
-   * 传了 ⇒ 隐藏「所属项目」下拉框（默认就是当前项目）⇒ `project_id` 自动用
+   * 传了 ⇒ **显示**「所属项目」但**不可操作**（issue #659：原先是「不渲染」，
+   * 导致下面的输入框顶上来占掉那一行 ⇒ 行位置不固定）⇒ `project_id` 自动用
    * 记录自身的 / 传进来的 projectId；不传（菜单页 `/pm/milestone`）⇒ 照旧显示。
    */
   projectId?: number;
+  /**
+   * 当前项目的**名字**（issue #659）—— 项目详情页把它顺着 props 传下来。
+   *
+   * ⛔ **只用于显示**（下拉里显示项目名，不是裸 id）⇒ 表单值仍是 `project_id`（id）。
+   */
+  projectName?: string | null;
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: MilestoneCreateParams) => Promise<boolean>;
 };
@@ -164,6 +172,7 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
   open,
   record,
   projectId,
+  projectName,
   onOpenChange,
   onSubmit,
 }) => {
@@ -171,9 +180,10 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
   const currentStatus = record?.status_code ?? undefined;
 
   /*
-    **项目详情页签模式**（issue #618）：传了 projectId ⇒ 不渲染「所属项目」下拉框
+    **项目详情页签模式**（issue #618）：传了 projectId ⇒ 「所属项目」**显示但不可操作**
     ⇒ project_id 自动用**记录自身的**（编辑）/ 传进来的 projectId（新增）。
     菜单页（不传 projectId）⇒ 下拉框照旧显示、必填校验照旧。
+    （issue #659：原先是「**不渲染**」⇒ 下面的输入框顶上来 ⇒ 行位置不固定。）
   */
   const lockProject = projectId != null;
   const fixedProjectId = record?.project_id ?? projectId;
@@ -271,10 +281,16 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         rules={[{ required: true, message: '请输入里程碑名称' }]}
       />
       {/*
-        **项目详情页签模式不渲染「所属项目」下拉框**（issue #618）：默认就是当前项目
-        ⇒ 不渲染（不是 disabled）· 也不加只读提示文字（人明确不要）。
+        **项目详情页签模式：「所属项目」显示但不可操作**（issue #659）——
+        默认就是当前项目 ⇒ **渲染出来**（行位置与菜单页完全一致）· 但**用户动不了**
+        （disabled ⇒ 灰底、点不开、搜不了）· 显示的是**当前项目名**。
       */}
-      {lockProject ? null : (
+      {lockProject ? (
+        <LockedProjectSelect
+          projectId={fixedProjectId ?? projectId ?? 0}
+          projectName={projectName}
+        />
+      ) : (
         <ProFormSelect
           name="project_id"
           label="所属项目"
