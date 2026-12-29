@@ -7,6 +7,7 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
+import { useModel } from '@umijs/max';
 import type React from 'react';
 import {
   MODAL_FORM_DATE_PICKER_STYLE,
@@ -256,6 +257,18 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
   const lockProject = projectId != null;
   const fixedProjectId = record?.project_id ?? projectId;
 
+  /**
+   * ⭐ **当前登录用户**（issue #644）——
+   * 「新增风险时，负责人默认是**我**」⇒ ⇒ **新增态**的负责人默认当前用户
+   * （与项目表单 #593 同款取法：`useModel('@@initialState')`）。
+   *
+   * ⚠️ **编辑态不覆盖**：已有风险的负责人是**别人**时不能被我打开表单就改掉
+   * ⇒ ⇒ 只在**新增**时给默认值。
+   */
+  const { initialState } = useModel('@@initialState');
+  const currentUser = initialState?.currentUser;
+  const currentUserId = currentUser?.id;
+
   return (
     <ModalForm<RiskFormValues>
       title={editing ? '编辑风险' : '新增风险'}
@@ -281,6 +294,17 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
       initialValues={{
         ...toFormValues(record),
         project_id: fixedProjectId ?? undefined,
+        /*
+          ⭐ issue #644：**新增**时给默认值（分类 进度 / 概率 1 / 影响 1 / 状态 已识别
+          / 负责人 当前登录用户），编辑态一律用记录里的原值（不被默认值覆盖）。
+          ⇒ 五个下拉框**仍然显示**（用户可改），只是预选了默认值。
+        */
+        category_code:
+          record?.category_code ?? (editing ? undefined : 'schedule'),
+        probability: record?.probability ?? (editing ? undefined : 1),
+        impact: record?.impact ?? (editing ? undefined : 1),
+        status_code: record?.status_code ?? (editing ? undefined : 'identified'),
+        owner_id: record?.owner_id ?? (editing ? undefined : currentUserId),
       }}
       onOpenChange={onOpenChange}
       onFinish={async (values) => {
@@ -327,12 +351,6 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         label="风险标题"
         rules={[{ required: true, message: '请输入风险标题' }]}
       />
-      <ProFormTextArea
-        name="description"
-        label="风险描述"
-        colProps={{ span: 24 }}
-        fieldProps={{ rows: 3, placeholder: '支持 Markdown' }}
-      />
       {/*
         字典下拉。
 
@@ -378,7 +396,14 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         rules={[{ required: true, message: '请选择负责人' }]}
         // 行里的负责人(owner_by)一并当候选:远程搜索只回一页,
         // 负责人不在那一页里时,编辑框里就只是个裸 id
-        request={(params) => fetchUserOptions(params, record?.owner_by)}
+        // ⭐ issue #644：新增时把**当前登录用户**也当候选 ⇒ 默认值显示的是名字
+        //    而不是裸 id（提交的值仍然是 id）
+        request={(params) =>
+          fetchUserOptions(
+            params,
+            record?.owner_by ?? (!editing ? currentUser : null),
+          )
+        }
       />
       <ProFormTextArea
         name="mitigation_plan"
@@ -403,6 +428,17 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         name="trigger_date"
         label="升级触发"
         fieldProps={{ placeholder: '升级触发时间', style: MODAL_FORM_DATE_PICKER_STYLE }}
+      />
+      {/*
+        ⭐ **「风险描述」挪到最后一项**（issue #644）：字段本身
+        （ProFormTextArea · label · colProps · rows · placeholder）**一字不改**，
+        只是位置变了。
+      */}
+      <ProFormTextArea
+        name="description"
+        label="风险描述"
+        colProps={{ span: 24 }}
+        fieldProps={{ rows: 3, placeholder: '支持 Markdown' }}
       />
     </ModalForm>
   );
