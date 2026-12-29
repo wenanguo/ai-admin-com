@@ -4916,3 +4916,16 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⭐ 人 2026-12-24 原话**：「新增风险 增加默认值，分类为进度，概率为1，影响为1，状态为以识别，负责人为当前用户。另外风险描述改到最后一行」
 
 **📌 PM 查到的字典码**（自 `frontend/e2e/pm-risk.spec.ts`）：分类 进度 = `schedule` · 状态 已识别 = `identified`（人写「以识别」⇒ 取字典里的「已识别」）；概率/影响是 **1–5 的数字下拉**（`SCALE_OPTIONS`）⇒ 默认值是数字 `1`；当前登录用户 id 取法沿用 #593 项目表单的 `useModel('@@initialState')` ⇒ `initialState.currentUser.id`。
+
+
+### 2026-12-24 · **v3.5 追加 #642**（里程碑弹窗：新增默认状态「未开始」+ 里程碑描述挪到最后一行）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #642 | 里程碑弹窗：新增默认状态「未开始」+ 里程碑描述挪到最后一行 | 🟢 ready |
+
+**⭐ 人 2026-12-24 原话**：「新增里程碑，状态默认值是 未开始，里程碑描述放到最后一行」
+
+**📌 PM 查到的字典码**（自 `frontend/e2e/pm-milestone.spec.ts` / `MilestoneModalForm.test.tsx`）：里程碑状态五态 `upcoming`/`in_progress`/`at_risk`/`done`/`missed` ⇒ **未开始 = `upcoming`**；`at_risk`/`missed` 由规则引擎独占 ⇒ 编辑时仍是只读展示（该分支不动）。
