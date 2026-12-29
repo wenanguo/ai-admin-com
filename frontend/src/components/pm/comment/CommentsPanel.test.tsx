@@ -259,7 +259,7 @@ describe('CommentsPanel（issue #470 的任务侧口径 · 泛化后不变）', 
     expect(panel().querySelector('[data-testid="comment-editor"]')).toBeNull();
   });
 
-  it('自己的评论能编辑能删除；别人的评论只读（没有编辑/删除按钮）', async () => {
+  it('⛔ 任何评论都没有「编辑」按钮（issue #654：留言不能编辑）；自己的评论能删除', async () => {
     await renderPanel();
 
     await vi.waitFor(() => {
@@ -269,8 +269,8 @@ describe('CommentsPanel（issue #470 的任务侧口径 · 泛化后不变）', 
     const [own, other] = items();
     expect(
       own.querySelector('[data-testid="comment-edit"]'),
-      '自己的评论上没有「编辑」按钮',
-    ).toBeTruthy();
+      '自己的评论上**也不该**有「编辑」按钮（issue #654）',
+    ).toBeNull();
     expect(
       own.querySelector('[data-testid="comment-delete"]'),
       '自己的评论上没有「删除」按钮',
@@ -285,7 +285,7 @@ describe('CommentsPanel（issue #470 的任务侧口径 · 泛化后不变）', 
     ).toBeNull();
   });
 
-  it('没有 update / delete 权限 ⇒ 连自己的评论也没有编辑/删除按钮', async () => {
+  it('没有 update / delete 权限 ⇒ 连自己的评论也没有删除按钮（issue #654：任何评论都没有编辑按钮）', async () => {
     mocks.grantedPerms = new Set([
       'module_pm_comment:pm_comment:query',
       'module_pm_comment:pm_comment:create',
@@ -936,7 +936,7 @@ describe('CommentsPanel 的卡片式 + 嵌套回复（issue #564）', () => {
     });
   });
 
-  it('⑦ 自己的回复也能编辑 / 删除；别人的回复只读', async () => {
+  it('⑦ ⛔ 任何回复都没有「编辑」按钮（issue #654）；自己的回复能删除，别人的回复只读', async () => {
     mocks.listComments.mockResolvedValue({
       data: { items: [OWN_COMMENT, REPLY_COMMENT, OTHER_REPLY_COMMENT] },
     });
@@ -949,7 +949,8 @@ describe('CommentsPanel 的卡片式 + 嵌套回复（issue #564）', () => {
 
     const ownReply = items()[1];
     expect(ownReply.getAttribute('data-comment-id')).toBe('103');
-    expect(ownReply.querySelector('[data-testid="comment-edit"]')).toBeTruthy();
+    // ⛔ issue #654：回复里**也没有**「编辑」按钮（同一个组件 ⇒ 根评论与回复都生效）
+    expect(ownReply.querySelector('[data-testid="comment-edit"]')).toBeNull();
     expect(
       ownReply.querySelector('[data-testid="comment-delete"]'),
     ).toBeTruthy();

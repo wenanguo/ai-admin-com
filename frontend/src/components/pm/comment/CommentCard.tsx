@@ -567,7 +567,13 @@ function CommentCardContent({
 }
 
 /**
- * **卡片底部操作行**：回复 · 编辑 · 删除（编辑 / 删除**只有自己的评论**才有）。
+ * **卡片底部操作行**：回复 · 删除（删除**只有自己的评论**才有）。
+ *
+ * ⛔ **没有「编辑」按钮**（issue #654）：人 2026-12-28 口径「**留言不能编辑**」
+ * ⇒ ⇒ 底部只剩「回复 · 删除」。
+ * ⚠️ **编辑链路（代码）留着不动**（`comment-editing-hint` / `comment-save` /
+ *    `useCommentPanel` 的 `editingComment` 与三个 handler / `updateComment` service）
+ *    —— 本条**只断入口**（人明确口径「只删除按钮，编辑链路留着」）。
  *
  * @param props `comment` 评论 · `isOwn` 是不是自己的 · `editing` 是否编辑态 · `actions` 行为
  */
@@ -593,16 +599,6 @@ function CommentCardActions({
           onClick={() => actions.onStartReply(comment)}
         >
           回复
-        </Button>
-      ) : null}
-      {isOwn && actions.canUpdate && !editing ? (
-        <Button
-          type="link"
-          size="small"
-          data-testid={`${tp}comment-edit`}
-          onClick={() => actions.onStartEdit(comment)}
-        >
-          编辑
         </Button>
       ) : null}
       {isOwn && actions.canDelete && !editing ? (

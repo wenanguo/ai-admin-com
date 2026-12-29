@@ -214,7 +214,6 @@ const REQUIRED_TESTIDS = [
   'comment-content',
   'comment-mention',
   'comment-mentions',
-  'comment-edit',
   'comment-delete',
   'comment-send',
   'comment-editor',
@@ -246,6 +245,32 @@ for (const testid of NEW_TESTIDS) {
     `新增 testid「${testid}」在`,
     dir.includes(testid),
     `评论目录里找不到「${testid}」⇒ 卡片 / 回复没法验收`,
+  );
+}
+
+/* ───────────────── ④ ⛔ 评论卡片里不许再有「编辑」按钮（issue #654） ───────────────── */
+console.log('\n③ 之三 ⛔ 评论卡片里不许再有「编辑」按钮（issue #654：留言不能编辑）');
+{
+  /*
+    ⚠️ **只看代码，不看注释** ⇒ 先剥掉注释（注释里会提到「编辑」这两个字）。
+    ⚠️ `comment-edit` 要**精确**匹配（`comment-editing-hint` 里也含这四个字母）
+       ⇒ 用负向断言（后面不许跟 `ing`）。
+  */
+  const cardCode = stripComments(card);
+  check(
+    '评论卡片里**没有**「编辑」按钮（testid `comment-edit` 不许出现）',
+    !/comment-edit(?!ing)/.test(cardCode),
+    '卡片里又出现了 `comment-edit` ⇒ 留言能编辑了（与人的口径相反）',
+  );
+  check(
+    '评论卡片里**没有**「编辑」这个按钮文案',
+    !/^\s*编辑\s*$/m.test(cardCode),
+    '卡片里又出现了「编辑」按钮 ⇒ 留言能编辑了（与人的口径相反）',
+  );
+  check(
+    '编辑链路的代码**还留着**（`comment-editing-hint` / `comment-save` 仍在）',
+    dir.includes('comment-editing-hint') && dir.includes('comment-save'),
+    '编辑链路被顺手清了 ⇒ 超出 issue 的范围（人明确「只删按钮，编辑链路留着」）',
   );
 }
 
