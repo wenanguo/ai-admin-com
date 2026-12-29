@@ -14,19 +14,86 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     steps:
+      # ⚠️ **fetch-depth: 0**（issue #647）：下面那个「本次改动有没有动前端」的判定
+      #    要拿 base 分支的提交来比对 ⇒ 浅克隆时 base 不在本地 ⇒ 判不出来。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      # ⚠️ 钉住 npm 版本（= lock 的生成版本；node 24 自带 npm 11 ⇒ lock 同步检查更严）
+      # ---------------------------------------------------------------
+      # ⭐ **C 档 CI 提速**（issue #647）：**只在真的改了前端时**才跑 e2e。
+      #
+      # ## 为什么不能给这个 workflow 加 `paths:` 过滤
+      #
+      # `e2e` 是**分支保护的必过检查**（required contexts =
+      # `body-check` / `tsc` / `lint` / `e2e` / `build`）⇒
+      # workflow 级 `paths:` 过滤会让这个 context 在 docs-only PR 上**永远不出现**
+      # ⇒ PR 一直卡在「等待检查」直到过期。
+      # ⇒ ⇒ **只能在 job 内部判**：job 名仍是 `e2e`（context 不变），
+      #      无前端变更时**快速判空后直接成功**（不装依赖、不装 Playwright、不跑用例）。
+      #
+      # ## 判定口径
+      #
+      # - `pull_request` 事件：比 `base.sha` → `head.sha`（**base 分支**的改动）
+      # - `push` 到 main：比 `event.before` → `github.sha`（**上一个提交**）
+      #   ⇒ ⇒ **push 到 main 的那次 e2e 也按同一口径判**（否则 main 上 docs-only 的
+      #        push 会跳过前端 e2e ⇒ 前端覆盖出现缺口）
+      # - 取不到 base（新分支的第一次 push，`before` 全是 0）⇒ **保守照跑**
+      # ---------------------------------------------------------------
+      - name: 判定本次改动是否涉及前端（issue #647）
+        id: detect
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+          if [ -n "${PR_BASE_SHA}" ]; then
+            base="${PR_BASE_SHA}"
+            head="${PR_HEAD_SHA}"
+            echo "事件：pull_request"
+          else
+            base="${PUSH_BEFORE_SHA}"
+            head="${PUSH_AFTER_SHA}"
+            echo "事件：push"
+          fi
+          echo "比对的两个提交：base=${base:-（空）} head=${head:-（空）}"
+          # 新分支的第一次 push：before 全是 0 ⇒ 判不出来 ⇒ 保守起见照跑
+          if [ -z "${base}" ] || [ "${base}" = "0000000000000000000000000000000000000000" ]; then
+            echo "取不到 base 提交 ⇒ 保守起见：照跑 e2e"
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # base 不在本地历史里（浅克隆 / 强制推送）⇒ 补取一次
+          git fetch --no-tags --depth=1 origin "${base}" || true
+          changed="$(git diff --name-only "${base}" "${head}" 2>/dev/null || true)"
+          echo "比对的改动文件："
+          printf '%s\n' "${changed}" | sed 's/^/  - /'
+          hit="$(printf '%s\n' "${changed}" | grep -c '^frontend/' || true)"
+          echo "命中 frontend 的文件数：${hit}"
+          if [ "${hit}" -gt 0 ]; then
+            echo "结论：有前端改动 ⇒ 跑 e2e"
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "结论：无前端改动 ⇒ 跳过 e2e（秒绿 · e2e 这个 context 照常报出）"
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          fi
+      # ⚠️ **钉住 npm 版本**（= lock 的生成版本；node 24 自带 npm 11 ⇒ lock 同步检查更严）
       - run: npm install -g npm@10.9.9
+        if: ${{ steps.detect.outputs.should_run == 'true' }}
       - run: npm ci
+        if: ${{ steps.detect.outputs.should_run == 'true' }}
       - run: npx playwright install --with-deps chromium
+        if: ${{ steps.detect.outputs.should_run == 'true' }}
       - run: npm run e2e
+        if: ${{ steps.detect.outputs.should_run == 'true' }}
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.detect.outputs.should_run == 'true' }}
         with:
           name: playwright-report
           path: frontend/e2e-out/
