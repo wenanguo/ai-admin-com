@@ -4987,3 +4987,20 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **📌 PM 查到的现状**：`CommentCard.tsx` 的 `CommentCardActions`（约 573–626 行）底部是「回复 · 编辑 · 删除」⇒「编辑」条件是 `isOwn && canUpdate && !editing`（自己的评论 + 有 update 权限）⇒ **根评论与回复共用这一个组件** ⇒ 一处改动两处生效。
 
 **⚠️ 连带要改的**：静态守卫 `scripts/e2e/comments-panel-card.static.cjs` 的「既有 testid 必留」清单里 **`comment-edit` 要去掉**（否则守卫恒红）⇒ 而 `comment-editor` / `comment-save` / `comment-editing-hint` **要保留**（链路留着 ⇒ testid 还在）⇒ ⇒ 并补一条正向断言「评论卡片里不许再出现编辑按钮」+ 反向验证。
+
+
+### 2026-12-28 · **v3.5 追加 #659**（项目详情页签弹窗：「所属项目」改成显示但不可操作）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #659 | 项目详情页签的里程碑/任务/风险弹窗：「所属项目」改成显示但 disabled（行位置固定） | 🟢 ready |
+
+**⭐ 人 2026-12-28 原话**：「虽然实现了在项目详情里面不展现当前项目选择，但是下面的输入框会自动跳到隐藏的所属项目一行，我觉得这个地方应该是固定的，把原来的不显示改成显示，但是是不可操作的」
+
+**📌 PM 查到的根因**：三个弹窗（`MilestoneModalForm.tsx:277` · `RiskModalForm.tsx:333` · `TaskModalForm.tsx:587`）都是 `{lockProject ? null : (<ProFormSelect name="project_id" …/>)}` ⇒ **字段整个不渲染** ⇒ 两列栅格（`colProps={{ span: 12 }}`）里那一格空出来 ⇒ **后面的字段顶上来占那一格** ⇒ 就是人看到的「输入框跳到隐藏的所属项目那一行」。
+
+**📌 实现要点**：改 `disabled`（灰底点不开）而不是只读文本；显示当前**项目名**（项目详情页手里就有 `project.name` ⇒ 顺着 props 传下去 ⇒ ⛔ 侧载的 `projectNames` 只加载最新 100 个项目、当前项目未必在里面）；提交 `project_id` 口径不变；菜单页（不传 `projectId`）下拉照旧可搜可改；⚠️ `TaskGantt.tsx:595` 也用 `TaskModalForm`（不传 projectId ⇒ 不受影响）。
+
+**⚠️ 口径变更**：本条把 #618 / #621 的「**隐藏**」改成「**显示但禁用**」⇒ 实现时那两条的注释与断言一并改钉新口径。
