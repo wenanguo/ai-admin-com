@@ -50,6 +50,65 @@ test.describe('任务甘特页', () => {
     expect(text.join('|')).toContain('M1 需求');
   });
 
+  /**
+   * ⭐ issue #663：状态/优先级两列要显示**中文**（不是 `todo` / `P1` 这类线上码）。
+   *
+   * 旧实现的根因：列模板是在 dhtmlx **init 时**建的（模板闭包把当时的
+   * labels 固化了 ⇒ 当时字典还没回来）⇒ 字典后到后那两列**永远**是线上码。
+   *
+   * ⚠️ 夹具里那条字典拦截返回的是**状态**字典 ⇒ 优先级要单独拦一条。
+   */
+  test('状态/优先级两列显示中文（不是线上码）', async ({ page }) => {
+    // ⚠️ **字典延迟 1.5s** ⇒ 甘特**先挂载**（init 时字典还是空的）
+    //    ⇒ 这就是旧实现坏掉的那个场景（字典后到 ⇒ 模板闭包固化 ⇒ 永远线上码）
+    await setupGanttPage(page, { dictDelayMs: 5000 });
+
+    await expect(page.locator('.gantt_container')).toBeVisible();
+
+    /*
+      ⛔ **dhtmlx 的单元格没有列名 class**（实测：只有 `gantt_cell` 与
+      `gantt_cell_tree`）⇒ ⇒ 按**列位置**取：第 3 格 = 状态 · 第 4 格 = 优先级
+      （顺序：标题 · 负责人 · 状态 · 优先级 · 起止 · 操作）。
+    */
+    const readColumns = async () =>
+      page.evaluate(() =>
+        Array.from(document.querySelectorAll('.gantt_row')).map((row) => {
+          const cells = Array.from(row.querySelectorAll('.gantt_cell'));
+          return {
+            status: (cells[2]?.textContent ?? '').trim(),
+            priority: (cells[3]?.textContent ?? '').trim(),
+          };
+        }),
+      );
+
+    // 状态列：中文（待规划 / 进行中 / 待办）
+    await expect
+      .poll(async () => (await readColumns()).map((r) => r.status).join('|'))
+      .toContain('待规划');
+    const statuses = (await readColumns()).map((r) => r.status);
+    expect(statuses.join('|'), '状态列该有中文').toContain('进行中');
+    expect(statuses.join('|'), '状态列不该出现线上码 in_progress').not.toContain(
+      'in_progress',
+    );
+    expect(statuses.join('|'), '状态列不该出现线上码 todo').not.toContain('todo');
+    expect(statuses.join('|'), '状态列不该出现线上码 backlog').not.toContain(
+      'backlog',
+    );
+
+    // 优先级列：中文（紧急 / 高）
+    await expect
+      .poll(async () => (await readColumns()).map((r) => r.priority).join('|'))
+      .toContain('高');
+    const priorities = (await readColumns()).map((r) => r.priority);
+    expect(priorities.join('|'), '优先级列该有中文').toContain('紧急');
+    expect(priorities.join('|'), '优先级列不该出现线上码 P1').not.toContain(
+      'P1',
+    );
+    expect(priorities.join('|'), '优先级列不该出现线上码 P0').not.toContain(
+      'P0',
+    );
+  });
+
   test('被截断时提示说清「共 N 条,已显示前 M 条」', async ({ page }) => {
     // 后端一共 250 个任务,本页只拉回 3 条 ⇒ 只看到了一部分
     await setupGanttPage(page, {

@@ -184,6 +184,23 @@ export interface GanttChartLabels {
   priority?: Record<string, string>;
 }
 
+/**
+ * **线上码 → 显示文案**的解析器（issue #663）。
+ *
+ * ⚠️ **为什么是「解析器」而不是一张表**：
+ *    列模板是在 dhtmlx **init 时**建的（模板闭包把当时的 labels 固化了）
+ *    ⇒ 字典后到时，模板里的那张表是**空的** ⇒ 状态/优先级永远回退成线上码。
+ * ⇒ ⇒ 模板里改成**每次渲染都问一次**（问的是**最新**的字典）
+ *    ⇒ `render()` 一次就够（不必重建网格、不必重建实例）。
+ *
+ * @param kind 状态还是优先级
+ * @param code 线上码（空 ⇒ 分组行 ⇒ 「-」）
+ */
+export type GanttTextResolver = (
+  kind: keyof GanttChartLabels,
+  code?: string,
+) => string;
+
 /** 组件 props */
 export interface GanttChartProps {
   /** 甘特行(项目/里程碑分组行 + 任务行) */
@@ -196,6 +213,15 @@ export interface GanttChartProps {
   height?: number;
   /** 状态/优先级的显示文案(查不到就回退线上码) */
   labels?: GanttChartLabels;
+  /**
+   * **字典还在加载中**（issue #663）——
+   *
+   * ⇒ 状态/优先级两列显示「**-**」（**不是**线上码）
+   * ⇒ ⇒ 避免一闪而过的 `todo` / `P3` 被当成真值。
+   *
+   * ⛔ 字典**失败**（或某个码查不到）时**回退显示线上码**（与列表视图一致）。
+   */
+  labelsLoading?: boolean;
   /** 行操作(编辑 / 删除)—— 行的 id 原样传出(任务行是 `t-{id}`) */
   onRowAction?: (action: GanttRowAction, rowId: string) => void;
   /** 能不能编辑(不能就不渲染「编辑」按钮) */
@@ -417,6 +443,7 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
       onTaskDragEnd,
       height = DEFAULT_HEIGHT,
       labels,
+      labelsLoading = false,
       onRowAction,
       canEdit = false,
       canDelete = false,
@@ -432,6 +459,8 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
     const dragSnapshotsRef = useRef(new Map<string, DragSnapshot>());
     /** 最新的 props:模板与事件回调都从这里读,避免重建实例 */
     const labelsRef = useRef<GanttChartLabels | undefined>(labels);
+    /** 字典还在加载中?(issue #663：加载中那两列显示「-」) */
+    const labelsLoadingRef = useRef<boolean>(labelsLoading ?? false);
     /** 操作列的权限(模板拿不到 React 闭包 ⇒ 存 ref) */
     const actionPermsRef = useRef<GanttActionPermissions>({
       canDetail,
@@ -515,7 +544,8 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
       if (!inst) return;
       const widths = computeColumnWidths(target);
       inst.config.columns = buildColumns(
-        labelsRef.current,
+        (kind, code) =>
+          resolveText(labelsRef.current, labelsLoadingRef.current, kind, code),
         widths,
         actionPermsRef.current,
       );
@@ -530,6 +560,7 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
     // 最新的 props 同步到 ref(声明在最前面:挂载时初始化用的就是最新值)
     useEffect(() => {
       labelsRef.current = labels;
+      labelsLoadingRef.current = labelsLoading ?? false;
       readOnlyRef.current = readOnly;
       onDragEndRef.current = onTaskDragEnd;
       onRowActionRef.current = onRowAction;
@@ -560,11 +591,17 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
       containerWidthRef.current = containerWidth;
       const target = computeGridWidth(containerWidth);
 
-      // ⚠️ 顺序:config 必须全部设完再 init(dhtmlx 在 init 时建网格,
-      // 之后再改 columns 会被忽略)
+      // ⚠️ 顺序:config 必须全部设完再 init(dhtmlx 在 init 时建网格)
+      //
+      // ⭐ issue #663 **实测更正**：以前这里写着「之后再改 columns 会被忽略」
+      // ⇒ ⇒ **对 cell 模板而言不准确**：init 之后**重建** `config.columns`
+      //    再 `render()` ⇒ 单元格**确实会用新模板重画**
+      //    （实测：模板闭包里换成新字典 ⇒ 状态列立刻变中文）
+      // ⇒ ⇒ 字典后到时**可以**靠重建列模板刷新文案（见下面 labels 那个副作用）。
       inst.config.date_format = DATE_FORMAT;
       inst.config.columns = buildColumns(
-        labelsRef.current,
+        (kind, code) =>
+          resolveText(labelsRef.current, labelsLoadingRef.current, kind, code),
         computeColumnWidths(target),
         actionPermsRef.current,
       );
@@ -845,9 +882,26 @@ export const GanttChart = forwardRef<GanttChartHandle, GanttChartProps>(
     // 字典文案变了:列模板要重画
     // ⚠️ 用文案内容当依赖:页面每次渲染都可能传一个新的 labels 对象,
     // 拿对象当依赖会每次都重画一遍
-    const labelsKey = JSON.stringify(labels ?? {});
+    //
+    // ⭐ issue #663：**字典后到时，状态/优先级要变成中文**。
+    //    ⇒ ① 重建列模板（`config.columns`）—— 模板里问的是**最新**的字典；
+    //    ⇒ ② 再 `render()` 一次（单元格重新跑模板 ⇒ 文案刷新）。
+    //    ⇒ ③ 加载中（`labelsLoading`）那两列显示「-」，**不闪线上码**。
+    const labelsKey = JSON.stringify({
+      labels: labels ?? {},
+      loading: labelsLoading ?? false,
+    });
     useEffect(() => {
-      instRef.current?.render();
+      const inst = instRef.current;
+      if (!inst) return;
+      inst.config.columns = buildColumns(
+        (kind, code) =>
+          resolveText(labelsRef.current, labelsLoadingRef.current, kind, code),
+        computeColumnWidths(gridWidthRef.current),
+        actionPermsRef.current,
+      );
+      inst.setSizes();
+      inst.render();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [labelsKey]);
 
@@ -1163,6 +1217,30 @@ function useMemoCssVars(token: ReturnType<typeof theme.useToken>['token']) {
 }
 
 /**
+ * **线上码 → 显示文案**（issue #663）。
+ *
+ * - 分组行（项目/里程碑）没有这个码 ⇒ 「-」；
+ * - **字典还在加载中** ⇒ 「-」（⛔ **不闪线上码** —— 避免一闪而过的
+ *   `todo` / `P3` 被当成真值）；
+ * - 字典**失败**或这个码**查不到** ⇒ **回退显示线上码**（与列表视图一致）。
+ *
+ * @param labels 线上码 → 中文（最新的一份）
+ * @param loading 字典还在加载中？
+ * @param kind 状态还是优先级
+ * @param code 线上码
+ */
+function resolveText(
+  labels: GanttChartLabels | undefined,
+  loading: boolean,
+  kind: keyof GanttChartLabels,
+  code?: string,
+): string {
+  if (!code) return '-';
+  if (loading) return '-';
+  return labels?.[kind]?.[code] ?? code;
+}
+
+/**
  * 列定义。
  *
  * 模板返回的是 **HTML 字符串**(不是 ReactNode),且 dhtmlx **不转义**
@@ -1173,16 +1251,10 @@ function useMemoCssVars(token: ReturnType<typeof theme.useToken>['token']) {
  * ⇒ 列宽算错,标题列就会被压成「三个点」。
  */
 function buildColumns(
-  labels: GanttChartLabels | undefined,
+  text: GanttTextResolver,
   widths: ColumnWidths,
   permissions: GanttActionPermissions,
 ): GridColumn[] {
-  /** 线上码 → 显示文案(查不到就回退线上码) */
-  const text = (kind: keyof GanttChartLabels, code?: string): string => {
-    if (!code) return '-';
-    return labels?.[kind]?.[code] ?? code;
-  };
-
   return [
     {
       name: 'text',

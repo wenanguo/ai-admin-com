@@ -523,6 +523,54 @@ describe('GanttChart 缩放与文案', () => {
     expect(text).toContain('done');
   });
 
+  /**
+   * ⭐ issue #663：**字典后到时**状态/优先级要变成中文。
+   *
+   * 旧实现的根因：列模板是在 dhtmlx **init 时**建的（模板闭包把当时的
+   * labels 固化了 ⇒ 当时是空字典）⇒ 字典后到后只 `render()` 了单元格，
+   * 模板里那张空表一直在 ⇒ 永远回退成线上码。
+   */
+  it('字典后到 ⇒ 状态/优先级从线上码变成中文（issue #663）', async () => {
+    const { container, rerender } = await render(
+      <GanttChart data={ROWS} labels={{}} />,
+    );
+    const cellText = () =>
+      [...container.querySelectorAll('.gantt_cell')]
+        .map((c) => c.textContent ?? '')
+        .join('|');
+
+    // ① 字典**还没回来** ⇒ 回退线上码
+    expect(cellText()).toContain('in_progress');
+
+    // ② 字典后到 ⇒ 同样的数据 ⇒ 中文
+    await rerender(
+      <GanttChart
+        data={ROWS}
+        labels={{ status: { in_progress: '进行中' }, priority: { high: '高' } }}
+      />,
+    );
+
+    await vi.waitFor(() => {
+      expect(cellText(), '字典后到 ⇒ 状态列还是中文').toContain('进行中');
+    });
+    expect(cellText(), '优先级也变中文').toContain('高');
+    expect(cellText(), '不该再有状态线上码').not.toContain('in_progress');
+    expect(cellText(), '不该再有优先级线上码').not.toContain('high');
+  });
+
+  it('字典还在加载中 ⇒ 状态/优先级显示「-」（不闪线上码 · issue #663）', async () => {
+    const { container } = await render(
+      <GanttChart data={ROWS} labels={{}} labelsLoading />,
+    );
+
+    const text = [...container.querySelectorAll('.gantt_cell')]
+      .map((c) => c.textContent ?? '')
+      .join('|');
+    expect(text, '加载中不该显示状态线上码').not.toContain('in_progress');
+    expect(text, '加载中不该显示优先级线上码').not.toContain('high');
+    expect(text, '加载中显示「-」').toContain('-');
+  });
+
   it('高度变化 ⇒ 把新高度同步给 dhtmlx', async () => {
     const { container, rerender } = await render(
       <GanttChart data={ROWS} height={400} />,

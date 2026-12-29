@@ -210,8 +210,10 @@ export function TaskGantt({
   // 里程碑名在分组行的标题上,由钩子内部的映射提供。
 
   // 状态/优先级的显示文案:查字典(线上码 → 中文);查不到就回退线上码
-  const { options: statusOptions } = useDictOptions('module_pm_task_status');
-  const { options: priorityOptions } = useDictOptions('module_pm_priority');
+  const { options: statusOptions, loading: statusLoading } =
+    useDictOptions('module_pm_task_status');
+  const { options: priorityOptions, loading: priorityLoading } =
+    useDictOptions('module_pm_priority');
   const { options: typeOptions } = useDictOptions('module_pm_task_type');
 
   /**
@@ -576,6 +578,8 @@ export function TaskGantt({
             data={data}
             readOnly={!canUpdate}
             labels={labels}
+            // ⭐ issue #663:字典还在加载中 ⇒ 状态/优先级两列显示「-」而不是线上码
+            labelsLoading={statusLoading || priorityLoading}
             height={chartHeight}
             canEdit={canUpdate}
             canDelete={canDelete}
