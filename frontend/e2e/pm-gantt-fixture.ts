@@ -71,6 +71,14 @@ export const taskStatusDictResponse = dictDataResponse([
   { dict_label: '已取消', dict_value: 'cancelled', list_class: 'danger' },
 ]);
 
+/** 优先级字典（issue #663：甘特那两列要显示中文，不是 P1 / P0 线上码） */
+export const priorityDictResponse = dictDataResponse([
+  { dict_label: '紧急', dict_value: 'P0', list_class: 'danger' },
+  { dict_label: '高', dict_value: 'P1', list_class: 'warning' },
+  { dict_label: '中', dict_value: 'P2', list_class: 'info' },
+  { dict_label: '低', dict_value: 'P3', list_class: 'default' },
+]);
+
 /** 一条任务的数据（形状对齐后端的 TaskOut） */
 export function taskRow(row: {
   id: number;
@@ -203,6 +211,13 @@ export async function setupGanttPage(
     canDelete?: boolean;
     taskList?: ReturnType<typeof listEnvelope>;
     ready?: Locator;
+    /**
+     * **字典响应延迟多少毫秒**（issue #663）。
+     *
+     * ⇒ 用来造「字典后到」那个场景：**甘特先挂载**（init 时字典还是空的）
+     * ⇒ 字典后到 ⇒ 旧实现那两列会**永远是线上码**。
+     */
+    dictDelayMs?: number;
   },
 ): Promise<void> {
   const canUpdate = options?.canUpdate ?? true;
@@ -235,12 +250,37 @@ export async function setupGanttPage(
       body: JSON.stringify(milestoneList),
     }),
   );
-  await page.route(DICT_DATA_URL, (route) =>
-    route.fulfill({
+  const dictDelayMs = options?.dictDelayMs ?? 0;
+  /** 字典响应（可延迟：造「字典后到」那个场景） */
+  const delayDict = async () => {
+    if (dictDelayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, dictDelayMs));
+    }
+  };
+  await page.route(DICT_DATA_URL, async (route) => {
+    await delayDict();
+    await route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify(taskStatusDictResponse),
-    }),
+    });
+  });
+  /*
+    ⚠️ **优先级字典要单独给一份**（issue #663）：
+      上面那条是**状态**字典 ⇒ 优先级线上码（P0/P1/…）查不到
+      ⇒ 甘特的优先级列会**回退显示线上码**（那正是旧行为）。
+    ⇒ 这里给一条**更具体**的路由（后注册的先匹配 ⇒ 优先于上面那条通配）。
+  */
+  await page.route(
+    '**/api/v1/system/dict/data/info/module_pm_priority**',
+    async (route) => {
+      await delayDict();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(priorityDictResponse),
+      });
+    },
   );
   await page.route(USER_LIST_URL, (route) =>
     route.fulfill({
