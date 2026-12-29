@@ -5004,3 +5004,24 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **📌 实现要点**：改 `disabled`（灰底点不开）而不是只读文本；显示当前**项目名**（项目详情页手里就有 `project.name` ⇒ 顺着 props 传下去 ⇒ ⛔ 侧载的 `projectNames` 只加载最新 100 个项目、当前项目未必在里面）；提交 `project_id` 口径不变；菜单页（不传 `projectId`）下拉照旧可搜可改；⚠️ `TaskGantt.tsx:595` 也用 `TaskModalForm`（不传 projectId ⇒ 不受影响）。
 
 **⚠️ 口径变更**：本条把 #618 / #621 的「**隐藏**」改成「**显示但禁用**」⇒ 实现时那两条的注释与断言一并改钉新口径。
+
+
+### 2026-12-29 · **v3.6 收工**（`ai/` 服务：模型清单多模型声明 + `AI_MODEL` 自由切）
+
+**交付**：PR **#636**（squash `ecdef109`）· issue #635 已关闭 ⇒ **milestone #62 归档**。
+
+**落地的**：两份 provider 补丁 YAML 声明网关 7 个模型（清单唯一出处）· 新增 `ai/src/models.mjs` 解析清单并校验 `AI_MODEL`（不在清单 ⇒ **启动即拒** + 列出清单）· 缺省模型改 `deepseek-v4.1-flash`（实测 `deepseek-v4-flash` 408 超时）· `ai/scripts/dev-route.mjs` 选模型 = 网关目录 ∩ 清单并打出清单/目录/选用 · `ai/src/chat.mjs` 的报错加「网关超时 ⇒ 换个模型」提示 · `ai/README.md` 补环境变量表与「模型清单与切换」章。
+
+**PM 独立验收（main 上复跑）**：`ai/` 的 `node --test test/` ⇒ **113 条全过**（含新增的 `models.test.mjs` 8 条：清单外模型启动即拒 · 空清单也拒 · 无 `models:` 段 ⇒ 空清单 · 解析器不把别的键当模型）。
+
+**⛔ 边界照旧**：不做运行期切模型（接口/UI）· 会话持久化 / 模型切换的后端需求仍是 #499 的 B25/B26 · 不碰 `scripts/agent/` · 不碰前端 · 不改 `docker/` · 清单不挪出 YAML。
+
+### 2026-12-29 · **v3.7 收工**（CI 提速 C 档：e2e 只在前端有改动时跑）
+
+**交付**：PR **#651**（squash `ce60bae`）· issue #647 已关闭 ⇒ **milestone #63 归档**。
+
+**落地的**：`.github/workflows/e2e.yml` 的 `e2e` job **内部**按「与 base 分支的 diff 是否含 `frontend/**`」判定 —— 无前端变更 ⇒ 跳过 `npm ci` / Playwright / `npm run e2e`，**秒绿**（**context 仍然报出** ⇒ 分支保护五名单一个不动）· 有前端变更 ⇒ 照常全跑 · 判定同时认 `pull_request` 的 base.sha 与 `push` 的 event.before ⇒ **main 上也不漏前端覆盖**。
+
+**⭐ 关键设计（PM 特别标注的坑）**：**没有**用 workflow 级 `paths:` —— 那会让 `e2e` 这个必过 context 在 docs-only PR 上永远不出现 ⇒ PR 卡在「等待检查」直到过期 ⇒ ⇒ 只能 job 内判定。
+
+**PM 独立验收（main 上复跑）**：`node scripts/e2e/e2e-fast-path.static.cjs` ⇒ **11 项全过**（含「四个重步骤都带 `if: should_run == "true"`」·「判定同时认 base.sha 与 event.before」·「判定看的是 `frontend/` 前缀」·「checkout 带 `fetch-depth: 0`」·「checkout 仍是固定版本」）。

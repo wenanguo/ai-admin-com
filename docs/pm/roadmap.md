@@ -2149,19 +2149,21 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2026-12-24 | **v3.5 追加 #642**（里程碑新增默认「未开始」+ 描述最后一行） |
 ## v3.6 · AI 模型清单与切换线（ai/ 服务）
 
-### G51 · AI 模型清单与切换　`v3.6 · AI 模型清单与切换`（milestone #62）　**状态：🟢 已开单（2026-12-28）**
+### G51 · AI 模型清单与切换　`v3.6 · AI 模型清单与切换`（milestone #62）　**状态：✅ 已完成（2026-12-29 · #635 PR #636 `ecdef109` · milestone #62 归档）**
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
-| #635 | **`ai/` 服务模型清单多模型声明 + `AI_MODEL` 自由切（启动即校验）**：`ai/profiles/provider.patch.yml` + `provider.insert.patch.yml` 声明网关 7 个模型（清单唯一出处）· 新增 `ai/src/models.mjs` 解析清单并校验 `AI_MODEL`（不在清单 ⇒ 启动即拒 + 列出清单）· 缺省模型改 `deepseek-v4.1-flash`（实测 `deepseek-v4-flash` 408 超时）· `ai/scripts/dev-route.mjs` 选模型 = 网关目录 ∩ 清单 · ⛔ 不做运行期切模型 | 中 | 中 | 🟡 **in-progress** |
+| #635 | **`ai/` 服务模型清单多模型声明 + `AI_MODEL` 自由切（启动即校验）**：`ai/profiles/provider.patch.yml` + `provider.insert.patch.yml` 声明网关 7 个模型（清单唯一出处）· 新增 `ai/src/models.mjs` 解析清单并校验 `AI_MODEL`（不在清单 ⇒ 启动即拒 + 列出清单）· 缺省模型改 `deepseek-v4.1-flash`（实测 `deepseek-v4-flash` 408 超时）· `ai/scripts/dev-route.mjs` 选模型 = 网关目录 ∩ 清单 · ⛔ 不做运行期切模型 | 中 | 中 | ✅ 已完成（PR #636 `ecdef109`） |
 | 2026-12-28 | **v3.6 开单 #635**（`ai/` 服务：模型清单多模型声明 + `AI_MODEL` 自由切 + 启动即校验）· 新建 milestone #62「v3.6 · AI 模型清单与切换」 |
 ## v3.7 · CI 提速线
 
-### G52 · CI 提速（C 档）　`v3.7 · CI 提速线`（milestone #63）　**状态：🟢 已开单（2026-12-28）**
+### G52 · CI 提速（C 档）　`v3.7 · CI 提速线`（milestone #63）　**状态：✅ 已完成（2026-12-29 · #647 PR #651 `ce60bae` · milestone #63 归档）**
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
-| #647 | **CI 提速（C 档）：e2e 只在前端有改动时跑** —— `e2e` job 内部按「与 base 分支的 diff 是否含 `frontend/**`」判定：无前端变更 ⇒ 跳过安装与用例、**秒绿**（context 仍报出）；有变更 ⇒ 照常全跑 · ⚠️ **不许用 workflow 级 `paths:`**（会让必过 context 消失 ⇒ docs-only PR 永远卡在「等待检查」）· 分支保护五名单不动 · 补一条静态守卫（钉住「不许 workflow 级 paths」+「必须有条件判定」）+ 反向验证 | 小 | 中 | 🟢 **ready** |
+| #647 | **CI 提速（C 档）：e2e 只在前端有改动时跑** —— `e2e` job 内部按「与 base 分支的 diff 是否含 `frontend/**`」判定：无前端变更 ⇒ 跳过安装与用例、**秒绿**（context 仍报出）；有变更 ⇒ 照常全跑 · ⚠️ **不许用 workflow 级 `paths:`**（会让必过 context 消失 ⇒ docs-only PR 永远卡在「等待检查」）· 分支保护五名单不动 · 补一条静态守卫（钉住「不许 workflow 级 paths」+「必须有条件判定」）+ 反向验证 | 小 | 中 | ✅ 已完成（PR #651 `ce60bae`） |
 | 2026-12-28 | **v3.7 开单 #647**（CI 提速 C 档：e2e 只在前端有改动时跑）· 新建 milestone #63「v3.7 · CI 提速线」 |
 | 2026-12-28 | **v3.5 追加 #654**（评论区删掉「编辑」按钮 · 只断入口不清理链路） |
 | 2026-12-28 | **v3.5 追加 #659**（项目详情页签弹窗：所属项目改为显示但 disabled） |
+| 2026-12-29 | **v3.6 收工**（#635 PR #636 `ecdef109` · `ai/` 模型清单多模型声明 + `AI_MODEL` 自由切 + 启动即校验）⇒ milestone #62 归档 |
+| 2026-12-29 | **v3.7 收工**（#647 PR #651 `ce60bae` · e2e 只在前端有改动时跑 · job 内判定 · context 不变）⇒ milestone #63 归档 |
