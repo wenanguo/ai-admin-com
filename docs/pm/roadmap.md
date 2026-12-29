@@ -2145,3 +2145,11 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2026-12-24 | **v3.5 追加 #628**（任务列表固定 ID/任务标题两列） |
 | 2026-12-24 | **v3.5 追加 #644**（风险新增默认值 + 描述最后一行） |
 | 2026-12-24 | **v3.5 追加 #642**（里程碑新增默认「未开始」+ 描述最后一行） |
+## v3.6 · AI 模型清单与切换线（ai/ 服务）
+
+### G51 · AI 模型清单与切换　`v3.6 · AI 模型清单与切换`（milestone #62）　**状态：🟢 已开单（2026-12-28）**
+
+| # | 需求 | 规模 | 风险 | 状态 |
+| -- | ---- | ---- | ---- | ---- |
+| #635 | **`ai/` 服务模型清单多模型声明 + `AI_MODEL` 自由切（启动即校验）**：`ai/profiles/provider.patch.yml` + `provider.insert.patch.yml` 声明网关 7 个模型（清单唯一出处）· 新增 `ai/src/models.mjs` 解析清单并校验 `AI_MODEL`（不在清单 ⇒ 启动即拒 + 列出清单）· 缺省模型改 `deepseek-v4.1-flash`（实测 `deepseek-v4-flash` 408 超时）· `ai/scripts/dev-route.mjs` 选模型 = 网关目录 ∩ 清单 · ⛔ 不做运行期切模型 | 中 | 中 | 🟡 **in-progress** |
+| 2026-12-28 | **v3.6 开单 #635**（`ai/` 服务：模型清单多模型声明 + `AI_MODEL` 自由切 + 启动即校验）· 新建 milestone #62「v3.6 · AI 模型清单与切换」 |

@@ -4929,3 +4929,20 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⭐ 人 2026-12-24 原话**：「新增里程碑，状态默认值是 未开始，里程碑描述放到最后一行」
 
 **📌 PM 查到的字典码**（自 `frontend/e2e/pm-milestone.spec.ts` / `MilestoneModalForm.test.tsx`）：里程碑状态五态 `upcoming`/`in_progress`/`at_risk`/`done`/`missed` ⇒ **未开始 = `upcoming`**；`at_risk`/`missed` 由规则引擎独占 ⇒ 编辑时仍是只读展示（该分支不动）。
+
+
+### 2026-12-28 · **v3.6 开单 #635**（`ai/` 服务：模型清单多模型声明 + `AI_MODEL` 自由切）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #635 | `ai/` 服务：模型清单多模型声明 + `AI_MODEL` 自由切（启动即校验） | 🟡 in-progress |
+
+**起因（实测）**：网关（provider `ppu`）目录里有 7 个模型，但 `ai/profiles/provider.patch.yml` 的 `models:` **只声明了 `deepseek-v4-flash`** ⇒ ⇒ 即便 `AI_MODEL=deepseek-v4.1-flash` 也报「provider has no configured model」⇒ ⇒ 换模型必须改文件；且 `deepseek-v4-flash` 实测 **408 超时**（3/3），其余 6 个 200 ⇒ ⇒ **缺省模型当前调不通**。
+
+**做法**：两份补丁 YAML 声明 7 个模型（清单唯一出处）· 新增 `ai/src/models.mjs` 解析并校验 `AI_MODEL`（不在清单 ⇒ 启动即拒 + 列出清单）· 缺省改 `deepseek-v4.1-flash` · `dev-route.mjs` 选模型 = 网关目录 ∩ 清单。
+
+**⛔ 不做**：运行期切模型（接口/UI）· 会话持久化 / 模型切换的后端需求（仍是 #499 的 B25/B26）· 不碰 `scripts/agent/` · 不碰前端 · 不改 `docker/` · 不把清单挪出 YAML。
+
+**PM 动作**：新建 milestone **#62「v3.6 · AI 模型清单与切换」** 并挂上 #635（此前该 issue 无 milestone ⇒ 队列巡检报不合规）。
