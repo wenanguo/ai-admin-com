@@ -677,3 +677,41 @@ describe('RiskListView 的「AI 给建议」入口（issue #523）', () => {
     ).toBeNull();
   });
 });
+
+/**
+ * **「所属项目」列**（issue #683）——
+ *
+ * 人 2026-12-28 原话：「项目详情里面的 里程碑，任务，风险 这三个列表里面都有
+ * 所属项目列，作为在当前项目下，这一列应该隐藏，只保留单独点击进去的列表界面」
+ *
+ * ⇒ **项目详情页签**（传了 `projectId`）里**没有**这一列；
+ * ⇒ **独立列表页**（不传 `projectId`）**保留**。
+ */
+describe('RiskListView 的「所属项目」列（issue #683）', () => {
+  /** 表头里的列名（按 DOM 顺序） */
+  function headers(container: HTMLElement): string[] {
+    return Array.from(container.querySelectorAll('.ant-table-thead th')).map(
+      (th) => th.textContent?.trim() ?? '',
+    );
+  }
+
+  it('项目详情模式（传了 projectId）：表头里**没有**「所属项目」', async () => {
+    setup();
+    const { container } = await renderList({ projectId: 7 });
+
+    expect(
+      headers(container).join('|'),
+      '详情页签里不该有「所属项目」列（当前就在这个项目下 ⇒ 冗余）',
+    ).not.toContain('所属项目');
+  });
+
+  it('独立页（不传 projectId）：表头里**有**「所属项目」', async () => {
+    setup();
+    const { container } = await renderList();
+
+    expect(
+      headers(container).join('|'),
+      '独立页要保留「所属项目」列（那里能看到跨项目的行）',
+    ).toContain('所属项目');
+  });
+});

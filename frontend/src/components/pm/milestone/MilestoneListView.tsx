@@ -180,7 +180,13 @@ export function MilestoneListView({
   );
 
   const columns: ProColumns<MilestoneOut>[] = [
-    ...milestoneColumns({ statusValueEnum }),
+    /*
+      ⭐ issue #683：**项目详情页签**里隐藏「所属项目」列
+      （当前就在这个项目下 ⇒ 这一列冗余）；独立列表页（不传 `projectId`）**保留**。
+      ⚠️ 判据用 `projectId != null`（“有没有限定项目”），**不是** `embedded`
+      （详情页页签的“外皮”与“有没有 projectId”是两件事）。
+    */
+    ...milestoneColumns({ statusValueEnum, hideProject: projectId != null }),
   ];
 
   /*
