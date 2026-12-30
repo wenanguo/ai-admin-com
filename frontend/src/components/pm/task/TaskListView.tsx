@@ -449,6 +449,14 @@ export function TaskListView({
       projectOptions,
       projectNames,
       milestoneNames,
+      /*
+        ⭐ issue #683：**项目详情页签**里隐藏「所属项目」列
+        （当前就在这个项目下 ⇒ 这一列冗余）；独立列表页（不传 `projectId`）**保留**。
+        ⚠️ 判据用 `projectId != null`（“有没有限定项目”），**不是** `embedded`。
+        ⚠️ 任务列的「所属项目」兼作**搜索表单项** ⇒ 随列一起消失
+        ⇒ 详情页签里本来就只能看当前项目 ⇒ 合理；独立页照旧可按项目搜。
+      */
+      hideProject: projectId != null,
     }).map((column) =>
       /*
         **标题列 = 树形的落点**（issue #562）。
