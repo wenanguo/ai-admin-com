@@ -1075,8 +1075,12 @@ test.describe('项目管理列表页', () => {
  * - 共享定义加一列 ⇒ 两边同时变 ⇒ 这条**不用改**照样绿；
  * - 有人又给详情页**手抄**一份列定义 ⇒ 两边对不上 ⇒ 这条红。
  *
- * ⚠️ 两边的列**必须完全一样**（一列不多一列不少）——
+ * ⚠️ 两边的列**基本一致**（一列不多一列不少）——
  *    详情页就是**同一个列表组件**，只是多带一个「限定当前项目」的过滤。
+ *
+ * ⭐ **issue #683 更新**：详情页页签里**隐藏**「所属项目」列（当前就在这个项目下
+ * ⇒ 冗余）⇒ ⇒ 断言改成「详情页的列 = 独立页的列 **去掉「所属项目」**」
+ * ⇒ 而「两边**完全一样**」是 #683 之前的旧口径（已作废）。
  */
 test.describe('详情页与独立列表页的列一致', () => {
   /** 项目详情页的路径（与上面那条用例同一个） */
@@ -1101,7 +1105,9 @@ test.describe('详情页与独立列表页的列一致', () => {
     });
   }
 
-  test('任务：详情页的列 == 独立任务页的列（完全一样）', async ({ page }) => {
+  test('任务：详情页的列 == 独立任务页的列（**少「所属项目」那一列** · issue #683）', async ({
+    page,
+  }) => {
     await setupProjectDetailPage(page, {
       tasks: [
         {
@@ -1138,8 +1144,23 @@ test.describe('详情页与独立列表页的列一致', () => {
     await expect(page.locator('.ant-table-thead')).toBeVisible();
     const detail = await columnTitles(page);
 
-    // ⚠️ **完全一样**（一列不多一列不少）
-    expect(detail).toEqual(standalone);
+    /*
+      ⭐ **issue #683**：详情页页签里**隐藏**「所属项目」列
+      （当前就在这个项目下 ⇒ 这一列冗余）⇒ **独立页照旧显示**。
+
+      ⇒ ⇒ 断言改成「详情页的列 = 独立页的列 **去掉「所属项目」**」
+      （**不是**「两边完全一样」—— 那是 #683 之前的旧口径）。
+    */
+    const standaloneWithoutProject = standalone.filter(
+      (title) => title !== '所属项目',
+    );
+    // 独立页**确实有**这一列（否则下面那条断言会空过）
+    expect(
+      standalone,
+      '独立任务页应该保留「所属项目」列（issue #683）',
+    ).toContain('所属项目');
+    // 一列不多一列不少（只少了「所属项目」）
+    expect(detail).toEqual(standaloneWithoutProject);
     // 顺带确认两边都不是空的（别让「都为空」蒙混过关）
     expect(detail.length).toBeGreaterThan(5);
   });
