@@ -337,6 +337,17 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
       }}
     >
       {/*
+        ⭐ **第一行：风险标题在左 · 所属项目在右**（issue #671）——
+        两列栅格（`colProps={{ span: 12 }}`）⇒ **先渲染的占左边**
+        ⇒ ⇒ 把「所属项目」挪到「风险标题」**后面**即可
+        （与里程碑弹窗 #618 的口径一致：名称在左 · 所属项目在右）。
+      */}
+      <ProFormText
+        name="title"
+        label="风险标题"
+        rules={[{ required: true, message: '请输入风险标题' }]}
+      />
+      {/*
         **项目详情页签模式：「所属项目」显示但不可操作**（issue #659）——
         默认就是当前项目 ⇒ **渲染出来**（行位置与菜单页完全一致）· 但**用户动不了**
         （disabled ⇒ 灰底、点不开、搜不了）· 显示的是**当前项目名**。
@@ -362,11 +373,6 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
           request={fetchProjectOptions}
         />
       )}
-      <ProFormText
-        name="title"
-        label="风险标题"
-        rules={[{ required: true, message: '请输入风险标题' }]}
-      />
       {/*
         字典下拉。
 
