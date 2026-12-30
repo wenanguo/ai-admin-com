@@ -2002,6 +2002,7 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | #626 | **项目弹窗新增默认值 + 日期改范围选择框**：新增时预选 状态=规划中(`planning`) / 优先级=低(`P3`) / 可见性=公开(`public`)（编辑态用记录原值）· 开始/截止日期合成一个 `ProFormDateRangePicker` name=`date_range` label「计划起止」· 编辑回填合并 / 提交拆 `start_date`/`due_date`（请求体不变） | 小 | 低 | 🟢 **ready** |
 | #628 | **任务列表横向滚动时固定「ID」「任务标题」两列**（antd `fixed: "left"` · 两列已有 width）· 标题列树形渲染不变（缩进+展开按钮仍可点）· ⛔ 其它列不固定 · 看板/甘特不动 | 小 | 低 | 🟢 **ready** |
 | #659 | **项目详情页签的里程碑/任务/风险弹窗：「所属项目」改成显示但不可操作**（`disabled` · 显示当前项目名 · 行位置固定 ⇒ 下面的输入框不再顶上来）· 提交 `project_id` 口径不变 · 菜单页下拉照旧可搜可改 · ⚠️ 把 #618/#621 的「隐藏」口径改成「显示但禁用」 | 小 | 低 | 🟢 **ready** |
+| #671 | **风险弹窗：「所属项目」挪到「风险标题」右边**（第一行 左=风险标题 · 右=所属项目 · 两列栅格对调渲染先后）· 菜单页下拉照旧可搜可改 · 项目详情页签仍是 **disabled 显示**（#659 口径不变）· ⛔ 不动共用的 `LockedProjectSelect` · 不改里程碑/任务弹窗 | 小 | 低 | 🟢 **ready** |
 | #654 | **评论区删掉评论卡片的「编辑」按钮**（留言不能编辑）· 根评论与回复里都没有 ⇒ 底部只剩「回复 · 删除」· ⛔ **只断入口**：编辑态提示 / `comment-save` / `useCommentPanel` 的编辑态与 `updateComment` service **全部保留** · 静态守卫去掉 `comment-edit` testid（`comment-editor`/`comment-save`/`comment-editing-hint` 保留）+ 加「不许有编辑按钮」正向断言 · ⛔ 任务/里程碑/风险/项目的弹窗「编辑」按钮不动 | 小 | 低 | 🟢 **ready** |
 | #642 | **里程碑弹窗**：新增时状态默认「未开始」(`upcoming`，下拉可改 · 编辑用记录原值 · 规则独占态仍只读) + 「里程碑描述」字段挪到最后一行（在「显示排序」之后）· 字段内容与校验不改 | 小 | 低 | 🟢 **ready** |
 | #644 | **风险弹窗**：新增时默认 分类=进度(`schedule`) / 概率=1 / 影响=1 / 状态=已识别(`identified`) / 负责人=当前登录用户（下拉可改 · 编辑用记录原值）· 「风险描述」挪到最后一行（在「升级触发」之后）· 提交 payload 不变 | 小 | 低 | 🟢 **ready** |
@@ -2167,3 +2168,4 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2026-12-28 | **v3.5 追加 #659**（项目详情页签弹窗：所属项目改为显示但 disabled） |
 | 2026-12-29 | **v3.6 收工**（#635 PR #636 `ecdef109` · `ai/` 模型清单多模型声明 + `AI_MODEL` 自由切 + 启动即校验）⇒ milestone #62 归档 |
 | 2026-12-29 | **v3.7 收工**（#647 PR #651 `ce60bae` · e2e 只在前端有改动时跑 · job 内判定 · context 不变）⇒ milestone #63 归档 |
+| 2026-12-29 | **v3.5 追加 #671**（风险弹窗：所属项目挪到风险标题右边） |

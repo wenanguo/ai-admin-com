@@ -5025,3 +5025,20 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⭐ 关键设计（PM 特别标注的坑）**：**没有**用 workflow 级 `paths:` —— 那会让 `e2e` 这个必过 context 在 docs-only PR 上永远不出现 ⇒ PR 卡在「等待检查」直到过期 ⇒ ⇒ 只能 job 内判定。
 
 **PM 独立验收（main 上复跑）**：`node scripts/e2e/e2e-fast-path.static.cjs` ⇒ **11 项全过**（含「四个重步骤都带 `if: should_run == "true"`」·「判定同时认 base.sha 与 event.before」·「判定看的是 `frontend/` 前缀」·「checkout 带 `fetch-depth: 0`」·「checkout 仍是固定版本」）。
+
+
+### 2026-12-29 · **v3.5 追加 #671**（风险弹窗：「所属项目」挪到「风险标题」右边）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #671 | 风险弹窗：「所属项目」挪到「风险标题」右边（第一行 左=风险标题 右=所属项目） | 🟢 ready |
+
+**⭐ 人 2026-12-29 原话**：「新增/编辑风险弹出框，所属项目放到风险标题的右边」
+
+**📌 PM 查到的现状**：`RiskModalForm.tsx` 里渲染顺序是「**所属项目**（341–366 行）」→「**风险标题**（366–369 行）」⇒ 两列栅格（`colProps={{ span: 12 }}`）⇒ 先渲染的占左边 ⇒ 现在是**所属项目在左、风险标题在右** ⇒ ⇒ 本条就是把两者**对调**。
+
+**📌 对齐口径**：里程碑弹窗（#618）已经是「里程碑名称在左 · 所属项目在右」⇒ 风险这边照它对齐。
+
+**⛔ 边界**：`LockedProjectSelect`（`components/pm/LockedProjectSelect.tsx`）是**三个弹窗共用**的共享组件 ⇒ 不许在里面动 ⇒ 否则里程碑与任务被连带影响；项目详情页签下「所属项目」仍是 **disabled 显示**（#659 口径不变）⇒ 本条**只调位置**。
