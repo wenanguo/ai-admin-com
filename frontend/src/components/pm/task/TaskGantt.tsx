@@ -562,7 +562,8 @@ export function TaskGantt({
           onClick={crud.openCreate}
           title="新建的任务要填「计划开始日期」「计划截止日期」才会出现在甘特上"
         >
-          新增任务
+          {/* ⭐ issue #673：三个视图的按钮文案统一为「新增」 */}
+          新增
         </Button>
       </div>
       {loading ? (

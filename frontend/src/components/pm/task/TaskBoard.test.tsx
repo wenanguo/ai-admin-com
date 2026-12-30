@@ -79,6 +79,8 @@ vi.mock('./useBoardColumns', () => ({
       total: 1,
       truncated: false,
       moveTask: vi.fn(),
+      /** 重新取数（issue #673：新建完要刷新看板 ⇒ 必须传自己的 reload） */
+      reload: vi.fn(),
       /** 任务 id → 标题（详情抽屉里显示父任务标题用 · issue #370） */
       taskTitles: new Map([[31, '梳理需求清单']]),
     };
@@ -88,6 +90,8 @@ vi.mock('./useBoardColumns', () => ({
 /** 字典（卡片上的优先级标签用）：空壳，不发请求 */
 vi.mock('@/components/pm/useDictOptions', () => ({
   useDictOptions: () => ({ options: [], loading: false }),
+  // ⭐ issue #673：看板现在挂了 TaskModalForm ⇒ 它要用下拉适配器
+  toProSelectRequest: () => async () => [],
 }));
 
 /**
@@ -108,6 +112,18 @@ vi.mock('@/services/api/pm/task', () => ({
   getTaskDetail: vi.fn(),
   // issue #522：任务详情抽屉里的 AI 拆任务弹窗走现有 createTask（本文件不点开弹窗）
   createTask: vi.fn(),
+  /**
+   * ⭐ issue #673：看板现在挂了**同一个** `TaskModalForm`
+   * ⇒ 它要从这个模块取 `listTasks`（远程搜候选）与增删改三个函数。
+   */
+  listTasks: vi.fn().mockResolvedValue({ data: { items: [] } }),
+  updateTask: vi.fn(),
+  deleteTasks: vi.fn(),
+}));
+
+/** 里程碑候选（TaskModalForm 里「所属里程碑」按项目远程拉） */
+vi.mock('@/services/api/pm/milestone', () => ({
+  listMilestones: vi.fn().mockResolvedValue({ data: { items: [] } }),
 }));
 
 import { TaskBoard } from './TaskBoard';
@@ -295,6 +311,73 @@ describe('任务看板视图 · 详情页的页签（issue #336）', () => {
       container.querySelector('.ant-pro-card'),
       '独立页的白卡被这次改动波及了',
     ).toBeTruthy();
+  });
+});
+
+/**
+ * **看板的「新增」按钮**（issue #673）—— 人 2026-12-29 原话：「任务看板界面 少一个新增按钮」。
+ *
+ * 钉死三件事：
+ * 1. 工具栏行（搜索 / 筛选那一行）**最右**有「新增」按钮（primary + `+` 图标）；
+ * 2. 没有 `…:create` 权限时按钮**禁用**（可见但点不了 —— 与列表 / 甘特同口径）；
+ * 3. 点它打开**同一个**新增任务弹窗（`TaskModalForm`，不许新造表单）。
+ */
+describe('任务看板视图的「新增」按钮（issue #673）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.hasPermission.mockReturnValue(true);
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  /** 工具栏行里的「新增」按钮 */
+  function createButton(container: HTMLElement): HTMLButtonElement | null {
+    return container.querySelector<HTMLButtonElement>(
+      '[data-testid="task-board-create"]',
+    );
+  }
+
+  it('工具栏行最右有「新增」按钮（primary + 图标）', async () => {
+    const { container } = await renderBoard();
+
+    const button = createButton(container);
+    expect(button, '看板没有「新增」按钮 ⇒ 人在看板里建不了任务').toBeTruthy();
+    expect(button?.textContent?.trim(), '按钮文案统一为「新增」').toBe('新增');
+    expect(
+      button?.className,
+      '「新增」要是主按钮（与列表 / 甘特同款）',
+    ).toContain('ant-btn-primary');
+  });
+
+  it('没有 create 权限 ⇒ 按钮禁用（可见但点不了）', async () => {
+    mocks.hasPermission.mockImplementation(
+      (code: string) => code !== 'module_pm_project:pm_task:create',
+    );
+
+    const { container } = await renderBoard();
+
+    const button = createButton(container);
+    expect(button, '按钮应该还在（⛔ 不是隐藏）').toBeTruthy();
+    expect(button?.disabled, '没有 create 权限时按钮应禁用').toBe(true);
+  });
+
+  it('点「新增」⇒ 打开新增任务弹窗（同一个 TaskModalForm）', async () => {
+    const { container, getByText } = await renderBoard();
+
+    await getByText('新增').click();
+
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('.ant-modal'),
+        '点「新增」没有弹出任务弹窗',
+      ).toBeTruthy();
+    });
+    expect(
+      document.querySelector('.ant-modal')?.textContent ?? '',
+      '弹窗标题应是「新增任务」（同一个 TaskModalForm）',
+    ).toContain('新增任务');
   });
 });
 
