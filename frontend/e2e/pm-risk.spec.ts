@@ -701,6 +701,39 @@ test.describe('风险登记册页', () => {
     await expect(modalFormItem(page, '影响')).toHaveCount(1);
   });
 
+  /**
+   * ⭐ issue #671：第一行 = **风险标题在左 · 所属项目在右**（同一行 · 两列栅格）。
+   *
+   * ⇒ 与里程碑弹窗 #618 的口径一致（名称在左 · 所属项目在右）。
+   */
+  test('第一行：风险标题在左 · 所属项目在右（issue #671）', async ({ page }) => {
+    await setupRiskPage(page);
+
+    await gotoModulePage(
+      page,
+      RISK_PAGE_PATH,
+      page.locator('.ant-menu').getByText('风险登记册'),
+    );
+
+    await page.getByRole('button', { name: '新增' }).click();
+    await expect(page.locator('.ant-modal')).toBeVisible();
+
+    const labels = (
+      await page.locator('.ant-modal .ant-form-item label').allTextContents()
+    ).map((text) => text.trim());
+    const titleAt = labels.indexOf('风险标题');
+    const projectAt = labels.indexOf('所属项目');
+
+    expect(titleAt, '要有「风险标题」').toBeGreaterThanOrEqual(0);
+    expect(projectAt, '要有「所属项目」').toBeGreaterThanOrEqual(0);
+    expect(
+      titleAt,
+      '风险标题必须在「所属项目」之前（同一行里标题在左）',
+    ).toBeLessThan(projectAt);
+    // 两者挨着（中间不夹别的字段）
+    expect(projectAt, '两者要挨着（中间不夹别的字段）').toBe(titleAt + 1);
+  });
+
   test('新增时默认值已预选（分类 进度 / 概率 1 / 影响 1 / 状态 已识别 / 负责人 当前用户），且「风险描述」是最后一项（issue #644）', async ({
     page,
   }) => {

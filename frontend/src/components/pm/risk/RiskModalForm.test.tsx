@@ -537,3 +537,66 @@ describe('风险弹窗：新增默认值 + 描述挪到最后（issue #644）', 
     );
   });
 });
+
+/**
+ * **字段顺序**（issue #671）—— 第一行：**风险标题在左 · 所属项目在右**。
+ *
+ * ⭐ 与里程碑弹窗 #618 的口径一致（名称在左 · 所属项目在右）。
+ * ⇒ 两列栅格（`colProps={{ span: 12 }}`）⇒ **先渲染的占左边**。
+ */
+describe('风险弹窗：字段顺序（issue #671）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearDictOptionsCache();
+    mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
+      data: DICTS[dictType] ?? [],
+    }));
+    mocks.listProjects.mockResolvedValue({
+      data: {
+        items: [
+          { id: 7, name: 'AIPM 核心项目' },
+          { id: 8, name: '另一个项目' },
+        ],
+      },
+    });
+    mocks.listUsers.mockResolvedValue({
+      data: { items: [{ id: 2, name: '李四', username: 'lisi' }] },
+    });
+  });
+
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  /** 弹窗里的表单项 label 文案（按 DOM 顺序） */
+  function formLabels(): string[] {
+    return formItems().map(
+      (item) => item.querySelector('label')?.textContent?.trim() ?? '',
+    );
+  }
+
+  /** 断言「风险标题在左 · 所属项目在右（且挨着）」 */
+  function expectTitleThenProject(): void {
+    const labels = formLabels();
+    const titleAt = labels.indexOf('风险标题');
+    const projectAt = labels.indexOf('所属项目');
+    expect(titleAt, '要有「风险标题」').toBeGreaterThanOrEqual(0);
+    expect(projectAt, '要有「所属项目」').toBeGreaterThanOrEqual(0);
+    expect(
+      titleAt,
+      '风险标题必须排在所属项目之前（同一行里标题在左）',
+    ).toBeLessThan(projectAt);
+    // 两者紧挨着（中间不夹别的字段）
+    expect(projectAt, '两者要挨着（中间不夹别的字段）').toBe(titleAt + 1);
+  }
+
+  it('菜单页模式：第一行是「风险标题」在左 ·「所属项目」在右', async () => {
+    await renderModal();
+    expectTitleThenProject();
+  });
+
+  it('项目详情模式：第一行同样是「风险标题」在左 ·「所属项目」在右（那条是 disabled 的）', async () => {
+    await renderModal({ projectId: 7 });
+    expectTitleThenProject();
+  });
+});
