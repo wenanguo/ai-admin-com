@@ -716,6 +716,45 @@ test.describe('三个视图的「新增」按钮（issue #673）', () => {
 });
 
 /**
+ * **三个视图的顶部留白一致**（issue #682）—— **实测像素**。
+ *
+ * 人 2026-12-29 原话：「任务切换视图中，列表视图上面有一个间距……
+ * 但是看板和甘特视图没有这个间距，请在看板和甘特也加上这个间距。」
+ *
+ * ⇒ 断言写成「**三视图切换器行的上边缘**之差 ≤ 4px」（**不写死绝对像素**）
+ * ⇒ 基准 = 列表视图（人拍板「以列表视图为准」）。
+ *
+ * ⚠️ **独立页**（`/pm/task`）实测：三个视图本来就齐（76 / 76 / 76）
+ * ⇒ ⇒ 这条守住「别把留白加两次」。
+ */
+test.describe('三个视图的顶部留白一致（issue #682）', () => {
+  test('独立页：三个视图的切换器行上边缘之差 ≤ 4px', async ({ page }) => {
+    await setupWorkspace(page);
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+
+    const tops: number[] = [];
+    for (const view of ['列表', '看板', '甘特'] as const) {
+      await viewTab(page, view).click();
+      await expect(
+        page.locator('.ant-segmented').first(),
+        `${view} 视图里没有切换器`,
+      ).toBeVisible();
+      const top = await page
+        .locator('.ant-segmented')
+        .first()
+        .evaluate((element) => element.getBoundingClientRect().top);
+      tops.push(Math.round(top));
+    }
+
+    const spread = Math.max(...tops) - Math.min(...tops);
+    expect(
+      spread,
+      `三个视图的切换器行上边缘：${tops.join(' / ')} ⇒ 差了 ${spread}px`,
+    ).toBeLessThanOrEqual(4);
+  });
+});
+
+/**
  * **「切换器贴右」的口径**（issue #358 · **#661 改成新口径**）—— **实测像素**。
  *
  * ## 为什么要有它
@@ -954,3 +993,4 @@ test.describe('看板 / 甘特的白底卡片（issue #277）', () => {
     }
   });
 });
+

@@ -468,3 +468,56 @@ test.describe('项目详情页的页签留白（issue #336）', () => {
     expect(gaps.right).toBeGreaterThan(32);
   });
 });
+
+/**
+ * **三个视图的顶部留白一致**（issue #682）—— **实测像素**。
+ *
+ * 人 2026-12-29 原话：「列表视图上面有一个间距……但是看板和甘特视图没有这个间距，
+ * 请在看板和甘特也加上这个间距。」
+ *
+ * ⚠️ **这里才是要修的场景**：项目详情页的页签里，列表那一行的留白来自
+ * ProTable 工具栏容器的 `paddingBlock: 16px`，而看板 / 甘特那一行是**裸 div**
+ * ⇒ **实测改前：列表 190 / 看板 174 / 甘特 174（差 16px）**
+ * ⇒ ⇒ 改后：三个都是 190（差 0px）。
+ *
+ * ⇒ 断言写成「**三视图切换器行的上边缘**之差 ≤ 4px」（**不写死绝对像素**）。
+ */
+test.describe('三个视图的顶部留白一致（issue #682）', () => {
+  test('项目详情页的「任务」页签：三个视图的切换器行上边缘之差 ≤ 4px', async ({
+    page,
+  }) => {
+    await setupTaskPage(page);
+
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
+    await page.getByRole('tab', { name: '任务' }).click();
+    await expect(page.locator('.ant-table-body')).toBeVisible();
+
+    const tops: number[] = [];
+    for (const view of ['列表', '看板', '甘特'] as const) {
+      await page
+        .locator('.ant-segmented-item', { hasText: view })
+        .first()
+        .click();
+      await expect(
+        page.locator('.ant-segmented').first(),
+        `${view} 视图里没有切换器`,
+      ).toBeVisible();
+      await waitForStableLayout(page);
+      const top = await page
+        .locator('.ant-segmented')
+        .first()
+        .evaluate((element) => element.getBoundingClientRect().top);
+      tops.push(Math.round(top));
+    }
+
+    const spread = Math.max(...tops) - Math.min(...tops);
+    expect(
+      spread,
+      `三个视图的切换器行上边缘：${tops.join(' / ')} ⇒ 差了 ${spread}px`,
+    ).toBeLessThanOrEqual(4);
+  });
+});

@@ -585,7 +585,14 @@ export function TaskBoard({
           style={{ height: boardHeight }}
           className="flex flex-col gap-4"
         >
-          <div className="flex items-center justify-between gap-3">
+          {/*
+            ⭐ issue #682：**详情页页签**里补上与列表视图**同量**的顶部留白
+            （列表那一行来自 ProTable 工具栏容器的 `paddingBlock: 16px`）
+            ⇒ 三个视图切换时内容**不再上下跳**。
+            ⚠️ **只有 embedded（详情页页签）**补 —— 独立页走 `ProCard`
+            （头部自带 `paddingBlock: 16px` ⇒ 已经齐平 ⇒ 不许加两次）。
+          */}
+          <div className="flex items-center justify-between gap-3 pt-4">
             <span
               data-testid="task-view-title"
               className="text-base font-semibold"
