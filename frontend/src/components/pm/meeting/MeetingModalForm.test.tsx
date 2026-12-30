@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import dayjs from 'dayjs';
 
 /**
  * **会议记录的新增/编辑弹窗**（issue #471）。
@@ -52,6 +53,8 @@ function setup() {
     data:
       dictType === 'module_pm_meeting_status'
         ? [
+            // ⭐ issue #675：默认值是「草稿」⇒ 字典里得有它
+            { dict_value: 'draft', dict_label: '草稿', list_class: 'info' },
             { dict_value: 'planned', dict_label: '待召开', list_class: 'info' },
             { dict_value: 'done', dict_label: '已结束', list_class: 'success' },
           ]
@@ -124,7 +127,8 @@ describe('MeetingModalForm 的字段', () => {
     }
   });
 
-  it('编辑时回填已有记录（会议名称 / 时长 / 参会人）', async () => {    setup();
+  it('编辑时回填已有记录（会议名称 / 时长 / 参会人）', async () => {
+    setup();
     await render(
       <MeetingModalForm
         open
@@ -151,36 +155,14 @@ describe('MeetingModalForm 的字段', () => {
     );
     expect(titleInput?.value).toBe('需求评审会');
 
-    // 参会人回填成「张三」（名字，不是 id）
-    //
-    // ⚠ **为什么这么等**（issue #509：这条用例**既有**的随机红 · 根因就在这里）：
-    //
-    // 「张三」**不是表单自己算出来的** —— 它是 `ProFormSelect` 把 `listUsers` 的
-    // **远程候选**渲染成 label 的结果 ⇒ pro-components 3.1.15+ **要等 `request`
-    // 回来才把下拉（连同 label）渲染出来** ⇒ 「候选什么时候回来」**不固定**：
-    //   - 同一个文件里前一个用例已经把**同一个 key** 拉过 ⇒ SWR 缓存命中 ⇒ 立刻就有；
-    //   - 没命中 ⇒ 要等 `debounceTime`(300ms) 的防抖 + 一次往返（机器越忙越久）。
-    // ⇒ 原写法把 **`vi.waitFor` 的 1s 默认预算**押在这条管线上 ⇒
-    //   CI / 并行跑 / 机器忙时会被突破 ⇒ **同一份代码随机红**（已实证：机器一忙就红，
-    //   失败点正是这一条 `toContain('张三')`）。
-    // ⇒ 修法：**先等「因」（远程候选真的被请求），再等「果」（名字真的渲染出来）**
-    //   —— 两个都是**条件式**等待（不是 sleep、不是重试、不是放宽断言），
-    //   预算沿用仓库既有惯例（`{ timeout: 10_000 }`，见 `TaskModalForm.test.tsx` /
-    //   `ProjectModalForm.test.tsx` 的同一族修法 · issue #453）。
+    // ⭐ issue #675：参会人是**标签式自由输入** ⇒ 老数据的名字**直接回填成 chip**
+    //（⛔ 不再远程搜系统成员 ⇒ 不用等任何请求 ⇒ 也不会有 #509 那种 flaky）
     await vi.waitFor(
       () => {
         expect(
-          mocks.listUsers,
-          '远程候选（listUsers）没被请求 ⇒ 下拉渲染不出来',
-        ).toHaveBeenCalled();
-      },
-      { timeout: 10_000 },
-    );
-    await vi.waitFor(
-      () => {
-        expect(document.querySelector('.ant-modal')?.textContent ?? '').toContain(
-          '张三',
-        );
+          document.querySelector('.ant-modal')?.textContent ?? '',
+          '老数据里的参会人名字（张三）要回填成 chip',
+        ).toContain('张三');
       },
       { timeout: 10_000 },
     );
@@ -228,9 +210,139 @@ describe('MeetingModalForm 的字段', () => {
     expect(payload.status_code).toBe('planned');
     // ⛔ attendees 是**对象**（发数组后端 422）
     expect(Array.isArray(payload.attendees)).toBe(false);
-    expect(payload.attendees).toEqual({
-      user_ids: [1],
-      user_names: { '1': '张三' },
+    // ⭐ issue #675：新形状是 `{"names": [...]}`（自由文本标签）
+    expect(payload.attendees).toEqual({ names: ['张三'] });
+  });
+});
+
+/**
+ * **会议记录弹窗的三块新东西**（issue #675）——
+ *
+ * 人 2026-12-29 原话：「新增会议记录，修改默认值，会议时间默认为当前时间，
+ * 会议时长默认为30分钟，每次递增或者递减为30分钟。参考人使用标签的方式，
+ * 不需要绑定具体系统的成员。状态默认为草稿。会议纪要使用富文本编辑器，改大一点。」
+ */
+describe('MeetingModalForm 的默认值 · 标签参会人 · 富文本纪要（issue #675）', () => {
+  beforeEach(() => {
+    setup();
+  });
+
+  /** 弹窗里的输入框（按 label 找） */
+  function inputOf(label: string): HTMLInputElement | null {
+    const item = formItems().find(
+      (el) => el.querySelector('label')?.textContent?.trim() === label,
+    );
+    return item?.querySelector('input') ?? null;
+  }
+
+  it('新增时：会议时间 = 当前时间 · 时长 = 30 · 状态 = 草稿', async () => {
+    await render(
+      <MeetingModalForm
+        open
+        onOpenChange={vi.fn()}
+        onSubmit={vi.fn()}
+        projectId={7}
+      />,
+    );
+
+    await vi.waitFor(() => {
+      expect(formItems().length).toBeGreaterThan(0);
     });
+
+    // 会议时长 = 30
+    expect(inputOf('会议时长')?.value, '时长默认 30 分钟').toBe('30');
+
+    // 会议时间 = 当前时间（今天的日期 + 一个非零时刻）
+    const timeValue = inputOf('会议时间')?.value ?? '';
+    expect(timeValue, '会议时间默认当前时间').not.toBe('');
+    expect(
+      timeValue.slice(0, 10),
+      '会议时间的日期部分应该是今天',
+    ).toBe(dayjs().format('YYYY-MM-DD'));
+
+    // 状态 = 草稿（字典 `module_pm_meeting_status` 的 `draft`）
+    const statusItem = formItems().find(
+      (el) => el.querySelector('label')?.textContent?.trim() === '状态',
+    );
+    await vi.waitFor(
+      () => {
+        expect(
+          statusItem?.querySelector('.ant-select-content-value')?.textContent,
+          '状态默认「草稿」',
+        ).toBe('草稿');
+      },
+      { timeout: 10_000 },
+    );
+  });
+
+  it('会议时长的 ▲/▼ 步长是 30 分钟', async () => {
+    await render(
+      <MeetingModalForm
+        open
+        onOpenChange={vi.fn()}
+        onSubmit={vi.fn()}
+        projectId={7}
+      />,
+    );
+
+    await vi.waitFor(() => {
+      expect(formItems().length).toBeGreaterThan(0);
+    });
+
+    const input = inputOf('会议时长');
+    expect(input, '没有会议时长输入框').toBeTruthy();
+    expect(
+      input?.getAttribute('aria-valuenow') ?? input?.getAttribute('step'),
+      '时长输入框的步长应该是 30',
+    ).toBe('30');
+  });
+
+  it('参会人是**标签式自由输入**：⛔ 不再远程搜系统成员', async () => {
+    await render(
+      <MeetingModalForm
+        open
+        onOpenChange={vi.fn()}
+        onSubmit={vi.fn()}
+        projectId={7}
+      />,
+    );
+
+    await vi.waitFor(() => {
+      expect(formItems().length).toBeGreaterThan(0);
+    });
+
+    // ⛔ 不该再调 listUsers（参会人不绑系统成员了）
+    expect(
+      mocks.listUsers,
+      '参会人不再远程搜系统成员 ⇒ 不该发 listUsers 请求',
+    ).not.toHaveBeenCalled();
+  });
+
+  it('会议纪要是**富文本编辑器**（带工具栏）', async () => {
+    await render(
+      <MeetingModalForm
+        open
+        onOpenChange={vi.fn()}
+        onSubmit={vi.fn()}
+        projectId={7}
+      />,
+    );
+
+    await vi.waitFor(() => {
+      expect(formItems().length).toBeGreaterThan(0);
+    });
+
+    const editor = document.querySelector('[data-testid="meeting-content-editor"]');
+    expect(editor, '纪要不是富文本编辑器').toBeTruthy();
+    // Quill 的工具栏（加粗 / 斜体 / 列表 …）
+    await vi.waitFor(
+      () => {
+        expect(
+          document.querySelector('.ql-toolbar'),
+          '富文本编辑器没有工具栏',
+        ).toBeTruthy();
+      },
+      { timeout: 10_000 },
+    );
   });
 });

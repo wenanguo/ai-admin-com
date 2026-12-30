@@ -1,15 +1,14 @@
 import {
   ModalForm,
+  ProForm,
   ProFormDatePicker,
   ProFormDigit,
   ProFormSelect,
   ProFormText,
-  ProFormTextArea,
 } from '@ant-design/pro-components';
+import { App, Col } from 'antd';
 import dayjs from 'dayjs';
 import type React from 'react';
-import { useEffect, useRef } from 'react';
-import { loadAssigneeOptions } from '@/components/pm/columns/assigneeOptions';
 import {
   MODAL_FORM_DATE_PICKER_STYLE,
   MODAL_FORM_LABEL_COL,
@@ -21,12 +20,8 @@ import type {
   MeetingCreateParams,
   MeetingOut,
 } from '@/services/api/pm/meeting';
-import {
-  attendeeNameMap,
-  extractIds,
-  type MeetingFormValues,
-  toMeetingPayload,
-} from './meetingPayload';
+import { extractNames, type MeetingFormValues, toMeetingPayload } from './meetingPayload';
+import { RichTextEditor } from './RichTextEditor';
 
 /** 会议记录弹窗的 props */
 export interface MeetingModalFormProps {
@@ -44,6 +39,22 @@ export interface MeetingModalFormProps {
 
 /** 会议时间的时间格式（后端 `meeting_time` 是 `datetime`） */
 const DATE_TIME_FORMAT = 'YYYY-MM-DD HH:mm:ss';
+
+/** 会议时长的默认值（分钟 · issue #675：人拍板「默认为 30 分钟」） */
+const DEFAULT_DURATION_MINUTES = 30;
+
+/** 会议时长的**步长**（分钟 · issue #675：每次 ▲/▼ 递增或递减 30 分钟） */
+const DURATION_STEP = 30;
+
+/** 状态的默认值（issue #675：人拍板「默认为草稿」⇒ 字典 `module_pm_meeting_status` 的 `draft`） */
+const DEFAULT_STATUS_CODE = 'draft';
+
+/**
+ * 后端 `content` 的长度上限（后端注释「≤ 8000 字」）。
+ *
+ * ⚠️ **HTML 标签也占字** ⇒ ⇒ 提交前要**拦住**（不许静默超限被后端截断）。
+ */
+const MAX_CONTENT_LENGTH = 8000;
 
 /**
  * 会议记录的新增 / 编辑弹窗（issue #471）。
@@ -72,23 +83,8 @@ const MeetingModalForm: React.FC<MeetingModalFormProps> = ({
   onOpenChange,
   onSubmit,
 }) => {
-  /**
-   * **参会人 id → 名字**的表。
-   *
-   * ⚠️ 下拉的候选来自 `listUsers`（远程搜索）⇒ 选中后 antd 只把 **value（id）**
-   *    交给表单 ⇒ 名字得**自己记**（`fieldProps.onChange` 的第二个参数
-   *    就是选中的那些选项，带 label）⇒ 否则列表里只能显示 id。
-   *
-   * ⚠️ 用 **ref** 而不是 state：它**只在提交那一刻被读**（不需要触发重渲染）
-   *    ⇒ state 会被 react-doctor 判成「State only used in handlers」。
-   */
-  const attendeeNames = useRef<Record<number, string>>({});
-
-  /* 编辑时把记录里的名字灌进来（记录里存的是 `user_names`） */
-  useEffect(() => {
-    if (!open) return;
-    attendeeNames.current = attendeeNameMap(record?.attendees);
-  }, [open, record?.id, record?.attendees]);
+  /** 提示消息（用 App 的实例，主题才跟着） */
+  const { message } = App.useApp();
 
   return (
     <ModalForm<MeetingFormValues>
@@ -97,19 +93,23 @@ const MeetingModalForm: React.FC<MeetingModalFormProps> = ({
       initialValues={{
         title: record?.title ?? undefined,
         content: record?.content ?? undefined,
-        duration_minutes: record?.duration_minutes ?? undefined,
+        // ⭐ issue #675：新增时**默认 30 分钟**（编辑时保留记录里的原值）
+        duration_minutes:
+          record?.duration_minutes ?? DEFAULT_DURATION_MINUTES,
         // 表单里存 dayjs 对象（`dateFormatter` 只影响**提交**的载荷）
+        // ⭐ issue #675：新增时**默认当前时间**（编辑时保留记录里的原值）
         meeting_time: record?.meeting_time
           ? dayjs(record.meeting_time)
-          : undefined,
-        status_code: record?.status_code ?? undefined,
-        // 参会人：表单里是 **id 数组** ⇒ 提交时转成对象
-        attendee_ids: extractIds(record?.attendees),
+          : dayjs(),
+        // ⭐ issue #675：新增时**默认「草稿」**（编辑时保留记录里的原值）
+        status_code: record?.status_code ?? DEFAULT_STATUS_CODE,
+        // 参会人：**标签式自由输入**（issue #675）⇒ 编辑时把**新老两种形状**的名字回填
+        attendee_names: extractNames(record?.attendees),
       }}
       // antd v6 里 destroyOnClose 已废弃,用 destroyOnHidden
       modalProps={{ destroyOnHidden: true }}
-      // 两列布局（与其它 PM 弹窗同一口径）
-      width={920}
+      // ⭐ issue #675：弹窗**加宽**到 1100（纪要是富文本编辑区 ⇒ 920 太窄）
+      width={1100}
       grid
       rowProps={{ gutter: 16 }}
       colProps={{ span: 12 }}
@@ -120,6 +120,15 @@ const MeetingModalForm: React.FC<MeetingModalFormProps> = ({
       dateFormatter={DATE_TIME_FORMAT}
       onOpenChange={onOpenChange}
       onFinish={async (values) => {
+        // ⭐ issue #675：后端 `content` 上限 8000 字（**HTML 标签也占字**）
+        // ⇒ ⇒ 超了就**明确提示**并**不提交**（不许静默被后端截断）
+        const content = values.content ?? '';
+        if (content.trim() && content.length > MAX_CONTENT_LENGTH) {
+          message.error(
+            `会议纪要太长了（${content.length} 字，上限 ${MAX_CONTENT_LENGTH} 字）⇒ 请删减一些再保存`,
+          );
+          return false;
+        }
         const payload = toMeetingPayload(
           {
             ...values,
@@ -128,7 +137,7 @@ const MeetingModalForm: React.FC<MeetingModalFormProps> = ({
               ? dayjs(values.meeting_time).format(DATE_TIME_FORMAT)
               : null,
           },
-          { projectId: record?.project_id ?? projectId, attendeeNames: attendeeNames.current },
+          { projectId: record?.project_id ?? projectId },
         );
         // 成功提示由请求层统一弹(后端信封里的 msg),这里返回 true/false 决定是否关闭弹窗
         return onSubmit(payload);
@@ -152,41 +161,26 @@ const MeetingModalForm: React.FC<MeetingModalFormProps> = ({
         label="会议时长"
         min={0}
         width={MODAL_FORM_NUMERIC_WIDTH}
-        fieldProps={{ placeholder: '分钟' }}
+        // ⭐ issue #675：点 ▲/▼ 每次 **±30 分钟**（仍可手输任意分钟数）
+        fieldProps={{ placeholder: '分钟', step: DURATION_STEP }}
       />
       {/*
-        **参会人** —— 远程搜索下拉（候选来自 `listUsers`，与「负责人」那套同款）。
+        **参会人** —— ⭐ issue #675 改成**标签式自由输入**
+        （人 2026-12-29：「参考人使用标签的方式，不需要绑定具体系统的成员」）。
 
-        ⚠️ 提交时**不是数组** ⇒ 由 `toMeetingPayload` 转成 `{"user_ids": [...]}`
-           （发数组后端 422 —— 与 #470 的 `mentions` 同一个坑）。
+        ⇒ antd `Select mode="tags"` ⇒ **可以手打任意名字**成 chip
+        ⇒ ⛔ **不再远程搜索系统成员**（不再调 `listUsers` ⇒ 也不再有 id→名字表）
+        ⇒ 提交时是 `{"names": [...]}`（由 `toMeetingPayload` 转）
       */}
       <ProFormSelect
-        name="attendee_ids"
+        name="attendee_names"
         label="参会人"
-        mode="multiple"
-        showSearch
-        debounceTime={300}
+        mode="tags"
         fieldProps={{
-          placeholder: '输入姓名搜索参会人',
-          // 选中后把「id → 名字」记下来（列表里要显示名字，不是 id）
-          onChange: (
-            _value: unknown,
-            option?:
-              | { label?: string; value?: number }
-              | { label?: string; value?: number }[]
-              | undefined,
-          ) => {
-            const options = Array.isArray(option) ? option : option ? [option] : [];
-            const next = { ...attendeeNames.current };
-            for (const item of options) {
-              if (typeof item?.value !== 'number') continue;
-              if (item.label) next[item.value] = item.label;
-              else delete next[item.value];
-            }
-            attendeeNames.current = next;
-          },
+          placeholder: '输入名字后回车（自由输入）',
+          // ⭐ 与 #607 的标签字段**同一口径**：trim + 去重（照抄那边的写法）
+          tokenSeparators: [',', '，'],
         }}
-        request={loadAssigneeOptions}
       />
       {/*
         **状态** —— 字典 `module_pm_meeting_status`（不硬编码）。
@@ -198,12 +192,25 @@ const MeetingModalForm: React.FC<MeetingModalFormProps> = ({
         request={toProSelectRequest('module_pm_meeting_status')}
         rules={[{ required: true, message: '请选择状态' }]}
       />
-      <ProFormTextArea
-        name="content"
-        label="会议纪要"
-        colProps={{ span: 24 }}
-        fieldProps={{ rows: 4, placeholder: '原始转写文本（可选）' }}
-      />
+      {/*
+        ⭐ **会议纪要 = 富文本编辑器**（issue #675）——
+        所见即所得（Quill 薄壳，见 ./RichTextEditor）· 编辑区 ≈320px · **独占整行**。
+
+        ⚠️ 内容存 **HTML** ⇒ **渲染前必须净化**（见 ./SanitizedHtml）。
+        ⚠️ `ProForm.Item` **不参与栅格**（会被压成一条窄缝）⇒ 外面手写一个 `Col`
+           （与里程碑弹窗里那个「规则状态」同款做法）。
+      */}
+      <Col span={24}>
+        <ProForm.Item
+          name="content"
+          label="会议纪要"
+          rules={[
+            { max: MAX_CONTENT_LENGTH, message: `最多 ${MAX_CONTENT_LENGTH} 字` },
+          ]}
+        >
+          <RichTextEditor data-testid="meeting-content-editor" />
+        </ProForm.Item>
+      </Col>
       {/*
         ⚠️ **录音 / 转写 / AI 总结 / AI 行动项** —— **故意不渲染**
            （本仓没有上传通道 · AI 线已删 ⇒ 显示空位只会让人以为坏了）。

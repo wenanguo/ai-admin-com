@@ -288,9 +288,9 @@ test.describe('项目详情页的「会议记录」页签（issue #471）', () =
     await modalFormItem(page, '会议名称').locator('input').fill('冲刺会');
     // 状态（字典下拉）
     await pickInModal(page, '状态', '待召开');
-    // 参会人（多选）
-    await pickInModal(page, '参会人', '张三');
-    await page.keyboard.press('Escape');
+    // 参会人（⭐ issue #675：**标签式自由输入** ⇒ 手打名字 + 回车成 chip）
+    await modalFormItem(page, '参会人').locator('input').fill('张三');
+    await page.keyboard.press('Enter');
 
     // ⚠️ 提交按钮是 footer 里的那个**主按钮**（文案随 locale 变 ⇒ 不按文案找）
     await page.locator('.ant-modal-footer button.ant-btn-primary').click();
@@ -306,10 +306,8 @@ test.describe('项目详情页的「会议记录」页签（issue #471）', () =
     expect(body.project_id, '新增的会议记录没挂在当前项目上').toBe(1);
     // ⛔ **对象**（发数组后端 422）
     expect(Array.isArray(body.attendees)).toBe(false);
-    expect(body.attendees).toEqual({
-      user_ids: [1],
-      user_names: { '1': '张三' },
-    });
+    // ⭐ issue #675：新形状是 `{"names": [...]}`（自由文本标签）
+    expect(body.attendees).toEqual({ names: ['张三'] });
   });
 
   test('能删除（二次确认的文案照共用的 deleteConfirmText）', async ({ page }) => {

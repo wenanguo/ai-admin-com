@@ -9,9 +9,10 @@
  *
  * 1. **路由前缀是两段的** `/pm_meeting/pm_meeting`
  *    （容器前缀 + controller 自己的 `/pm_meeting`）—— 写错就是 404；
- * 2. ⛔ **`attendees` 必须是对象** `{"user_ids": [...]}`
+ * 2. ⛔ **`attendees` 必须是对象**
  *    —— 发数组后端 pydantic 直接 **422**（与 #470 的 `mentions` 同一个坑）
- *    ⇒ 且**必须复用** `mentionShape.toMentionsPayload`（**不写第二份**）；
+ *    ⇒ ⭐ **issue #675**：形状改成 **`{"names": [...]}`**（参会人是自由文本标签）
+ *    ⇒ 且**兼容老数据** `{"user_ids": [...], "user_names": {...}}`；
  * 3. ⚠️ **不显示** `audio_url` / `transcript_url` / `ai_summary` /
  *    `ai_action_items` —— 本仓**没有对应能力**（没有上传通道 · AI 线已删）
  *    ⇒ 显示空位只会让人以为坏了；
@@ -100,31 +101,36 @@ console.log('① 路由前缀：两段的 /pm_meeting/pm_meeting');
 }
 
 // ───────────────────────────── ② attendees 的形状 ─────────────────────────────
-console.log('② attendees：必须是**对象**（复用 mentionShape，不写第二份）');
+console.log('② attendees：必须是**对象**（issue #675：新形状 `{"names": [...]}`）');
 {
   const payload = read(FILES.payload);
   const code = stripComments(payload);
+  /*
+    ⭐ issue #675：参会人改成**自由文本标签** ⇒ 载荷是 `{"names": [...]}`
+    （⛔ 仍然是**对象** ⇒ 发数组后端会 422）。
+    ⇒ 口径从「复用 `toMentionsPayload`」改成「**新形状 + 兼容老形状**」。
+  */
   check(
-    'meetingPayload.ts：复用了 mentionShape 的 toMentionsPayload',
-    code.includes('toMentionsPayload'),
-    '没有用 toMentionsPayload ⇒ 可能又发成数组了',
-  );
-  check(
-    'meetingPayload.ts：attendees 是 toMentionsPayload 的结果（对象）',
-    /attendees:\s*toMentionsPayload\(/.test(code),
-    'attendees 不是由 toMentionsPayload 生成的',
+    'meetingPayload.ts：attendees 是**对象** `{"names": [...]}`（新形状）',
+    /attendees:\s*\{\s*names\s*\}/.test(code),
+    'attendees 不是 `{"names": [...]}` ⇒ 与 #675 的「自由文本标签」不符',
   );
   check(
     'meetingPayload.ts：**没有**直接把数组塞进 attendees',
-    !/attendees:\s*(values|ids)\b/.test(code),
+    !/attendees:\s*(values|ids|attendee_names)\b/.test(code),
     'attendees 被直接赋成了数组 ⇒ 后端会 422',
+  );
+  check(
+    'meetingPayload.ts：**兼容老形状**（`user_ids` / `user_names` 仍能解出名字）',
+    code.includes('extractMentionedUserNames'),
+    '老数据的参会人解不出名字 ⇒ 列表 / 详情会显示空白',
   );
 
   const service = read(FILES.service);
   check(
-    'meeting.ts：attendees 的类型是 MentionsPayload（对象）',
-    /attendees\?:\s*MentionsPayload/.test(stripComments(service)),
-    'attendees 的类型不是 MentionsPayload',
+    'meeting.ts：attendees 的类型是 `MeetingAttendeesPayload`（对象，不是数组）',
+    /attendees\?:\s*MeetingAttendeesPayload/.test(stripComments(service)),
+    'attendees 的类型不是 MeetingAttendeesPayload',
   );
 }
 
