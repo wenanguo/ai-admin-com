@@ -93,6 +93,58 @@ describe('MeetingDetailDrawer', () => {
     expect(text).toContain('确认了三个需求点');
   });
 
+  /**
+   * ⭐ issue #675：纪要现在是 **HTML** ⇒ **渲染前必须净化**。
+   *
+   * ⇒ 往内容里塞 `<script>` / `onerror=` ⇒ 渲染出来的 DOM 里
+   * **不许有**可执行脚本 / 事件属性。
+   */
+  it('⭐ 纪要按 HTML 渲染，但**脚本与事件属性被净化掉**（issue #675）', async () => {
+    setup();
+    await render(
+      <MeetingDetailDrawer
+        open
+        record={{
+          id: 3,
+          project_id: 7,
+          title: '需求评审会',
+          status_code: 'planned',
+          content:
+            '<p>结论：<strong>按期上线</strong></p>' +
+            '<script>window.__pwned = 1;</script>' +
+            '<img src="x" onerror="window.__pwned = 1">',
+        }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="meeting-detail-drawer"]'),
+      ).toBeTruthy();
+    });
+
+    const content = document.querySelector(
+      '[data-testid="meeting-detail-content"]',
+    );
+    expect(content, '纪要没有渲染出来').toBeTruthy();
+    // 正常的富文本**保留**
+    expect(content?.querySelector('strong')?.textContent).toBe('按期上线');
+    // ⛔ 脚本与事件属性**被清掉**
+    expect(
+      content?.querySelector('script'),
+      '纪要里不该有 <script>（没净化）',
+    ).toBeNull();
+    expect(
+      content?.querySelector('[onerror]'),
+      '纪要里不该有 onerror 之类的事件属性（没净化）',
+    ).toBeNull();
+    expect(
+      (window as unknown as { __pwned?: number }).__pwned,
+      '纪要里的脚本被执行了',
+    ).toBeUndefined();
+  });
+
   it('⚠️ **不显示** 录音 / 转写 / AI 总结 / Action Items', async () => {
     setup();
     await render(

@@ -67,20 +67,30 @@ export type MeetingListParams = Partial<PageQuery> & {
   status_code?: string;
 };
 
+/**
+ * **参会人载荷**（issue #675）。
+ *
+ * - **新形状** `{"names": ["张三", "李四"]}` —— 自由文本标签（人不绑定系统成员）；
+ * - **老形状** `{"user_ids": [...], "user_names": {...}}` —— 库里已有 ⇒ 仍兼容。
+ *
+ * ⚠️ ⛔ **绝不能是数组**（后端 `attendees` 是 `dict[str, Any]` ⇒ 发数组会 422）。
+ */
+export type MeetingAttendeesPayload = { names: string[] } | MentionsPayload;
+
 /** 后端 `ModulePmMeetingCreateSchema` */
 export type MeetingCreateParams = {
   /** 所属项目 —— 本仓的会议记录**恒挂在某个项目下** */
   project_id: number;
   /** 会议名称 —— 必填 */
   title: string;
-  /** 原始转写文本（≤ 8000 字） */
+  /** 会议纪要（issue #675：**HTML** · 富文本编辑器出来的 · ≤ 8000 字） */
   content?: string | null;
   /** 会议时长（分钟） */
   duration_minutes?: number | null;
   /** 会议时间（`YYYY-MM-DD HH:mm:ss`） */
   meeting_time?: string | null;
-  /** 参会人 —— ⛔ 必须是**对象**（`{"user_ids": [...]}`），见 `./mentionShape` */
-  attendees?: MentionsPayload | null;
+  /** 参会人 —— ⛔ 必须是**对象**（新形状 `{"names": [...]}`），见 `MeetingAttendeesPayload` */
+  attendees?: MeetingAttendeesPayload | null;
   /** 状态（字典 `module_pm_meeting_status`）—— 必填 */
   status_code: string;
 };

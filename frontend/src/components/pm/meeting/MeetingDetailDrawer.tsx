@@ -4,6 +4,7 @@ import type React from 'react';
 import { DictTag } from '@/components/pm/DictTag';
 import type { MeetingOut } from '@/services/api/pm/meeting';
 import { attendeeText } from './meetingPayload';
+import { SanitizedHtml } from './SanitizedHtml';
 
 /**
  * **会议记录的只读详情抽屉**（issue #471）。
@@ -85,8 +86,16 @@ export function MeetingDetailDrawer({
     {
       key: 'content',
       label: '会议纪要',
+      /*
+        ⭐ issue #675：纪要现在是 **HTML**（富文本编辑器出来的）⇒
+        ⇒ **必须走净化后的渲染组件**（`SanitizedHtml` ⇒ DOMPurify）
+        ⇒ ⛔ **不许**直接 `dangerouslySetInnerHTML` 渲染未净化内容。
+      */
       children: record?.content ? (
-        <div style={{ whiteSpace: 'pre-wrap' }}>{record.content}</div>
+        <SanitizedHtml
+          html={record.content}
+          data-testid="meeting-detail-content"
+        />
       ) : (
         DASH
       ),
