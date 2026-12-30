@@ -1,14 +1,22 @@
+import { PlusOutlined } from '@ant-design/icons';
 import { ProCard } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { Alert, Avatar, Card, Col, Empty, Row, Spin, theme } from 'antd';
+import { Alert, Avatar, Button, Card, Col, Empty, Row, Spin, theme } from 'antd';
 import dayjs from 'dayjs';
 import type React from 'react';
 import { useCallback, useRef, useState } from 'react';
+import { useCrudTable } from '@/components/CrudTable';
 import { DictTag } from '@/components/pm/DictTag';
 import { useDictOptions } from '@/components/pm/useDictOptions';
 import { useProjectNames } from '@/components/pm/useProjectNames';
-import type { TaskOut } from '@/services/api/pm/task';
+import type {
+  TaskCreateParams,
+  TaskOut,
+  TaskUpdateParams,
+} from '@/services/api/pm/task';
+import { createTask, deleteTasks, updateTask } from '@/services/api/pm/task';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
+import TaskModalForm from './TaskModalForm';
 import { TaskToolbar } from './TaskToolbar';
 import type { TaskView } from './TaskViewSwitcher';
 import { TaskViewSwitcher } from './TaskViewSwitcher';
@@ -212,6 +220,13 @@ export interface TaskBoardProps {
   /** 限定到某个项目（项目详情页的任务页签用） */
   projectId?: number;
   /**
+   * 当前项目的**名字**（issue #659 · #673）——
+   * 项目详情页把它顺着 props 传下来 ⇒ 新增任务弹窗里「所属项目」显示它。
+   *
+   * ⛔ **只用于显示**（「所属项目」那一栏显示项目名，不是裸 id）。
+   */
+  projectName?: string | null;
+  /**
    * 当前是哪个视图（列表 / 看板 / 甘特）。
    *
    * ⚠️ **切换器住在看板的卡片标题行右侧**（issue #282）⇒ 它得知道当前视图。
@@ -241,6 +256,7 @@ export interface TaskBoardProps {
  */
 export function TaskBoard({
   projectId,
+  projectName,
   view,
   onViewChange,
   embedded,
@@ -255,11 +271,36 @@ export function TaskBoard({
   */
   const { filters, filterTasks } = useSharedTaskFilters();
 
-  const { columns, loading, total, truncated, moveTask, taskTitles } =
+  const { columns, loading, total, truncated, moveTask, taskTitles, reload } =
     useBoardColumns({
       projectId,
       filter: filterTasks,
     });
+
+  /**
+   * **新增任务**（issue #673）——
+   *
+   * ⚠️ 看板以前**没有**写操作入口（不是被隐藏了，是压根没做）⇒
+   *    现在接上**与列表 / 甘特同一个** `useCrudTable` + **同一个** `TaskModalForm`
+   *    ⇒ 后端契约只有一份。
+   *
+   * ⚠️ **必须把自己的刷新回调传进去**（`reload`，重新取数）：
+   *    看板**没有 ProTable** ⇒ `useCrudTable` 的默认刷新（刷 ProTable）在这儿是**空转**
+   *    ⇒ 不传 ⇒ 新建完**页面纹丝不动**（看着像「没生效」）。
+   */
+  const crud = useCrudTable<TaskOut, TaskCreateParams | TaskUpdateParams>({
+    create: createTask,
+    update: updateTask,
+    remove: deleteTasks,
+    reload,
+  });
+
+  /**
+   * **新增任务的权限**（issue #673）——
+   * 与列表 / 甘特**同一枚权限码** `module_pm_project:pm_task:create`
+   * ⇒ 没有时按钮**禁用**（可见但点不了，与列表同口径）。
+   */
+  const canCreate = access.hasPermission('module_pm_project:pm_task:create');
 
   /**
    * 项目 / 里程碑的名字（**侧载**）—— 详情抽屉里要显示「所属项目 / 所属里程碑」。
@@ -267,7 +308,8 @@ export function TaskBoard({
    * ⚠️ 与列表视图**同一口径**（那边也是 `useProjectNames`）
    *    ⇒ 同一个抽屉在两个视图里显示的东西**一致**。
    */
-  const { projectNames, milestoneNames, projectOptions } = useProjectNames();
+  const { projectNames, milestoneNames, projectOptions, loading: optionsLoading } =
+    useProjectNames();
 
   /**
    * **同款工具栏**（issue #418）：搜索框 + 筛选面板 ——
@@ -386,6 +428,23 @@ export function TaskBoard({
       */}
       <div className="flex flex-wrap items-center gap-3">
         <TaskToolbar {...toolbarProps} />
+        {/*
+          ⭐ **「新增」按钮**（issue #673）—— 与列表 / 甘特**同一位置**
+          （工具栏行的**最右**）· **同一个** `TaskModalForm`（后端契约只有一份）。
+
+          ⚠️ **没有 create 权限时按钮是禁用的**（可见但点不了）
+          —— 与列表 / 甘特**同一口径**（⛔ 不是隐藏按钮）。
+        */}
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          disabled={!canCreate}
+          onClick={crud.openCreate}
+          className="ml-auto"
+          data-testid="task-board-create"
+        >
+          新增
+        </Button>
       </div>
       {loading ? (
         <div className="flex justify-center py-10">
@@ -497,6 +556,26 @@ export function TaskBoard({
     />
   ) : null;
 
+  /**
+   * **新增任务弹窗**（issue #673）—— 与列表 / 甘特**同一个** `TaskModalForm`
+   * ⇒ 后端契约只有一份（不许新造表单）。
+   *
+   * ⚠️ **当前项目**（issue #365）：项目详情页的页签里预填、独立页不预填。
+   * ⚠️ **当前项目名**（issue #659）：项目详情页签里「所属项目」显示它。
+   */
+  const modalForm = (
+    <TaskModalForm
+      open={crud.modalOpen}
+      record={crud.editing}
+      onOpenChange={crud.closeModal}
+      onSubmit={crud.handleSubmit}
+      projectOptions={projectOptions}
+      optionsLoading={optionsLoading}
+      projectId={projectId}
+      projectName={projectName}
+    />
+  );
+
   if (embedded) {
     return (
       <>
@@ -518,6 +597,7 @@ export function TaskBoard({
           <div style={BODY_STYLE}>{body}</div>
         </div>
         {detailDrawer}
+        {modalForm}
       </>
     );
   }
@@ -559,6 +639,7 @@ export function TaskBoard({
         {body}
       </ProCard>
       {detailDrawer}
+      {modalForm}
     </>
   );
 }

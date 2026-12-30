@@ -257,10 +257,17 @@ const boardListResponse = {
  */
 async function setupBoardPage(
   page: Page,
-  options?: { canDrag?: boolean; total?: number },
+  options?: { canDrag?: boolean; canCreate?: boolean; total?: number },
 ): Promise<string[]> {
   const canDrag = options?.canDrag ?? true;
-  const buttons = canDrag ? boardMenu.buttons : [];
+  const buttons = canDrag ? [...boardMenu.buttons] : [];
+  // ⭐ issue #673：看板的「新增」按钮按 `…:create` 权限**禁用**
+  if (options?.canCreate) {
+    buttons.push({
+      title: '新增任务',
+      permission: 'module_pm_project:pm_task:create',
+    });
+  }
 
   const listRequests = await setupModulePage(page, {
     menus: [{ ...boardMenu, buttons }],
@@ -561,5 +568,36 @@ test.describe('任务看板页', () => {
 
     // 看板能读(query),但拖不动(没有 update)
     await expect(boardCard(page, 23)).toHaveAttribute('draggable', 'false');
+  });
+});
+
+/**
+ * **看板的「新增」按钮**（issue #673）—— 人 2026-12-29 原话：「任务看板界面 少一个新增按钮」。
+ *
+ * 钉死三件事：
+ * 1. 工具栏行**最右**有「新增」按钮（以前看板压根没有写操作入口）；
+ * 2. 没有 `…:create` 权限时按钮**禁用**（可见但点不了 —— 与列表 / 甘特同口径）；
+ * 3. 有权限时点它打开**同一个**新增任务弹窗（`TaskModalForm`）。
+ */
+test.describe('看板的「新增」按钮（issue #673）', () => {
+  test('没有 create 权限时按钮禁用（可见但点不了）', async ({ page }) => {
+    await setupBoardPage(page);
+
+    const button = page.locator('[data-testid="task-board-create"]');
+    await expect(button, '看板没有「新增」按钮').toBeVisible();
+    await expect(button, '没有 create 权限时按钮应禁用').toBeDisabled();
+  });
+
+  test('有 create 权限时点它打开新增任务弹窗（同一个 TaskModalForm）', async ({
+    page,
+  }) => {
+    await setupBoardPage(page, { canCreate: true });
+
+    const button = page.locator('[data-testid="task-board-create"]');
+    await expect(button).toBeEnabled();
+    await button.click();
+
+    await expect(page.locator('.ant-modal')).toBeVisible();
+    await expect(page.locator('.ant-modal')).toContainText('新增任务');
   });
 });

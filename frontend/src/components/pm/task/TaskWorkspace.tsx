@@ -206,6 +206,8 @@ export function TaskWorkspace({
         {view === 'board' ? (
           <TaskBoard
             projectId={projectId}
+            // ⚠️ **当前项目名**（issue #659 · #673）：新增任务弹窗里「所属项目」显示它
+            projectName={projectName}
             view={view}
             onViewChange={changeView}
             embedded={embedded}

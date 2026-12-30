@@ -672,6 +672,50 @@ test.describe('任务页的视图切换器（issue #282 · #661）', () => {
 });
 
 /**
+ * **三个视图的「新增」按钮**（issue #673）—— 人 2026-12-29 原话：「任务看板界面 少一个新增按钮」。
+ *
+ * 钉死两件事：
+ * 1. **看板也有「新增」按钮**（以前压根没有写操作入口）；
+ * 2. **三个视图的按钮文案统一为「新增」**（甘特以前写的是「新增任务」）。
+ */
+test.describe('三个视图的「新增」按钮（issue #673）', () => {
+  test('列表 / 看板 / 甘特的按钮文案都是「新增」', async ({ page }) => {
+    await setupWorkspace(page);
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+
+    // ① 列表视图
+    await expect(
+      mainContent(page).getByRole('button', { name: '新增' }),
+      '列表视图没有「新增」按钮',
+    ).toHaveCount(1);
+
+    // ② 看板视图（以前压根没有这个按钮）
+    await viewTab(page, '看板').click();
+    await expect(page).toHaveURL(/\/pm\/task\?view=board$/);
+    await expect(
+      page.locator('[data-testid="task-board-create"]'),
+      '看板没有「新增」按钮 ⇒ 人在看板里建不了任务',
+    ).toHaveCount(1);
+    await expect(
+      page.locator('[data-testid="task-board-create"]'),
+      '看板的按钮文案也要是「新增」',
+    ).toHaveText('新增');
+
+    // ③ 甘特视图（以前写的是「新增任务」⇒ 改成「新增」）
+    await viewTab(page, '甘特').click();
+    await expect(page).toHaveURL(/\/pm\/task\?view=gantt$/);
+    await expect(
+      mainContent(page).getByRole('button', { name: '新增' }),
+      '甘特的按钮文案也要是「新增」（不是「新增任务」）',
+    ).toHaveCount(1);
+    await expect(
+      mainContent(page).getByRole('button', { name: '新增任务' }),
+      '甘特不该再有「新增任务」这个文案',
+    ).toHaveCount(0);
+  });
+});
+
+/**
  * **「切换器贴右」的口径**（issue #358 · **#661 改成新口径**）—— **实测像素**。
  *
  * ## 为什么要有它
