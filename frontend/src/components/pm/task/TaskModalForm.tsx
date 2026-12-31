@@ -19,7 +19,9 @@ import {
   MODAL_FORM_NUMERIC_WIDTH,
   MODAL_FORM_WRAPPER_COL,
 } from '@/components/pm/ModalFormLayout';
+import { fetchFirstPage } from '@/components/pm/candidateFirstPage';
 import { toProSelectRequest } from '@/components/pm/useDictOptions';
+import { useFormCandidatesReady } from '@/components/pm/useFormCandidatesReady';
 import type { ProjectOption } from '@/components/pm/useProjectNames';
 import {
   normalizeTagList,
@@ -148,6 +150,46 @@ type TaskFormValues = {
  * 裸 id(3)。把它补进候选就显示名字了 —— 提交的值仍然是 id(后端要的是 id)。
  * 有搜索词时不补:补了也不匹配搜索词。
  */
+/**
+ * 负责人候选的**首屏**（issue #691）——
+ *
+ * ⭐ 走**模块级缓存** ⇒ 与「候选就绪门」的预加载**共用同一个 Promise**
+ * ⇒ 同一类候选**只发一次首屏请求**（远程搜索仍照旧打网络）。
+ */
+function loadUserPage(): ReturnType<typeof listUsers> {
+  return fetchFirstPage('users', () =>
+    listUsers({ page_no: 1, page_size: 100 }),
+  );
+}
+
+/**
+ * 所属里程碑 / 父任务候选的**首屏**（issue #691）——
+ *
+ * ⭐ 走**模块级缓存**（键里带项目 id ⇒ 不同项目的候选不串）⇒ 与「候选就绪门」
+ * 的预加载**共用同一个 Promise** ⇒ **只发一次请求**。
+ */
+function loadMilestonePage(
+  projectId: number,
+): ReturnType<typeof listMilestones> {
+  return fetchFirstPage(`milestones:${projectId}`, () =>
+    listMilestones({
+      page_no: 1,
+      page_size: 100,
+      project_id: projectId,
+    }),
+  );
+}
+
+function loadTaskPage(projectId: number): ReturnType<typeof listTasks> {
+  return fetchFirstPage(`tasks:${projectId}`, () =>
+    listTasks({
+      page_no: 1,
+      page_size: 100,
+      project_id: projectId,
+    }),
+  );
+}
+
 async function fetchUserOptions(
   params: { keyWords?: string },
   current?: {
@@ -157,11 +199,17 @@ async function fetchUserOptions(
   } | null,
 ) {
   const keyword = params.keyWords?.trim();
-  const res = await listUsers({
-    page_no: 1,
-    page_size: 100,
-    ...(keyword ? { name: keyword } : {}),
-  });
+  // ⭐ issue #691：首屏走**模块级缓存** ⇒ 与「候选就绪门」的预加载
+  // **共用同一个 Promise** ⇒ **同一类候选只发一次请求**
+  const res = keyword
+    ? await listUsers({
+        page_no: 1,
+        page_size: 100,
+        name: keyword,
+      })
+    : await fetchFirstPage('users', () =>
+        listUsers({ page_no: 1, page_size: 100 }),
+      );
   const options = (res?.data?.items ?? []).flatMap((user) =>
     user.id == null
       ? []
@@ -512,7 +560,45 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
   // 侧载还在途时,项目/里程碑的下拉是空的 —— 先转圈别让人干瞪眼
   // 新增必须有当前登录用户(编辑不带 reporter_id,不受影响)
   const reporterMissing = !editing && currentUserId == null;
-  const formReady = !optionsLoading && !reporterMissing;
+
+  /**
+   * ⭐ **候选就绪门**（issue #691）：候选没到齐 ⇒ **只显示载入态，不渲染字段**
+   * ⇒ 打开弹窗不会先闪 `in_progress` / `123` 这类线上码 / id。
+   *
+   * ⚠️ 里程碑 / 父任务候选**依赖所选项目** ⇒ 只有**项目已知**时
+   * （详情页页签的当前项目，或编辑态记录里的项目）才预加载；
+   * 菜单页里项目是空的 ⇒ 那两个字段本来就没有值 ⇒ **不会闪**。
+   */
+  const candidatesProjectId = projectId ?? record?.project_id ?? null;
+  const { ready: candidatesReady } = useFormCandidatesReady([
+    {
+      key: 'dict:module_pm_task_type',
+      load: () => toProSelectRequest('module_pm_task_type')(),
+    },
+    {
+      key: 'dict:module_pm_task_status',
+      load: () => toProSelectRequest('module_pm_task_status')(),
+    },
+    {
+      key: 'dict:module_pm_priority',
+      load: () => toProSelectRequest('module_pm_priority')(),
+    },
+    { key: 'users', load: loadUserPage },
+    ...(candidatesProjectId
+      ? [
+          {
+            key: `milestones:${candidatesProjectId}`,
+            load: () => loadMilestonePage(candidatesProjectId),
+          },
+          {
+            key: `tasks:${candidatesProjectId}`,
+            load: () => loadTaskPage(candidatesProjectId),
+          },
+        ]
+      : []),
+  ]);
+
+  const formReady = !optionsLoading && !reporterMissing && candidatesReady;
 
   /*
     表单的初始值(issue #365):
@@ -633,16 +719,22 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
             }}
             request={async ({
               project_id,
+              keyWords,
             }: {
               project_id?: number;
               keyWords?: string;
             }) => {
               if (project_id == null) return [];
-              const res = await listMilestones({
-                page_no: 1,
-                page_size: 100,
-                project_id,
-              });
+              const keyword = keyWords?.trim();
+              // ⭐ issue #691：首屏走**模块级缓存** ⇒ 与预加载共用同一个 Promise
+              const res = keyword
+                ? await listMilestones({
+                    page_no: 1,
+                    page_size: 100,
+                    project_id,
+                    name: keyword,
+                  })
+                : await loadMilestonePage(project_id);
               return (res?.data?.items ?? []).flatMap((milestone) =>
                 milestone.id == null
                   ? []
@@ -704,12 +796,15 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
                 request={async ({ keyWords }: { keyWords?: string }) => {
                   if (project_id == null) return [];
                   const keyword = keyWords?.trim();
-                  const res = await listTasks({
-                    page_no: 1,
-                    page_size: 100,
-                    project_id,
-                    ...(keyword ? { title: keyword } : {}),
-                  });
+                  // ⭐ issue #691：首屏走**模块级缓存** ⇒ 与预加载共用同一个 Promise
+                  const res = keyword
+                    ? await listTasks({
+                        page_no: 1,
+                        page_size: 100,
+                        project_id,
+                        title: keyword,
+                      })
+                    : await loadTaskPage(project_id);
                   return (res?.data?.items ?? []).flatMap((task) =>
                     // 自己不能当自己的父任务
                     task.id == null || task.id === taskId
@@ -863,7 +958,7 @@ const TaskModalForm: React.FC<TaskModalProps> = ({
               description="新增任务要带上创建人(后端的必填列),请刷新页面后重试。"
             />
           ) : (
-            <Spin tip="正在加载项目与里程碑…" />
+            <Spin tip="正在加载候选项…" />
           )}
         </div>
       )}

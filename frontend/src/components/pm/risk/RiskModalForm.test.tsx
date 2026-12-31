@@ -15,6 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
 import { waitForSubmitButtonReady } from '@root/tests/modal-submit';
+import { clearFirstPageCache } from '@/components/pm/candidateFirstPage';
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
 import type { RiskCreateParams, RiskOut } from '@/services/api/pm/risk';
 import RiskModalForm from './RiskModalForm';
@@ -229,6 +230,7 @@ describe('风险弹窗（issue #621）', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
       data: DICTS[dictType] ?? [],
     }));
@@ -399,6 +401,7 @@ describe('风险弹窗：新增默认值 + 描述挪到最后（issue #644）', 
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
       data: DICTS[dictType] ?? [],
     }));
@@ -548,6 +551,7 @@ describe('风险弹窗：字段顺序（issue #671）', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
       data: DICTS[dictType] ?? [],
     }));
