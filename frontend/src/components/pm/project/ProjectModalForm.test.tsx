@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { waitForSubmitButtonReady } from '@root/tests/modal-submit';
+import { clearFirstPageCache } from '@/components/pm/candidateFirstPage';
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
 import type {
   ProjectCreateParams,
@@ -153,6 +154,7 @@ describe('项目弹窗：状态不在编辑里改（issue #436）', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(
       async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
     );
@@ -268,6 +270,7 @@ describe('项目弹窗：⭐ 负责人默认当前用户（issue #593）', () =>
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.listUsers.mockResolvedValue({
       data: {
         items: [
@@ -328,6 +331,7 @@ describe('项目弹窗：新增默认值 + 计划起止范围框（issue #626）
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(
       async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
     );
@@ -490,6 +494,7 @@ describe('项目弹窗：标签是标签输入框（issue #607）', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(
       async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
     );

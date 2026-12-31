@@ -6,7 +6,7 @@ import {
   ProFormSelect,
   ProFormText,
 } from '@ant-design/pro-components';
-import { App, Col } from 'antd';
+import { App, Col, Spin } from 'antd';
 import dayjs from 'dayjs';
 import type React from 'react';
 import {
@@ -16,6 +16,7 @@ import {
   MODAL_FORM_WRAPPER_COL,
 } from '@/components/pm/ModalFormLayout';
 import { toProSelectRequest } from '@/components/pm/useDictOptions';
+import { useFormCandidatesReady } from '@/components/pm/useFormCandidatesReady';
 import type {
   MeetingCreateParams,
   MeetingOut,
@@ -86,6 +87,17 @@ const MeetingModalForm: React.FC<MeetingModalFormProps> = ({
   /** 提示消息（用 App 的实例，主题才跟着） */
   const { message } = App.useApp();
 
+  /**
+   * ⭐ **候选就绪门**（issue #691）：候选（这里是状态的字典）没到齐 ⇒
+   * **只显示载入态，不渲染字段** ⇒ 打开弹窗不会先闪 `transcribed` 这类线上码。
+   */
+  const { ready: candidatesReady } = useFormCandidatesReady([
+    {
+      key: 'dict:module_pm_meeting_status',
+      load: () => toProSelectRequest('module_pm_meeting_status')(),
+    },
+  ]);
+
   return (
     <ModalForm<MeetingFormValues>
       title={record?.id ? '编辑会议记录' : '新增会议记录'}
@@ -143,6 +155,8 @@ const MeetingModalForm: React.FC<MeetingModalFormProps> = ({
         return onSubmit(payload);
       }}
     >
+      {candidatesReady ? (
+        <>
       <ProFormText
         name="title"
         label="会议名称"
@@ -211,6 +225,10 @@ const MeetingModalForm: React.FC<MeetingModalFormProps> = ({
           <RichTextEditor data-testid="meeting-content-editor" />
         </ProForm.Item>
       </Col>
+        </>
+      ) : (
+        <Spin tip="正在加载候选项…" />
+      )}
       {/*
         ⚠️ **录音 / 转写 / AI 总结 / AI 行动项** —— **故意不渲染**
            （本仓没有上传通道 · AI 线已删 ⇒ 显示空位只会让人以为坏了）。
