@@ -5059,3 +5059,156 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 - 但 `MilestoneListView`（约 183 行）· `TaskListView`（约 445 行）· `RiskListView`（约 340 行）调用列定义时**都没传** ⇒ ⇒ 现在无论哪儿都显示这一列 ⇒ ⇒ 本条**几乎不用写新代码**，只是把开关接上（判据 `projectId != null` ⇒ 菜单页不传 ⇒ 自动保持显示）。
 
 **⛔ 边界**：筛选面板（任务/风险的筛选浮层）里的「所属项目」过滤项**不动**（本条只管列表的列）· 详情抽屉里的「所属项目」字段不动 · 看板/甘特视图不动（本来就没这一列）。
+
+
+### 2026-12-29 · **v3.5 开单 #661 + #663**（视图切换器统一贴最右 · 甘特状态/优先级显示中文）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #661 | 任务页三个视图：视图切换器统一贴到最右（列表视图挪到刷新/密度/列设置三个图标右边） | ✅ 已完成（PR #665 `26d8f7fc`） |
+| #663 | 甘特图视图：状态/优先级两列显示中文（不再显示 `todo`/`P3` 线上码） | ✅ 已完成（PR #668 `7bfb5d4e`） |
+
+**人 2026-12-29 的两条原话**：
+
+- #661：「现在任务管理界面，三个视图切换的过程中，切换按钮位置不一样，列表视图切换按钮在刷新的左边，看板和甘特视图在最右边，看看能不能把列表视图的视图切换按钮改到 刷新这三个按钮的右边，这样就统一了。」
+- #663：「现在甘特图视图下，状态和优先级显示todo和P3这种，应该是跟其他视图一样显示中文对应的状态和优先级。」
+
+**⭐ #661 · 根因与发现**：列表视图的切换器在 `TaskListView.tsx` 的 `toolBarRender` **末尾** ⇒ ProTable 自带的三个图标（⟳刷新 · ⚙密度 · ⚙列设置）**钉在最右** ⇒ 切换器被顶到它们**左边**；看板/甘特那一行**压根没有**这三个图标 ⇒ 所以它就是最右。
+⭐ **一个推翻旧结论的发现**：ProTable 有 **`optionsRender(toolbarProps, defaultDom)`** ⇒ `defaultDom` = 那三个默认图标（`reload`→`density`→`setting`）且渲染在**最右容器**（排在 `toolBarRender` 内容之后）⇒ ⇒ **「切换器绝对最右」做得到** ⇒ ⇒ **#358 当年断言的「绝对最右做不到、最多到齿轮左边 ≈ 88px」是错的**（那时没找到这个口子）⇒ 本单更正该口径（连带改守卫/e2e/单测三处断言，⚠️ **改断言不许删断言**）。
+⚠️ 实现注意：`optionsRender` 的返回值**必须是数组**（ProTable 按 `settings.length` 判存在、按 `settings.map` 渲染 ⇒ 返回非数组 ⇒ 整块不渲染 ⇒ 切换器凭空消失）。
+
+**⭐ #663 · 根因（不是「没接字典」，是「接晚了没生效」）**：字典**是接了的**（`TaskGantt.tsx:213-241` 拼 `labels`）⇒ 但字典**异步**拉 ⇒ 甘特 init 时 `labels` 还是**空字典** ⇒ `GanttChart.tsx:566` 在 dhtmlx **init 时** `buildColumns(labelsRef.current,…)` ⇒ **列模板把当时的空 labels 闭包固化** ⇒ 字典后到时（`:846-852`）只做 `inst.render()` ⇒ **不重建列模板** ⇒ 永远回退线上码 ⇒ 列表/看板没这问题（走 React 重渲染 · `DictTag.tsx:58` 同样是「查不到 ⇒ 显示线上码」降级）。
+⭐ **10 秒验证根因的预测**：**刷新页面 → 直接进甘特** ⇒ 看到 `todo`/`P3`；**刷新页面 → 先在列表页停两秒（字典已缓存）→ 再切甘特** ⇒ 显示**中文**。
+
+**PM 动作**：新建 issue **#661** / **#663**（标签 `agent-task` + `ready` · 挂 milestone **#61「v3.5 · 界面细节打磨」**）· 草稿存 `docs/pm/drafts/2026-12-29-视图切换器统一贴最右.md` 与 `docs/pm/drafts/2026-12-29-甘特图状态优先级显示中文.md`。
+
+
+### 2026-12-29 · **v3.5 追加 #673**（任务看板补「新增」按钮 + 三个视图新增按钮文案统一为「新增」）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #673 | 任务看板补「新增」按钮 + 三个视图新增按钮文案统一为「新增」 | ✅ 已完成（PR #678 `2307c97b`） |
+
+**人 2026-12-29 原话**：「任务看板界面 少一个新增按钮」+ 拍板「**三个视图统一** · 改为『**新增**』」。
+
+**⭐ 根因（PM 实查）**：看板**从来没接过写操作** —— `TaskBoard.tsx` 里**没有 `useCrudTable`、也没有 `TaskModalForm`**（只有拖拽改状态的 `patchTask`）⇒ ⇒ **不是被隐藏了，是压根没做**。
+
+**做法（照抄甘特那条成熟做法）**：`useCrudTable({create, update, remove, reload})`（⚠️ **`reload` 必须传 `useBoardColumns` 已有的 `reload`** —— 看板没有 ProTable ⇒ 不传 ⇒ 新建完**页面纹丝不动**）· 工具栏行（搜索/筛选那一行）**最右**（`ml-auto`）加「新增」按钮（primary + `+` 图标 · 无 create 权限则**禁用**不隐藏）· 挂**同一个** `TaskModalForm`（传 `projectId` ⇒ 项目详情页签里自动归属当前项目）· ⭐ 顺带：`TaskWorkspace` 已经把 `projectName` 给了列表和甘特，**只差看板**这一路 ⇒ 补上后 #659 的「所属项目显示当前项目名」在看板里才生效。
+
+**⛔ 不做**：不搬「导入导出 / 批量删除」进看板 · **不给看板卡片补「编辑 / 删除」**（⚠️ 人 2026-12-29 定：「**先不做编辑**」⇒ 「能在看板建任务、不能在看板改/删」是**已知且被接受**的不对称 ⇒ 不算 bug、不许顺手改）· 不改看板的拖拽/列/卡片样式。
+
+**PM 动作**：新建 issue **#673**（标签 `agent-task` + `ready` · 挂 milestone #61）· 草稿存 `docs/pm/drafts/2026-12-29-看板补新增按钮.md` · ⚠️ 依赖 #663 先合（两条都改 `TaskGantt.tsx`）⇒ 已在正文「## 依赖」段写 `#663`。
+
+
+### 2026-12-29 · **v3.5 追加 #675**（会议记录弹窗：默认值 + 参会人标签化 + 纪要改富文本并放大）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #675 | 会议记录弹窗：默认值（当前时间 / 30 分钟 / 草稿）+ 参会人改标签式自由输入 + 纪要改富文本并放大 | ✅ 已完成（PR #680 `529129b5`） |
+
+**人 2026-12-29 原话**：「新增会议记录，修改默认值，会议时间默认为当前时间，会议时长默认为30分钟，每次递增或者递减为30分钟。参考人使用标签的方式，不需要绑定具体系统的成员。状态默认为草稿。会议纪要使用富文本编辑器，改大一点。」
+
+**人 2026-12-29 的三个拍板**：**Q1 = 所见即所得**（React 富文本）· **Q2 = 按 PM 建议**（存 `{"names": [...]}` 且**兼容老数据**）· **Q3 = 按 PM 建议**（弹窗宽 **1100** · 纪要编辑区 **≈320px**）。
+
+**⭐ PM 实查到的三件要紧事实**：
+
+1. **状态字典 `module_pm_meeting_status` 里「草稿」的线上码 = `draft`**（另有 `transcribed` / `summarized` / `archived`）⇒ 且后端表默认也是 `'draft'` ⇒ ⇒ 前端默认值直接写 `draft`，**不依赖字典先加载**。
+2. **后端不用改**：`attendees` 是 **JSON 列**（`dict[str, Any]`）· `content` 是 **Text**（注释「≤ 8000 字」）⇒ ⇒ **纯前端可做**；⚠️ 后端 schema 里 `content` 的描述仍写「原始转写文本」⇒ **HTML 语义由前端自己承担**。
+3. ⛔⭐ **`react-quill@2.0.0` 与本仓 React 19 不兼容**（PM `npm pack` 读过源码）：它的 `getEditingArea()` 调 `ReactDOM.findDOMNode(this.editingArea)` ⇒ **React 19 移除了 `ReactDOM.findDOMNode`** ⇒ 装上去**直接抛** `findDOMNode is not a function`；peer 也是 `react ^16 || ^17 || ^18`（本仓 `^19.3.1`）⇒ ⇒ **不许直接 `npm i react-quill` 就开工** ⇒ ⇒ 落地路径二选一：**B1（推荐）= 直接用 `quill@2.0.3` 自己写薄 wrapper** · B2 = 用 react-quill 但**必须先证明在 React 19 下能跑** ⇒ ⇒ 另加 **`dompurify@3.5.2`** 做净化。
+
+**⚠️ 必须钉住的三条**：① 渲染前**必须 sanitize**（⛔ 不许裸 `dangerouslySetInnerHTML`）⇒ 且要有**「净化有效」的断言** ② **8000 字上限**（HTML 标签也占字 ⇒ 提交前裁剪或提示）③ 落地路径（B1 / B2）**要写清选了哪条 + 实测结论**。
+
+**⛔ 不做**：不改后端 · 不做录音/转写/AI 总结/AI 行动项 · 不做「参会人 @ 谁 ⇒ 通知」联动（自由文本没有 id）· 不做「标签 + 绑定成员」的混合模式。
+
+**PM 动作**：新建 issue **#675**（标签 `agent-task` + `ready` · 挂 milestone #61）· 草稿存 `docs/pm/drafts/2026-12-29-会议记录默认值与富文本纪要.md`。
+
+
+### 2026-12-29 · **v3.5 收工 #661 + #663**（PR #665 `26d8f7fc` · PR #668 `7bfb5d4e`）
+
+**合了什么**：
+
+| # | PR | sha | 落了什么 |
+| -- | -- | -- | ---- |
+| #661 | **#665** | `26d8f7fc` | `TaskListView.tsx`：切换器从 `toolBarRender` 末尾**移出**、改挂 **`optionsRender`** ⇒ 追加在那三个默认图标**之后**；**`options` 一个字没改** · `TaskViewSwitcher.tsx` 头注释改新口径 · 守卫第②组**改钉新口径（一条没删）** · e2e DOM 顺序 + 像素口径改新口径 · `TaskListView.test.tsx` 改 + 新增结构断言 |
+| #663 | **#668** | `7bfb5d4e` | `GanttChart.tsx`：新增 prop **`labelsLoading`**（加载中 ⇒ 那两列显示「-」）· 新增模块级 **`resolveText`**（加载中 ⇒ 「-」；查不到 ⇒ **回退线上码**）· **列模板改成「每次渲染都问一次」的解析器** · 字典变化时**重建列模板**（双保险）· `TaskGantt.tsx` 把字典 loading 传下去 · `GanttChart.test.tsx` **新增 2 条** · e2e **新增 1 条** + 夹具补优先级字典独立路由与 `dictDelayMs` |
+
+⇒ ⇒ 两条 issue **已自动关闭**。
+
+**⭐ PM 独立验收（在 main 上复跑 · 不预判）**：
+
+| 验收项 | 结果 |
+| ---- | ---- |
+| `node scripts/e2e/task-view-switcher.static.cjs` | ✅ **46 项全过**（一条断言没删） |
+| `node scripts/e2e/gantt-actions.static.cjs` | ✅ **33 项全过** |
+| `node scripts/e2e/gantt-lightbox.static.cjs` | ✅ **15 项全过** |
+| `npx vitest run TaskListView.test.tsx GanttChart.test.tsx TaskGantt.test.tsx` | ✅ **3 文件 / 93 用例全过** |
+| ⭐ #661 **实测像素**（引 dev note 的 e2e 实跑） | 切换器 → 工具栏行右边缘 **4px**（旧口径 88px）· 与三个图标间隔 16px · 三图标自身 80px ⇒ **真正最右**被像素钉住 |
+| ⭐ #663 **实测结论** | dhtmlx **init 之后重建 `config.columns` 再 `render()` 确实有效** ⇒ ⇒ **推翻「之后再改 columns 会被忽略」那句注释**（对 **cell 模板**而言不准确）⇒ 实现改成「解析器 + 重建列模板」**双保险** |
+
+📌 **PM 未复跑 Playwright e2e**（重）⇒ 上表里的像素与 e2e 数字引自 dev note 的实跑记录，其余守卫与单测是 PM 自己在 main 上复跑的。
+
+
+### 2026-12-29 · **v3.5 收工 #673 + #675**（PR #678 `2307c97b` · PR #680 `529129b5`）
+
+**合了什么**：
+
+| # | PR | sha | 落了什么 |
+| -- | -- | -- | ---- |
+| #673 | **#678** | `2307c97b` | `TaskBoard.tsx`：接 `useCrudTable`（`reload` = `useBoardColumns` 的 `reload`）+ 工具栏行最右（`ml-auto`）加「新增」按钮（primary + `+` · 无 create 权限则**禁用**）+ 挂**同一个** `TaskModalForm` · `TaskWorkspace.tsx`：把 `projectName` 也透传给看板 · `TaskGantt.tsx`：按钮文案「新增任务」→ 「**新增**」· `TaskBoard.test.tsx` 新增断言 + e2e 新增 1 条 |
+| #675 | **#680** | `529129b5` | 新增 `RichTextEditor.tsx`（⭐ **B1 路线的 `quill` 薄壳**：`useRef` + `new Quill(el, {theme:'snow', modules:{toolbar:[…]}})` + 卸载清理 + `clipboard.dangerouslyPasteHTML` 同步）+ `SanitizedHtml.tsx`（**DOMPurify + 白名单**）· `MeetingModalForm.tsx`：四个默认值 + 时长 `step=30` + 参会人 `mode="tags"` + 弹窗 1100 / 纪要 ≈320px · `meetingPayload.ts`：载荷改 `{"names": [...]}` 且**兼容老形状** · `frontend/package.json`：**新增 `quill@^2.0.3` + `dompurify@^3.5.2`**（lock 同步）· 新守卫 `scripts/e2e/meeting-rich-text.static.cjs`（18 项） |
+
+⇒ ⇒ 两条 issue **已自动关闭**。
+
+**⭐ PM 独立验收（在 main 上复跑）**：
+
+| 验收项 | 结果 |
+| ---- | ---- |
+| `npx vitest run src/components/pm/task/TaskBoard.test.tsx` | ✅ **19 用例全过**（⚠️ 首次与其它文件连跑时有 2 条「等待元素稳定」超时红 ⇒ **单文件复跑全绿** ⇒ 判为**机器负载导致的偶发**、非回归 ⇒ 与本单无关） |
+| `node scripts/e2e/meeting-rich-text.static.cjs` | ✅ **18 项全过**（含「⛔ 会议目录里没有第二处 `dangerouslySetInnerHTML`」「⛔ `package.json` 里没有 `react-quill`」「载荷是 `{"names": [...]}` 且兼容老形状」） |
+| `node scripts/e2e/meeting-tab.static.cjs` | ✅ **37 项全过** |
+| `npx vitest run MeetingModalForm.test.tsx meetingPayload.test.tsx MeetingDetailDrawer.test.tsx` | ✅ **2 文件 / 12 用例全过**（⚠️ **本机 `node_modules` 缺 `quill`** ⇒ 先 `npm install quill@2.0.3 --no-save`（**不动 lock**）才跑得起来 —— 这正是「e2e 红了先查依赖/dist 是不是旧的」那个老坑） |
+| ⭐ #675 落地路径 | **B1**（dev 走了 PM 推荐的 B1：自己写 `quill` 薄壳 + DOMPurify 白名单，**没装 `react-quill`**）⇒ **PM 在 issue 里点名的那个 React 19 坑被绕开了** |
+
+📌 **PM 未复跑 Playwright e2e**（重）⇒ e2e 数字引自 dev note 的实跑记录。
+
+
+### 2026-12-29 · **v3.5 追加 #682**（任务页三视图：顶部留白统一）
+
+**开什么**：
+
+| # | 需求 | 状态 |
+| -- | ---- | ---- |
+| #682 | 任务页三视图：顶部留白统一（看板/甘特补上与列表一致的间距） | 🟢 ready |
+
+**人 2026-12-29 原话**：「任务切换视图中，列表视图上面有一个间距，如图，我红色框出来了，但是看板和甘特视图没有这个间距，请在看板和甘特也加上这个间距。」+ 拍板「**开单**」（按 PM 建议：**以列表视图为基准**、**不动列表视图**）。
+
+**⭐ PM 的代码级定位（数字待开发侧实测）**：
+
+| 视图 | 切换器在哪一行 | 那一行的容器 | 上方留白 |
+| ---- | ---- | ---- | ---- |
+| **列表** | ProTable 的**工具栏行**（`.ant-pro-table-list-toolbar-container`） | ProComponents 的容器**自带 `paddingBlock: 16px`**（`ListToolBar/style.js`） | **有**（16px + 行内居中 ⇒ 视觉约 20px）⇒ **就是主人截图红框那块** |
+| **看板 / 甘特 · 详情页页签**（`embedded`） | 自己那一行（`<div className="flex items-center justify-between gap-3">`） | **裸 div** ⇒ 没有任何上边距 | **0** ⇒ ⛔ 与列表差一截 ⇒ **切视图时内容上下跳** |
+| **看板 / 甘特 · 独立页** | `ProCard` 的 `extra`（卡片标题行） | ProCard 头部自带 `paddingBlock: 16px` | **有**（≈16px）⇒ 大体齐平 ⇒ **不许重复加** |
+
+⇒ ⇒ **不一致的是「项目详情页 → 任务页签」里的看板 / 甘特**。
+
+⚠️ **本条是纯视觉需求 ⇒ 必须实测**：PM 上面三个数字是**读 CSS 推断**的（不是量出来的）⇒ 请在真浏览器里量一遍（可复用 `frontend/e2e/task-workspace.spec.ts` 的夹具），把**实测像素写进 note**，并补一条**能钉住**「三视图切换器行上边缘的差 ≤ 4px」的断言（现在**一条断言都没有**管留白 ⇒ 才会漂）。
+
+**⛔ 不做**：不动列表视图的留白（它是基准）· 不动看板/甘特的其它布局（列 / 卡片 / 拖拽 / 缩放按钮 / 工具栏行内部顺序）· 不动 `TaskViewSwitcher` 本身与它的位置口径（#661）· 不改其它模块的列表页。
+
+**PM 动作**：新建 issue **#682**（标题 `[agent] 任务页三视图：顶部留白统一（看板/甘特补上与列表一致的间距）` · 标签 `agent-task` + `ready` · 挂 milestone **#61「v3.5 · 界面细节打磨」**）· 草稿存 `docs/pm/drafts/2026-12-29-任务页三视图顶部留白统一.md`。
+
+
+### 2026-12-29 · **v3.5 收工 #682**（任务页三视图：顶部留白统一）
+
+**交付**：PR **#685**（squash `79f511b4` · `fix(frontend): 看板/甘特在详情页页签补上与列表一致的顶部留白（三视图对齐）`）· issue #682 已关闭。
+
+**落地的**：`TaskBoard.tsx` 与 `TaskGantt.tsx` 在**项目详情页页签**里给「切换器那一行」补上**等高**的上方留白（**以列表视图为基准**）⇒ ⇒ 三视图切换时内容不再上下跳；列表视图**一行未动**（它是基准）· 独立页走 `ProCard` 头部（自带 16px）⇒ 未重复加。
+
+**⭐ 实测与回归**：新增 `frontend/e2e/task-tab-layout.spec.ts` 与 `frontend/e2e/task-workspace.spec.ts` 两组断言钉住「三视图留白一致」（此前**一条断言都没有**）· 交接文档 `docs/notes/v3/2026-12-30-task-view-spacing.md`（含实测像素）· `docs/notes/INDEX.md` 已登记。
