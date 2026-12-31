@@ -7,7 +7,7 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { Col, Tooltip } from 'antd';
+import { Col, Spin, Tooltip } from 'antd';
 import type React from 'react';
 import { DictTag } from '@/components/pm/DictTag';
 import LockedProjectSelect from '@/components/pm/LockedProjectSelect';
@@ -21,12 +21,14 @@ import {
   RULE_ENGINE_STATUSES,
   RULE_ENGINE_TOOLTIP,
 } from '@/components/pm/ruleEngineStatus';
+import { fetchFirstPage } from '@/components/pm/candidateFirstPage';
 import { toProSelectRequest } from '@/components/pm/useDictOptions';
+import { useFormCandidatesReady } from '@/components/pm/useFormCandidatesReady';
+import { listProjects } from '@/services/api/pm/project';
 import type {
   MilestoneCreateParams,
   MilestoneOut,
 } from '@/services/api/pm/milestone';
-import { listProjects } from '@/services/api/pm/project';
 
 export type MilestoneModalProps = {
   open: boolean;
@@ -168,6 +170,18 @@ function rejectRuleEngineStatus(_: unknown, value?: string): Promise<void> {
  * - `health_score` 由规则/后端维护,v1 不开放手工改
  * - 更新是整对象 PUT(后端 UpdateSchema 继承 CreateSchema,必填集相同)
  */
+/**
+ * 所属项目候选的**首屏**（issue #691）——
+ *
+ * ⭐ 走**模块级缓存** ⇒ 与「候选就绪门」的预加载**共用同一个 Promise**
+ * ⇒ 同一类候选**只发一次首屏请求**（远程搜索仍照旧打网络）。
+ */
+function loadProjectPage(): ReturnType<typeof listProjects> {
+  return fetchFirstPage('projects', () =>
+    listProjects({ page_no: 1, page_size: 100 }),
+  );
+}
+
 const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
   open,
   record,
@@ -187,6 +201,20 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
   */
   const lockProject = projectId != null;
   const fixedProjectId = record?.project_id ?? projectId;
+
+  /**
+   * ⭐ **候选就绪门**（issue #691）：候选没到齐 ⇒ **只显示载入态**。
+   *
+   * ⚠️ **锁定「所属项目」时（详情页页签）那个下拉根本不渲染**
+   * ⇒ ⇒ 那时**不必**预加载项目候选（省一次请求）。
+   */
+  const { ready: candidatesReady } = useFormCandidatesReady([
+    {
+      key: 'dict:module_pm_milestone_status',
+      load: () => toProSelectRequest('module_pm_milestone_status')(),
+    },
+    ...(lockProject ? [] : [{ key: 'projects', load: loadProjectPage }]),
+  ]);
 
   /*
     规则引擎独占的状态(at_risk/missed,INV-13):编辑这样的里程碑时状态**只读**。
@@ -271,6 +299,8 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         return onSubmit(payload);
       }}
     >
+      {candidatesReady ? (
+        <>
       {/*
         **字段顺序**（issue #618）：里程碑名称在左、所属项目紧跟在右边（同一行）。
         两列栅格（`colProps={{ span: 12 }}`）⇒ 先渲染的在左。
@@ -305,11 +335,15 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
           */
           request={async ({ keyWords }: { keyWords?: string }) => {
             const keyword = keyWords?.trim();
-            const res = await listProjects({
-              page_no: 1,
-              page_size: 100,
-              ...(keyword ? { name: keyword } : {}),
-            });
+            const res = keyword
+              ? await listProjects({
+                  page_no: 1,
+                  page_size: 100,
+                  name: keyword,
+                })
+              : await fetchFirstPage('projects', () =>
+                  listProjects({ page_no: 1, page_size: 100 }),
+                );
             return (res?.data?.items ?? []).flatMap((project) =>
               project.id == null
                 ? []
@@ -418,6 +452,10 @@ const MilestoneModalForm: React.FC<MilestoneModalProps> = ({
         colProps={{ span: 24 }}
         fieldProps={{ rows: 3 }}
       />
+        </>
+      ) : (
+        <Spin tip="正在加载候选项…" />
+      )}
     </ModalForm>
   );
 };

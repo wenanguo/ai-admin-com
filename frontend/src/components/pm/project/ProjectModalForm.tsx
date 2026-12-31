@@ -6,6 +6,7 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { useModel } from '@umijs/max';
+import { Spin } from 'antd';
 import type React from 'react';
 import {
   MODAL_FORM_DATE_PICKER_STYLE,
@@ -17,13 +18,15 @@ import {
   parseTagList,
   serializeTagList,
 } from '@/components/pm/tagInput';
+import { fetchFirstPage } from '@/components/pm/candidateFirstPage';
 import { toProSelectRequest } from '@/components/pm/useDictOptions';
+import { useFormCandidatesReady } from '@/components/pm/useFormCandidatesReady';
+import { listUsers } from '@/services/api/system/user';
 import type {
   ProjectCreateParams,
   ProjectOut,
 } from '@/services/api/pm/project';
 import { getProjectDetail } from '@/services/api/pm/project';
-import { listUsers } from '@/services/api/system/user';
 import { getMessage } from '@/utils/appMessage';
 
 export type ProjectModalProps = {
@@ -93,6 +96,18 @@ function toPayload(values: ProjectFormValues): ProjectCreateParams {
   };
 }
 
+/**
+ * 负责人候选的**首屏**（issue #691）——
+ *
+ * ⭐ 走**模块级缓存** ⇒ 与「候选就绪门」的预加载**共用同一个 Promise**
+ * ⇒ 同一类候选**只发一次首屏请求**（远程搜索仍照旧打网络）。
+ */
+function loadUserPage(): ReturnType<typeof listUsers> {
+  return fetchFirstPage('users', () =>
+    listUsers({ page_no: 1, page_size: 100 }),
+  );
+}
+
 const ProjectModalForm: React.FC<ProjectModalProps> = ({
   open,
   record,
@@ -107,6 +122,26 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
    *    不许在普通编辑表单里随手把状态改掉。
    */
   const editing = record?.id != null;
+
+  /**
+   * ⭐ **候选就绪门**（issue #691）：候选没到齐 ⇒ **只显示载入态，不渲染字段**
+   * ⇒ 打开弹窗不会先闪 `planning` / `123` 这类线上码 / id。
+   */
+  const { ready: candidatesReady } = useFormCandidatesReady([
+    {
+      key: 'dict:module_pm_project_status',
+      load: () => toProSelectRequest('module_pm_project_status')(),
+    },
+    {
+      key: 'dict:module_pm_priority',
+      load: () => toProSelectRequest('module_pm_priority')(),
+    },
+    {
+      key: 'dict:module_pm_visibility',
+      load: () => toProSelectRequest('module_pm_visibility')(),
+    },
+    { key: 'users', load: loadUserPage },
+  ]);
 
   /**
    * ⭐ **当前登录用户**（issue #593）——
@@ -196,6 +231,8 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         return onSubmit(toPayload(values));
       }}
     >
+      {candidatesReady ? (
+        <>
       <ProFormText
         name="code"
         label="项目编码"
@@ -239,11 +276,17 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         */
         request={async ({ keyWords }: { keyWords?: string }) => {
           const keyword = keyWords?.trim();
-          const res = await listUsers({
-            page_no: 1,
-            page_size: 100,
-            ...(keyword ? { name: keyword } : {}),
-          });
+          // ⭐ issue #691：首屏走**模块级缓存** ⇒ 与「候选就绪门」的预加载
+          // **共用同一个 Promise** ⇒ **同一类候选只发一次请求**
+          const res = keyword
+            ? await listUsers({
+                page_no: 1,
+                page_size: 100,
+                name: keyword,
+              })
+            : await fetchFirstPage('users', () =>
+                listUsers({ page_no: 1, page_size: 100 }),
+              );
           const options = (res?.data?.items ?? []).flatMap((user) =>
             user.id == null
               ? []
@@ -347,6 +390,10 @@ const ProjectModalForm: React.FC<ProjectModalProps> = ({
         }}
         getValueFromEvent={(value: string[]) => normalizeTagList(value)}
       />
+        </>
+      ) : (
+        <Spin tip="正在加载候选项…" />
+      )}
     </ModalForm>
   );
 };

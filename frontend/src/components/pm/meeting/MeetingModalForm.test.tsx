@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render } from 'vitest-browser-react';
+import { cleanup, render } from 'vitest-browser-react';
 import dayjs from 'dayjs';
 
 /**
@@ -31,6 +31,7 @@ vi.mock('@/services/api/system/user', () => ({
   listUsers: mocks.listUsers,
 }));
 
+import { clearFirstPageCache } from '@/components/pm/candidateFirstPage';
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
 import MeetingModalForm from './MeetingModalForm';
 
@@ -70,6 +71,7 @@ function setup() {
     },
   });
   clearDictOptionsCache();
+    clearFirstPageCache();
 }
 
 describe('MeetingModalForm 的字段', () => {
@@ -344,5 +346,87 @@ describe('MeetingModalForm 的默认值 · 标签参会人 · 富文本纪要（
       },
       { timeout: 10_000 },
     );
+  });
+});
+
+/**
+ * **候选就绪门**（issue #691）——
+ *
+ * 钉死两件事：
+ * 1. 候选（这里是状态的字典）**没到齐** ⇒ **只显示载入态，不渲染字段**
+ *    ⇒ 用户**看不到**「先 `draft`、后「草稿」」这个过程；
+ * 2. 候选**失败** ⇒ **不停在载入态** ⇒ 表单照常渲染（仍可提交）
+ *    ⇒ **不会永远转圈**。
+ */
+describe('会议弹窗的候选就绪门（issue #691）', () => {
+  afterEach(async () => {
+    await cleanup();
+  });
+
+  it('候选没到齐 ⇒ 只显示载入态（不渲染字段）', async () => {
+    setup();
+    // ⚠️ **要覆盖 setup() 里的 mock**（setup 会把字典 mock 改回「立刻返回」）
+    // ⭐ 字典**还没回来**（pending 的 Promise）⇒ 门一直关着
+    let resolveDict!: (value: unknown) => void;
+    mocks.getDictDataByType.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveDict = resolve;
+        }),
+    );
+
+    await render(
+      <MeetingModalForm
+        open
+        onOpenChange={vi.fn()}
+        onSubmit={vi.fn()}
+        projectId={7}
+      />,
+    );
+
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('.ant-modal')?.textContent ?? '',
+        '候选没到齐 ⇒ 应该显示载入态',
+      ).toContain('正在加载候选项');
+    });
+    // ⛔ 一个字段都不渲染
+    expect(
+      formItems().length,
+      '候选没到齐时**不许**渲染字段（否则会闪线上码）',
+    ).toBe(0);
+
+    // 收尾：把 pending 的请求 resolve 掉（别让测试吊在未落地的 Promise 上）
+    resolveDict({ data: [] });
+  });
+
+  it('候选失败 ⇒ 不停在载入态 ⇒ 表单照常渲染（仍可提交）', async () => {
+    setup();
+    // ⚠️ **要覆盖 setup() 里的 mock**
+    // 字典请求**失败** ⇒ useDictOptions 降级成空选项（不抛异常）
+    mocks.getDictDataByType.mockImplementation(async () => {
+      throw new Error('字典挂了');
+    });
+
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    await render(
+      <MeetingModalForm
+        open
+        onOpenChange={vi.fn()}
+        onSubmit={onSubmit}
+        projectId={7}
+      />,
+    );
+
+    await vi.waitFor(() => {
+      expect(
+        formItems().length,
+        '候选失败 ⇒ 表单**照常渲染**（⛔ 不许永远转圈）',
+      ).toBeGreaterThan(0);
+    });
+    expect(
+      document.querySelector('.ant-modal')?.textContent ?? '',
+      '候选失败后不该还停在载入态',
+    ).not.toContain('正在加载候选项');
   });
 });

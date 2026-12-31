@@ -7,6 +7,7 @@ import type {
   TaskOut,
   TaskUpdateParams,
 } from '@/services/api/pm/task';
+import { clearFirstPageCache } from '@/components/pm/candidateFirstPage';
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
 import TaskModalForm from './TaskModalForm';
 
@@ -369,6 +370,7 @@ describe('任务弹窗：类型/状态/优先级一行三列（issue #327）', (
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(
       async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
     );
@@ -452,6 +454,7 @@ describe('任务弹窗：计划起止是一个范围选择器（issue #327）', 
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(
       async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
     );
@@ -626,6 +629,7 @@ describe('任务弹窗：默认值 + 预估工时自动算 + 评审人移除（i
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(
       async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
     );
@@ -837,6 +841,7 @@ describe('任务弹窗：项目详情页签隐藏「所属项目」（issue #621
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(
       async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
     );
@@ -1028,6 +1033,7 @@ describe('任务弹窗：编辑时保留历史预估工时（issue #376）', () 
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(
       async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
     );
@@ -1168,6 +1174,7 @@ describe('任务弹窗：标签是标签输入框（issue #607）', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(
       async (dictType: string) => ({ data: DICTS[dictType] ?? [] }),
     );

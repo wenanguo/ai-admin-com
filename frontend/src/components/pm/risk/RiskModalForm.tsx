@@ -8,6 +8,7 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { useModel } from '@umijs/max';
+import { Spin } from 'antd';
 import type React from 'react';
 import LockedProjectSelect from '@/components/pm/LockedProjectSelect';
 import {
@@ -16,7 +17,9 @@ import {
   MODAL_FORM_NUMERIC_WIDTH,
   MODAL_FORM_WRAPPER_COL,
 } from '@/components/pm/ModalFormLayout';
+import { fetchFirstPage } from '@/components/pm/candidateFirstPage';
 import { toProSelectRequest } from '@/components/pm/useDictOptions';
+import { useFormCandidatesReady } from '@/components/pm/useFormCandidatesReady';
 import { listProjects } from '@/services/api/pm/project';
 import type { RiskCreateParams, RiskOut } from '@/services/api/pm/risk';
 import { listUsers } from '@/services/api/system/user';
@@ -102,13 +105,31 @@ const SCALE_OPTIONS = [1, 2, 3, 4, 5].map((value) => ({
  * ⚠️ 这个接口在后端要 module_pm_project:query 权限;
  * 没有时表单里只有这一项填不了,其它不受影响。
  */
+/**
+ * 所属项目候选的**首屏**（issue #691）——
+ *
+ * ⭐ 走**模块级缓存** ⇒ 与「候选就绪门」的预加载**共用同一个 Promise**
+ * ⇒ 同一类候选**只发一次首屏请求**。
+ */
+function loadProjectPage(): ReturnType<typeof listProjects> {
+  return fetchFirstPage('projects', () =>
+    listProjects({ page_no: 1, page_size: 100 }),
+  );
+}
+
 async function fetchProjectOptions(params: { keyWords?: string }) {
   const keyword = params.keyWords?.trim();
-  const res = await listProjects({
-    page_no: 1,
-    page_size: 100,
-    ...(keyword ? { name: keyword } : {}),
-  });
+  // ⭐ issue #691：首屏走**模块级缓存** ⇒ 与「候选就绪门」的预加载
+  // **共用同一个 Promise** ⇒ **同一类候选只发一次请求**
+  const res = keyword
+    ? await listProjects({
+        page_no: 1,
+        page_size: 100,
+        name: keyword,
+      })
+    : await fetchFirstPage('projects', () =>
+        listProjects({ page_no: 1, page_size: 100 }),
+      );
   return (res?.data?.items ?? []).flatMap((project) =>
     project.id == null
       ? []
@@ -132,6 +153,18 @@ async function fetchProjectOptions(params: { keyWords?: string }) {
  * 裸 id(3)。把它补进候选就显示名字了 —— 提交的值仍然是 id(后端要的是 id)。
  * 有搜索词时不补:补了也不匹配搜索词。
  */
+/**
+ * 负责人候选的**首屏**（issue #691）——
+ *
+ * ⭐ 走**模块级缓存** ⇒ 与「候选就绪门」的预加载**共用同一个 Promise**
+ * ⇒ 同一类候选**只发一次首屏请求**（远程搜索仍照旧打网络）。
+ */
+function loadUserPage(): ReturnType<typeof listUsers> {
+  return fetchFirstPage('users', () =>
+    listUsers({ page_no: 1, page_size: 100 }),
+  );
+}
+
 async function fetchUserOptions(
   params: { keyWords?: string },
   current?: {
@@ -141,11 +174,17 @@ async function fetchUserOptions(
   } | null,
 ) {
   const keyword = params.keyWords?.trim();
-  const res = await listUsers({
-    page_no: 1,
-    page_size: 100,
-    ...(keyword ? { name: keyword } : {}),
-  });
+  // ⭐ issue #691：首屏走**模块级缓存** ⇒ 与「候选就绪门」的预加载
+  // **共用同一个 Promise** ⇒ **同一类候选只发一次请求**
+  const res = keyword
+    ? await listUsers({
+        page_no: 1,
+        page_size: 100,
+        name: keyword,
+      })
+    : await fetchFirstPage('users', () =>
+        listUsers({ page_no: 1, page_size: 100 }),
+      );
   const options = (res?.data?.items ?? []).flatMap((user) =>
     user.id == null
       ? []
@@ -268,6 +307,26 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
   const fixedProjectId = record?.project_id ?? projectId;
 
   /**
+   * ⭐ **候选就绪门**（issue #691）：候选没到齐 ⇒ **只显示载入态，不渲染字段**
+   * ⇒ 打开弹窗不会先闪 `in_progress` / `123` 这类线上码 / id。
+   *
+   * ⚠️ **锁定「所属项目」时（详情页页签）那个下拉根本不渲染**
+   * ⇒ ⇒ 那时**不必**预加载项目候选（省一次请求）。
+   */
+  const { ready: candidatesReady } = useFormCandidatesReady([
+    {
+      key: 'dict:module_pm_risk_category',
+      load: () => toProSelectRequest('module_pm_risk_category')(),
+    },
+    {
+      key: 'dict:module_pm_risk_status',
+      load: () => toProSelectRequest('module_pm_risk_status')(),
+    },
+    { key: 'users', load: loadUserPage },
+    ...(lockProject ? [] : [{ key: 'projects', load: loadProjectPage }]),
+  ]);
+
+  /**
    * ⭐ **当前登录用户**（issue #644）——
    * 「新增风险时，负责人默认是**我**」⇒ ⇒ **新增态**的负责人默认当前用户
    * （与项目表单 #593 同款取法：`useModel('@@initialState')`）。
@@ -342,6 +401,8 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         ⇒ ⇒ 把「所属项目」挪到「风险标题」**后面**即可
         （与里程碑弹窗 #618 的口径一致：名称在左 · 所属项目在右）。
       */}
+      {candidatesReady ? (
+        <>
       <ProFormText
         name="title"
         label="风险标题"
@@ -462,6 +523,10 @@ const RiskModalForm: React.FC<RiskModalProps> = ({
         colProps={{ span: 24 }}
         fieldProps={{ rows: 3, placeholder: '支持 Markdown' }}
       />
+        </>
+      ) : (
+        <Spin tip="正在加载候选项…" />
+      )}
     </ModalForm>
   );
 };

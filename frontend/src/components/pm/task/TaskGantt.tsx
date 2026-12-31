@@ -114,6 +114,26 @@ const BODY_STYLE: React.CSSProperties = {
   minHeight: 0,
 };
 
+/**
+ * ⭐ issue #693：切换器**右边补 4px**（与列表视图对齐）。
+ *
+ * ## 为什么
+ *
+ * 列表视图的切换器被 ProComponents 包在 `.ant-pro-table-list-toolbar-setting-item` 里
+ * ⇒ 那个 class 有 **`marginInline: 4px`** ⇒ 切换器离右边缘**多 4px**；
+ * 而看板 / 甘特的切换器（卡片标题行右侧 / `ProCard` 的 `extra`）**没有**这层包裹
+ * ⇒ 右边距 0 ⇒ ⇒ 切视图时按钮**往右跳 4px**（肉眼约 1~2px）。
+ *
+ * ## 为什么不给列表也去掉
+ *
+ * 反过来改（覆盖 ProComponents 的样式）⇒ ProComponents 升级可能被覆盖回去，
+ * 而且切换器会比左边三个图标**多探出 4px**（图标自己也有 `marginInline: 4px`）
+ * ⇒ ⇒ 人 2026-12-29 拍板 **方案 A**：**给看板 / 甘特补 4px**，以列表为基准。
+ *
+ * ⚠️ 改的是**调用处**（这里），⛔ **不改 `TaskViewSwitcher` 组件本身**。
+ */
+const SWITCHER_RIGHT_GAP_STYLE: React.CSSProperties = { marginRight: 4 };
+
 /** 甘特视图的 props */
 export interface TaskGanttProps {
   /** 限定到某个项目（项目详情页的任务页签用） */
@@ -665,7 +685,9 @@ export function TaskGantt({
             <span data-testid="task-view-title" className="text-base font-semibold">
               任务管理
             </span>
-            <TaskViewSwitcher value={view} onChange={onViewChange} />
+            <span style={SWITCHER_RIGHT_GAP_STYLE}>
+              <TaskViewSwitcher value={view} onChange={onViewChange} />
+            </span>
           </div>
           <div style={BODY_STYLE}>{body}</div>
         </div>
@@ -704,7 +726,11 @@ export function TaskGantt({
           ⚠️ **注意与卡片里那个「日/周/月」的 `Segmented` 区分**：
           那是**缩放级别**（另一个东西），别混。
         */
-        extra={<TaskViewSwitcher value={view} onChange={onViewChange} />}
+        extra={
+          <span style={SWITCHER_RIGHT_GAP_STYLE}>
+            <TaskViewSwitcher value={view} onChange={onViewChange} />
+          </span>
+        }
         style={{ height: pageHeight }}
         styles={{ body: BODY_STYLE }}
       >

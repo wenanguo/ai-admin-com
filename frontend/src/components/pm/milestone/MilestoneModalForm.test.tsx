@@ -21,6 +21,7 @@
 import { waitForSubmitButtonReady } from '@root/tests/modal-submit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
+import { clearFirstPageCache } from '@/components/pm/candidateFirstPage';
 import { clearDictOptionsCache } from '@/components/pm/useDictOptions';
 import type {
   MilestoneCreateParams,
@@ -221,6 +222,7 @@ describe('里程碑弹窗（issue #618）', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
       data: DICTS[dictType] ?? [],
     }));
@@ -434,6 +436,7 @@ describe('里程碑弹窗：新增默认状态「未开始」+ 描述挪到最�
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
       data: DICTS[dictType] ?? [],
     }));
@@ -530,6 +533,7 @@ describe('里程碑弹窗：计划起止是一个范围选择器（issue #622）
   beforeEach(() => {
     vi.clearAllMocks();
     clearDictOptionsCache();
+    clearFirstPageCache();
     mocks.getDictDataByType.mockImplementation(async (dictType: string) => ({
       data: DICTS[dictType] ?? [],
     }));
