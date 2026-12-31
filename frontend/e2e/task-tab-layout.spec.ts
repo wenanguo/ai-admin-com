@@ -521,3 +521,52 @@ test.describe('三个视图的顶部留白一致（issue #682）', () => {
     ).toBeLessThanOrEqual(4);
   });
 });
+
+/**
+ * **三个视图的切换器横向位置一致**（issue #693）—— **实测像素**。
+ *
+ * 列表的切换器被 ProComponents 的 `.ant-pro-table-list-toolbar-setting-item`
+ * 包着（那个 class 有 `marginInline: 4px`）⇒ 离右边缘多 4px；
+ * 看板 / 甘特没有这层包裹 ⇒ 右边距 0 ⇒ 切视图时按钮**往右跳 4px**。
+ *
+ * ⇒ 方案 A：给看板 / 甘特补 4px ⇒ 现在三者**完全重合**（改前 1565 / 1569 / 1569）。
+ */
+test.describe('三个视图的切换器横向一致（issue #693）', () => {
+  test('项目详情页的「任务」页签：三个视图的切换器右边缘之差 ≤ 1px', async ({
+    page,
+  }) => {
+    await setupTaskPage(page);
+
+    await gotoModulePage(
+      page,
+      '/pm/project/1',
+      page.getByText('AIPM 核心项目'),
+    );
+    await page.getByRole('tab', { name: '任务' }).click();
+    await expect(page.locator('.ant-table-body')).toBeVisible();
+
+    const rights: number[] = [];
+    for (const view of ['列表', '看板', '甘特'] as const) {
+      await page
+        .locator('.ant-segmented-item', { hasText: view })
+        .first()
+        .click();
+      await expect(
+        page.locator('.ant-segmented').first(),
+        `${view} 视图里没有切换器`,
+      ).toBeVisible();
+      await waitForStableLayout(page);
+      const right = await page
+        .locator('.ant-segmented')
+        .first()
+        .evaluate((element) => element.getBoundingClientRect().right);
+      rights.push(Math.round(right));
+    }
+
+    const spread = Math.max(...rights) - Math.min(...rights);
+    expect(
+      spread,
+      `三个视图的切换器右边缘：${rights.join(' / ')} ⇒ 差了 ${spread}px`,
+    ).toBeLessThanOrEqual(1);
+  });
+});

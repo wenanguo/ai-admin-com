@@ -265,7 +265,9 @@ for (const [label, file] of [
   const cardBranch = source.slice(source.indexOf('<ProCard'));
   check(
     `${label}：独立页那种外皮里，切换器在 ProCard 的 extra（标题行右侧）`,
-    /extra=\{<TaskViewSwitcher/.test(cardBranch),
+    // ⚠️ issue #693：切换器在 extra 里**可能被一层 <span> 包着" +
+    //（那层 span 用来补 4px 右边距 ⇒ 与列表视图对齐）⇒ 断言跟着实现改
+    /extra=\{[\s\S]{0,200}?<TaskViewSwitcher/.test(cardBranch),
     '切换器不在 ProCard 的 extra 里 ⇒ 切到这个视图就回不来了',
   );
   check(
