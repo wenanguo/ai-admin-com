@@ -994,3 +994,47 @@ test.describe('看板 / 甘特的白底卡片（issue #277）', () => {
   });
 });
 
+
+/**
+ * **三个视图的切换器横向位置一致**（issue #693）—— **实测像素**。
+ *
+ * 人 2026-12-29 原话：「现在列表视图每次切换到甘特和看板，都会向右移动1-2个px，
+ * 应该是看板和甘特视图的按钮距离右边有很小的空隙。」
+ *
+ * ## 根因（实测）
+ *
+ * 列表视图的切换器被 ProComponents 包在 `.ant-pro-table-list-toolbar-setting-item` 里
+ * ⇒ 那个 class 有 **`marginInline: 4px`** ⇒ 切换器离右边缘**多 4px**；
+ * 看板 / 甘特的切换器（`ProCard` 的 `extra` / 自己的标题行）**没有**这层包裹
+ * ⇒ 右边距 0 ⇒ ⇒ 切视图时按钮**往右跳 4px**（肉眼约 1~2px）。
+ *
+ * ⇒ 人拍板 **方案 A**：**给看板 / 甘特补 4px**（以列表为基准）⇒ 现在三者**完全重合**。
+ *
+ * ⚠️ 断言写成「**三视图切换器右边缘 x 坐标之差 ≤ 1px**」（**不写死绝对像素**）。
+ */
+test.describe('三个视图的切换器横向一致（issue #693）', () => {
+  test('独立页：三个视图的切换器右边缘之差 ≤ 1px', async ({ page }) => {
+    await setupWorkspace(page);
+    await gotoModulePage(page, '/pm/task', page.getByText('任务管理'));
+
+    const rights: number[] = [];
+    for (const view of ['列表', '看板', '甘特'] as const) {
+      await viewTab(page, view).click();
+      await expect(
+        page.locator('.ant-segmented').first(),
+        `${view} 视图里没有切换器`,
+      ).toBeVisible();
+      const right = await page
+        .locator('.ant-segmented')
+        .first()
+        .evaluate((element) => element.getBoundingClientRect().right);
+      rights.push(Math.round(right));
+    }
+
+    const spread = Math.max(...rights) - Math.min(...rights);
+    expect(
+      spread,
+      `三个视图的切换器右边缘：${rights.join(' / ')} ⇒ 差了 ${spread}px`,
+    ).toBeLessThanOrEqual(1);
+  });
+});
