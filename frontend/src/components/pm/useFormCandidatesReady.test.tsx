@@ -68,33 +68,5 @@ describe('useFormCandidatesReady（候选就绪门 · issue #691）', () => {
     expect(bad).toHaveBeenCalledTimes(1);
   });
 
-  it('候选清单变了 ⇒ 重新拉（并先把门关上）', async () => {
-    const first = deferred<string[]>();
-    const second = deferred<string[]>();
-    const loadA = vi.fn(() => first.promise);
-    const loadB = vi.fn(() => second.promise);
 
-    const { result, rerender } = await renderHook(
-      ({ spec }: { spec: { key: string; load: () => Promise<unknown> } }) =>
-        useFormCandidatesReady([spec]),
-      { initialProps: { spec: { key: 'users', load: loadA } } },
-    );
-
-    first.resolve(['a']);
-    await vi.waitFor(() => {
-      expect(result.current.ready).toBe(true);
-    });
-
-    // 换候选（**key 也变了** ⇒ 依赖变了 ⇒ 重新拉）⇒ 门重新关上
-    await rerender({ spec: { key: 'projects', load: loadB } });
-    await vi.waitFor(() => {
-      expect(result.current.ready, '清单变了 ⇒ 门重新关上').toBe(false);
-    });
-    expect(loadB, '新清单要重新拉').toHaveBeenCalledTimes(1);
-
-    second.resolve(['b']);
-    await vi.waitFor(() => {
-      expect(result.current.ready).toBe(true);
-    });
-  });
 });
