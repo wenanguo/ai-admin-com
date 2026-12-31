@@ -5203,3 +5203,12 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **⛔ 不做**：不动列表视图的留白（它是基准）· 不动看板/甘特的其它布局（列 / 卡片 / 拖拽 / 缩放按钮 / 工具栏行内部顺序）· 不动 `TaskViewSwitcher` 本身与它的位置口径（#661）· 不改其它模块的列表页。
 
 **PM 动作**：新建 issue **#682**（标题 `[agent] 任务页三视图：顶部留白统一（看板/甘特补上与列表一致的间距）` · 标签 `agent-task` + `ready` · 挂 milestone **#61「v3.5 · 界面细节打磨」**）· 草稿存 `docs/pm/drafts/2026-12-29-任务页三视图顶部留白统一.md`。
+
+
+### 2026-12-29 · **v3.5 收工 #682**（任务页三视图：顶部留白统一）
+
+**交付**：PR **#685**（squash `79f511b4` · `fix(frontend): 看板/甘特在详情页页签补上与列表一致的顶部留白（三视图对齐）`）· issue #682 已关闭。
+
+**落地的**：`TaskBoard.tsx` 与 `TaskGantt.tsx` 在**项目详情页页签**里给「切换器那一行」补上**等高**的上方留白（**以列表视图为基准**）⇒ ⇒ 三视图切换时内容不再上下跳；列表视图**一行未动**（它是基准）· 独立页走 `ProCard` 头部（自带 16px）⇒ 未重复加。
+
+**⭐ 实测与回归**：新增 `frontend/e2e/task-tab-layout.spec.ts` 与 `frontend/e2e/task-workspace.spec.ts` 两组断言钉住「三视图留白一致」（此前**一条断言都没有**）· 交接文档 `docs/notes/v3/2026-12-30-task-view-spacing.md`（含实测像素）· `docs/notes/INDEX.md` 已登记。
