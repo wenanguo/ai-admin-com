@@ -5212,3 +5212,14 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 **落地的**：`TaskBoard.tsx` 与 `TaskGantt.tsx` 在**项目详情页页签**里给「切换器那一行」补上**等高**的上方留白（**以列表视图为基准**）⇒ ⇒ 三视图切换时内容不再上下跳；列表视图**一行未动**（它是基准）· 独立页走 `ProCard` 头部（自带 16px）⇒ 未重复加。
 
 **⭐ 实测与回归**：新增 `frontend/e2e/task-tab-layout.spec.ts` 与 `frontend/e2e/task-workspace.spec.ts` 两组断言钉住「三视图留白一致」（此前**一条断言都没有**）· 交接文档 `docs/notes/v3/2026-12-30-task-view-spacing.md`（含实测像素）· `docs/notes/INDEX.md` 已登记。
+
+
+### 2026-12-30 · **v3.5 收工 #659 / #671 / #683**（项目详情页签三条）
+
+**交付**：#659 → PR **#667**（squash `fc1eebaf`）· #671 → PR **#676**（squash `f9a5923`）· #683 → PR **#687**（squash `900cbaf`）⇒ ⇒ 三条 issue **已关闭**。
+
+- **#659**：项目详情页签的里程碑/任务/风险弹窗里「所属项目」**显示但不可操作**（新增共享组件 `components/pm/LockedProjectSelect.tsx`：`disabled` + 显示项目名 + 表单值仍是 `project_id` id）⇒ 行位置固定，下面的输入框不再顶上来
+- **#671**：风险弹窗「所属项目」挪到「风险标题」右边（第一行 左=风险标题 右=所属项目）
+- **#683**：项目详情页签（里程碑/任务/风险）**隐藏「所属项目」列**，独立列表页保留 ⇒ 靠列定义里早就存在的 `hideProject` 开关接上
+
+**PM 独立验收（main 上复跑）**：`node scripts/e2e/modal-project-lock.static.cjs` ⇒ **33 项全过** · 相关四个测试文件（`RiskModalForm` / `MilestoneListView` / `RiskListView` / `TaskListView`）**85 用例全过**。
