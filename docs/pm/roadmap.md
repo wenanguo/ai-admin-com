@@ -1981,7 +1981,7 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 
 ## v3.5 · 界面细节打磨线
 
-### G50 · 界面细节打磨　`v3.5 · 界面细节打磨`（milestone #61）　**状态：🟢 已开单（2026-12-24）**
+### G50 · 界面细节打磨　`v3.5 · 界面细节打磨`（milestone #61）　**状态：✅ 已完成（2026-12-31 · 全部 28 条 issue 已关闭 · milestone #61 归档）**
 
 | # | 需求 | 规模 | 风险 | 状态 |
 | -- | ---- | ---- | ---- | ---- |
@@ -2183,3 +2183,4 @@ select(ModulePmCommentModel).where(ModulePmCommentModel.target_type_code == 'tas
 | 2026-12-29 | **v3.5 收工 #673 + #675**（PR **#678** `2307c97b` · PR **#680** `529129b5` ⇒ ⇒ 两条 issue **已自动关闭** ⇒ ⇒ **PM 独立验收（在 main 上复跑）**：① `TaskBoard.test.tsx` **19 用例全过**（⚠️ 首次连跑时有 2 条「等待元素稳定」超时红 ⇒ **单文件复跑全绿** ⇒ 判为**机器负载导致的偶发**、非回归）② `meeting-rich-text.static.cjs` **18 项全过**（含「⛔ 没有 `react-quill`」「⛔ 会议目录里没有第二处 `dangerouslySetInnerHTML`」等）③ `meeting-tab.static.cjs` **37 项全过**④ `meetingPayload.test.tsx` + `MeetingModalForm.test.tsx` + `MeetingDetailDrawer.test.tsx` **12 用例全过**（⚠️ **本机 node_modules 缺 `quill`** ⇒ 先 `npm install quill@2.0.3 --no-save`（**不动 lock**）才跑得起来 —— 这正是「e2e 红了先查依赖是不是旧的」那个老坑）⑤ ⭐ **#675 落地路径 = B1**（dev 走了 PM 推荐的 B1：自己写 `quill` 薄壳 `RichTextEditor.tsx` + `SanitizedHtml.tsx` 白名单净化，**没装 react-quill**）⇒ ⇒ 📌 **PM 未复跑 Playwright e2e**（重）⇒ e2e 数字引自 dev note） |
 | 2026-12-29 | **v3.5 追加 #682**（任务页三视图：**顶部留白统一** ⇒ 人 2026-12-29 反馈「列表视图上面有一个间距……但是看板和甘特视图没有这个间距，请在看板和甘特也加上这个间距」⇒ 拍板「开单」⇒ 按 PM 建议：**以列表视图为基准**、**不动列表视图**）⇒ ⇒ PM 的代码级定位：列表视图切换器那一行是 **ProTable 工具栏行**（ProComponents 的 `.ant-pro-table-list-toolbar-container` **自带 `paddingBlock: 16px`**）⇒ 顶部有留白；看板/甘特在**详情页页签**里那一行是**裸 div** ⇒ **0 留白** ⇒ 切视图时内容上下跳（独立页走 `ProCard` 头部 ⇒ 已自带 16px ⇒ 大体齐平 ⇒ **不许重复加**）⇒ ⇒ ⚠️ 纯视觉需求 ⇒ **必须实测像素**（PM 的数字是读 CSS 推断的 · 待开发侧实测后写进 note）+ 补一条**钉住三视图留白一致**的断言（现在一条都没有） |
 | 2026-12-30 | **v3.5 收工 #659 / #671 / #683**（PR #667 `fc1eebaf` · #676 `f9a5923` · #687 `900cbaf`）⇒ 三条 issue 已关闭 ⇒ milestone #61 全部完成 |
+| 2026-12-31 | **v3.5 收工 · milestone #61 归档**（28 条 issue 全关闭：#578 · #580 · #584 · #586 · #589 · #591 · #593 · #599 · #602 · #607 · #609 · #611 · #618 · #621 · #622 · #626 · #628 · #635 · #642 · #644 · #647 · #654 · #659 · #661 · #663 · #671 · #673 · #675 · #682 · #683）|
